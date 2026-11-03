@@ -3,13 +3,7 @@
 # https://cmake.org/cmake/help/latest/envvar/MACOSX_DEPLOYMENT_TARGET.html
 # If unset, it uses the system one, but we want to build for older versions
 # of mac os by default.
-#
-# This should be kept in sync with the definition of this variable in
-# `script/bundle`.
 MACOSX_DEPLOYMENT_TARGET = "10.14"
-
-[net]
-git-fetch-with-cli = true
 
 # Use the v0 symbol mangling scheme on every target. It encodes generic
 # instantiations (which the legacy scheme hashes away irreversibly), improving

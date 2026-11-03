@@ -74,6 +74,7 @@ __pycache__/
 /target-*/
 /dist/
 /lite_check*.txt
+/resources/THIRD_PARTY_LICENSES.txt
 
 # Local environment settings (keep templates versioned)
 .env

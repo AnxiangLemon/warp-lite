@@ -12,7 +12,8 @@ services, automation, or private infrastructure as part of routine development.
 - Keep `dist` customer-ready: include only the executable, required runtime files and license notices.
   Do not generate build reports, instructions, sample backgrounds or standalone icons there.
 - Bootstrap installs local development tools only; Git LFS and upstream skills are not required.
-- Plain `cargo run` still selects legacy default features; always specify the Lite configuration.
+- `warp-lite` is the only application binary. Plain `cargo run` requires the `warp_lite` feature;
+  always use the Lite scripts or specify `--no-default-features --features warp_lite`.
 
 ## Verification
 
@@ -43,6 +44,11 @@ Git-source dependencies are local path packages under `vendor/upstream`, exclude
 membership. `vendor/sources.json` records origin commits, licenses, local changes and file hashes.
 Update the ledger after intentionally modifying vendor source, and keep copyright/license notices.
 Ordinary registry dependencies remain pinned in `Cargo.lock`.
+
+Internal channel binaries, private channel configuration, upstream release/deployment scripts,
+WASM/TUI packaging and bundled agent skills are removed. Generate third-party notices with
+`python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt` before packaging.
+The default Cargo features remain only for shared-code validation; they are not the Lite product.
 
 ### Development Guidelines
 

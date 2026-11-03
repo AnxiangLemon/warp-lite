@@ -51,7 +51,6 @@ fi
 # Install various binaries through cargo.
 "$PWD"/script/install_cargo_test_deps
 "$PWD"/script/install_cargo_release_deps
-"$PWD"/script/install_cargo_bundle
 
 # Homebrew asks for confirmation before installing by default; opt out so
 # bootstrap runs non-interactively.
@@ -62,7 +61,6 @@ brew update
 
 brew install jq
 brew install clang-format
-brew install create-dmg
 brew install multitime
 # Prefer the cask over the formula to avoid pulling in the dotnet formula
 # dependency, which fails to link when /opt/homebrew/bin/dotnet already

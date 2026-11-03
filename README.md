@@ -88,13 +88,17 @@ cargo build -p warp --bin warp-lite --profile lite --no-default-features --featu
 
 `lite` profile 使用体积优化、ThinLTO 和符号剥离。设置 `CARGO_TARGET_DIR` 时，输出目录相应改变。首次构建需要编译较多共享 UI 组件，耗时明显长于增量构建。
 
-**不要直接用不带参数的 `cargo run` 构建 Lite**：仓库仍保留完整版本的默认 feature 配置。Lite 必须使用上述脚本，或显式指定 `--bin warp-lite --no-default-features --features warp_lite`。
+`warp-lite` 是唯一的应用入口。不带参数的 `cargo run` 会提示缺少 `warp_lite` feature；请使用上述脚本，或显式指定 `--bin warp-lite --no-default-features --features warp_lite`。默认 feature 组合只用于共享代码检查。
 
 Git Bash 对应命令为 `./script/run-lite --release`，仅构建时增加 `--build-only`。
 
 ## Windows 打包
 
 ```powershell
+# 首次安装许可证生成工具；依赖变化后重新生成完整清单
+cargo install cargo-about --version 0.8.4 --locked
+python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt
+
 # 使用系统 shader compiler，生成 dist\Warp Lite
 .\script\package-lite.ps1 -SystemShaderCompiler
 ```

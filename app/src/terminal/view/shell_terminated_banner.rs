@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::cell::RefCell;
 
 use warp_core::ui::appearance::Appearance;
@@ -59,19 +58,15 @@ impl View for ShellTerminatedBanner {
             .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
             .with_cross_axis_alignment(CrossAxisAlignment::Center);
 
-        let mut text_column = Flex::column()
+        let text_column = Flex::column()
             .with_main_axis_alignment(MainAxisAlignment::Start)
-            .with_child(self.termination_type.text(appearance));
-
-        if let Some(subtext) = self.termination_type.subtext(appearance) {
-            text_column.add_child(subtext);
-        }
-
-        let text_column = text_column.finish();
+            .with_child(self.termination_type.text(appearance))
+            .with_child(self.termination_type.subtext(appearance))
+            .finish();
 
         let left = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
-            .with_child(self.termination_type.icon(appearance))
+            .with_child(TerminationType::icon(appearance))
             .with_child(Shrinkable::new(1., text_column).finish())
             .finish();
 
@@ -122,12 +117,6 @@ impl TypedActionView for ShellTerminatedBanner {
 }
 
 pub enum TerminationType {
-    /// The shell process terminated normally.
-    ///
-    /// TODO(vorporeal): Use this instead of the old inline banner.  Requires
-    /// updating styling to support this properly.
-    #[allow(dead_code)]
-    Normal,
     /// The PTY failed to spawn and the shell process never started.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     PtySpawnFailure { pty_spawn_error: anyhow::Error },
@@ -139,19 +128,12 @@ pub enum TerminationType {
 }
 
 impl TerminationType {
-    fn icon(&self, appearance: &Appearance) -> Box<dyn Element> {
+    fn icon(appearance: &Appearance) -> Box<dyn Element> {
         const ICON_SIZE: f32 = 16.;
-
-        let icon_type = match self {
-            TerminationType::Normal => ui_components::icons::Icon::Info,
-            TerminationType::Premature { .. } | TerminationType::PtySpawnFailure { .. } => {
-                ui_components::icons::Icon::Warning
-            }
-        };
 
         Container::new(
             ConstrainedBox::new(
-                icon_type
+                ui_components::icons::Icon::Warning
                     .to_warpui_icon(appearance.theme().background())
                     .finish(),
             )
@@ -165,7 +147,6 @@ impl TerminationType {
 
     fn text(&self, appearance: &Appearance) -> Box<dyn Element> {
         let text = match self {
-            TerminationType::Normal => "Shell process exited",
             TerminationType::PtySpawnFailure { .. } => "Shell process could not start!",
             TerminationType::Premature { .. } => "Shell process exited prematurely!",
         };
@@ -176,18 +157,16 @@ impl TerminationType {
             .finish()
     }
 
-    fn subtext(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        let text: Cow<str> = match self {
-            TerminationType::Normal => return None,
+    fn subtext(&self, appearance: &Appearance) -> Box<dyn Element> {
+        let text = match self {
             TerminationType::PtySpawnFailure { pty_spawn_error } => {
-                format!("{pty_spawn_error:#}").into()
+                format!("{pty_spawn_error:#}")
             }
             TerminationType::Premature { shell_detail, .. } => format!(
                 "Something went wrong while starting {shell_detail} and Warpifying it, causing the \
                 process to terminate. Warpify script output is displayed here, which may point at \
                 a cause."
-            )
-            .into(),
+            ),
         };
 
         let text = Text::new(text, appearance.ui_font_family(), 12.)
@@ -195,7 +174,7 @@ impl TerminationType {
             .soft_wrap(true)
             .finish();
 
-        Some(Container::new(text).with_margin_top(2.).finish())
+        Container::new(text).with_margin_top(2.).finish()
     }
 
     fn buttons(
@@ -204,7 +183,6 @@ impl TerminationType {
         handles: &mut Vec<MouseStateHandle>,
     ) -> Vec<Box<dyn Element>> {
         match self {
-            TerminationType::Normal => vec![],
             TerminationType::Premature { .. } => {
                 let ui_builder = inverted_color_ui_builder(appearance);
 

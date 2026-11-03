@@ -246,7 +246,7 @@ impl RemoteServerErrorKind {
 ///   binary so the next reconnect reinstalls.
 /// - Client has no version (`None`): always compatible. This covers two
 ///   dev-loop scenarios:
-///   1. `cargo run` + `script/deploy_remote_server` — neither side
+///   1. Locally built client and server — neither side
 ///      reports a release tag (server string is empty).
 ///   2. `cargo run` against a remote that has a release-tagged binary
 ///      already installed — the client has no tag but the server does.

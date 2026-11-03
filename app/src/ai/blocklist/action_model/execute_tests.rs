@@ -33,7 +33,7 @@ mod binary_detection {
     #[test]
     fn extensionless_shell_script_is_not_binary() {
         // Regression test for QUALITY-507: an extensionless shell script (e.g.
-        // `script/linux/bundle`) was being classified as binary solely because
+        // `script/run-lite`) was being classified as binary solely because
         // its basename isn't in the known extensionless-text allow-list.
         let dir = TempDir::new().expect("create tempdir");
         let path = write_file(

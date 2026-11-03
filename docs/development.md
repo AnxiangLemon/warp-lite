@@ -18,6 +18,9 @@
 
 当前使用共享模块内的 feature 门控，移除了之前不完整的 `ai_lite/`、`ai_assistant_lite/` 等替代模块。持久化类型和终端共用接口继续保留，避免精简过程中破坏历史数据与会话恢复。
 
+VS Code 的默认 build task、应用调试、Lite 单元测试和终端 smoke test 已配置在
+`.vscode/tasks.json` 与 `.vscode/launch.json`，使用同一组 Lite Cargo 参数。
+
 ## 构建与检查
 
 ```powershell
@@ -261,6 +264,23 @@ PowerShell 历史兼容性检测改为进程名查询，并按应用进程缓存
 全系统进程的 CPU。
 
 ## 资源与提交
+
+应用仅保留 `warp-lite`，另外两个 binary 是集成测试子进程和设置 schema 生成工具。
+内部 channel 入口、私有配置生成器、旧发布 / 远程部署 / WASM / TUI 打包工具、Nix 的旧
+Warp OSS 包定义及随包 AI skills 已移除。Windows 使用 `script/package-lite.ps1` 打包；
+Linux / macOS 可用 `script/run-lite` 进行本地构建，尚无经过验证的 Lite 分发打包流程。
+
+第三方许可证生成独立于发布工具，不复制 AI skills，也不生成 settings schema：
+
+```powershell
+cargo install cargo-about --version 0.8.4 --locked
+python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt
+```
+
+生成器使用 `warp_lite` 的 Cargo feature 组合和当前 Rust host target，追加随包非 Cargo
+资源及全部 vendor package 的来源 / 许可证声明，并保留项目 AGPL 文本。vendor 清单包含
+当前平台未使用的 package。交叉打包时用 `--target` 指定目标 triple。许可证解析失败会返回非零退出码；
+生成成功后才替换目标文件，失败时保留原清单。依赖更新后须重新生成。
 
 保留 `Cargo.lock`、数据库 migrations、ConPTY / OpenConsole、字体、shell bootstrap 与许可证。不要用全局 `*.exe`、`*.dll` 或 `*.txt` 规则排除运行资源。
 

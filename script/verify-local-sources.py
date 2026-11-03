@@ -7,6 +7,26 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tomllib
+
+
+def verify_manifest(path):
+    manifest = tomllib.loads(path.read_text(encoding="utf-8"))
+
+    def check_dependencies(dependencies):
+        for name, dependency in dependencies.items():
+            if isinstance(dependency, dict) and "git" in dependency:
+                raise SystemExit(f"Git dependency in manifest: {path}: {name}")
+
+    for table in [manifest, manifest.get("workspace", {}), *manifest.get("target", {}).values()]:
+        for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+            check_dependencies(table.get(section, {}))
+    for dependencies in manifest.get("patch", {}).values():
+        check_dependencies(dependencies)
+    check_dependencies(manifest.get("replace", {}))
+    for target in manifest.get("bin", []):
+        if "path" in target and not (path.parent / target["path"]).is_file():
+            raise SystemExit(f"Missing binary source: {path}: {target['path']}")
 
 
 def main():
@@ -16,6 +36,11 @@ def main():
     root = Path(__file__).resolve().parent.parent
     vendor = root / "vendor" / "upstream"
     ledger = json.loads((root / "vendor" / "sources.json").read_text(encoding="utf-8"))
+    for manifest in [
+        root / "Cargo.toml", root / "app" / "Cargo.toml",
+        *sorted((root / "crates").glob("*/Cargo.toml")),
+    ]:
+        verify_manifest(manifest)
     expected_packages = set()
     for package in ledger["packages"]:
         directory = (vendor / f"{package['name']}-{package['version']}").resolve()

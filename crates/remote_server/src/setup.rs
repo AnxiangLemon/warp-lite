@@ -473,10 +473,7 @@ pub fn binary_name() -> &'static str {
 /// The path-versioning rule is keyed strictly off [`Channel`]:
 ///
 /// - [`Channel::Local`] and [`Channel::Oss`] always use the bare
-///   `{binary_name}` path. For `Local` this is the slot
-///   `script/deploy_remote_server` writes to; `Oss` is treated the
-///   same way because it has no release-pinned CDN artifact and is
-///   expected to be deployed/managed locally.
+///   `{binary_name}` path for locally managed binaries without a release-pinned CDN artifact.
 /// - Every other channel always uses `{binary_name}-{version}`, where
 ///   `version` is the baked-in `GIT_RELEASE_TAG` when present and falls
 ///   back to `CARGO_PKG_VERSION` otherwise. The fallback keeps the path
@@ -572,7 +569,7 @@ const INSTALL_SCRIPT_TEMPLATE: &str = include_str!("install_remote_server.sh");
 /// are idempotent. The `version_query` / `version_suffix` substitutions
 /// follow the same rule as [`remote_server_binary`]: empty on
 /// [`Channel::Local`] and [`Channel::Oss`] (so the install lands at
-/// the unversioned path used by `script/deploy_remote_server`); pinned to
+/// the unversioned path for locally managed binaries); pinned to
 /// `&version={v}` / `-{v}` on every other channel, where `v` falls back
 /// to `CARGO_PKG_VERSION` when no release tag is baked in.
 pub fn install_script(staging_tarball_path: Option<&str>) -> String {

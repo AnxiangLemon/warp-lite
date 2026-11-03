@@ -3,6 +3,44 @@
 本仓库独立维护本地 GUI 终端。没有自动同步上游的 workflow，不需要上游账户、私有
 Git 仓库凭据或 gcloud 登录；终端中用户自己运行的工具仍由其自身决定网络行为。
 
+## 维护边界清理（2026-11-03）
+
+- 应用只保留 `warp-lite` 入口，移除内部 channel / OSS 入口与 `warp_channel_config` crate，
+  构建脚本不再探测或调用私有配置生成器。集成测试子进程和设置 schema 工具保留。
+- 移除旧发布、远程部署、WASM / TUI 打包、旧 Nix 包定义和随包 AI skills，清除对应的
+  私有工具安装步骤、工作流与旧 channel 图标；第三方许可证改由独立 Python 脚本生成。
+- 删除无模块入口的旧 AI executor、debug model、空模块与失效 PTY 测试文件，清理根目录
+  的生成日志。保留已有终端修复、共享类型、数据库迁移和必要本地 vendor 源码。
+- `verify-local-sources.py --ledger-only` 同时检查 manifest 中的 Git dependency 和 binary
+  源文件路径，避免只修改 manifest 而未更新 lockfile 时绕过 CI。
+- VS Code 的 build / debug / unit test / GUI smoke test 入口统一使用 Lite 配置。
+
+本次删除 261 个已跟踪文件（约 7.3 MiB），其中约 1,000 行旧 Rust 代码；另删除 15 份
+根目录生成日志。数字不包含工作区此前已有的修改，也不代表 Git 历史或构建缓存的大小。
+
+Windows x64 / MSVC / Rust 1.92.0 上的本次验证：
+
+| 检查 | 结果 |
+| --- | --- |
+| `script/format`、`--check`、inline test module 和 whitespace 检查 | 通过 |
+| `script/presubmit` 指定的三组严格 Clippy | 全部通过 |
+| Lite `cargo check`、集成测试程序构建 | 通过 |
+| `cargo test -p warp --lib --no-default-features --features warp_lite --locked lite_` | 40 项通过 |
+| 真实显示的 `test_lite_terminal_smoke` | 通过；中文目录 / 输出、命令执行与取消、持久化，截图已检查 |
+| 本地来源清单、Cargo metadata、运行依赖检查 | 34 个 vendor package，零 Git dependency，638 个运行 package/version 组合 |
+| 许可证生成、无效 target 拒绝、失败时保留旧清单 | 通过；使用真实 `cargo-about 0.8.4`，部分输出失败另作注入验证 |
+| Bash / PowerShell / Python / TOML / VS Code task 与 launch JSON 检查 | 通过 |
+
+证据保存在本机忽略目录 `.note/maintenance-cleanup-2026-11-03/`。本次没有制作新的发布包。
+Lite 专用编译仍有共享模块的 `dead_code` warnings；三组严格 Clippy 使用完整配置。
+本机没有 `oz-dev`；Linux、macOS 和 Windows ARM64 未在本次构建运行。
+
+独立维护指构建与日常开发不再依赖上游私有服务、账户或自动同步。保留的派生代码与
+第三方库仍有其来源、许可证和版权声明；普通 registry 依赖、原生工具链仍需维护。
+共享模块中的 legacy feature 代码尚未全部拆出，不应把“未启用”当成“源码已删除”。
+
+以下内容记录 2026-10-31 的依赖本地化工作与当时的验证结果。
+
 本轮同时纳入现有的 Lite 图标、字体和图形内存优化、中文设置、WSL 目录搜索及退出时
 查看进程的焦点修复。此前单项实验记录保留在 `validation.md`，本轮合并后的结果单独记录。
 

@@ -198,7 +198,7 @@ try {
     $binaryPath = Join-Path $packageRoot 'warp-lite.exe'
 
     if (!$thirdPartyLicenses) {
-        Write-Warning 'THIRD_PARTY_LICENSES.txt was not found. Included individual license files are not a complete Cargo dependency attribution list. The upstream generator is script/windows/prepare_bundled_resources.ps1; generate the list and package again before distribution.'
+        Write-Warning 'THIRD_PARTY_LICENSES.txt was not found. Run python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt, then package again before distribution.'
     }
     [pscustomobject]@{
         Directory = $packageRoot

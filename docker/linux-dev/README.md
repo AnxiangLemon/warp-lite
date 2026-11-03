@@ -20,7 +20,7 @@ First, build the docker container image:
 
 ```
 CONTAINER_NAME="warp-client-linux-dev"
-docker build -t $CONTAINER_NAME docker/linux-dev
+docker build -t "$CONTAINER_NAME" -f docker/linux-dev/Dockerfile .
 ```
 
 Next, run the container:
@@ -31,12 +31,8 @@ Next, run the container:
 # directory of your choice.
 LOCAL_PATH="/Users/$USER/src"
 
-# Run the image as a container, bridging port 22 for SSH connections,
-# mounting the provided directory into the container as `/src`, mounting
-# your SSH key directory into the container (so you don't need to create a
-# new GitHub SSH key), and mounting gcloud configuration (and auth information,
-# so you can run SSH integration tests).
-docker run -dp 127.0.0.1:22:22/tcp -v $LOCAL_PATH:/src -v $HOME/.ssh:/home/dev/.ssh -v $HOME/.config/gcloud:/home/dev/.config/gcloud $CONTAINER_NAME
+# Mount only the source checkout; no upstream credentials are required.
+docker run -dp 127.0.0.1:22:22/tcp -v "$LOCAL_PATH:/src" "$CONTAINER_NAME"
 ```
 
 ## Usage
@@ -52,7 +48,8 @@ You should be able to SSH into the container and build and run warp without any 
 ```
 ssh dev@localhost
 cd /src
-cargo run --features fast_dev
+./script/run-lite
 ```
 
-It's possible you'll run into some odd errors while trying to compile Warp; if so, just keep rerunning the cargo command and it should work eventually.
+This development container is optional. Linux GUI execution must be verified on the actual host;
+a successful Windows build does not validate this container.

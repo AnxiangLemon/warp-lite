@@ -14697,7 +14697,6 @@ dependencies = [
  "warp-command-signatures",
  "warp-workflows",
  "warp_assets",
- "warp_channel_config",
  "warp_cli",
  "warp_completer",
  "warp_core",
@@ -14786,15 +14785,6 @@ dependencies = [
  "rust-embed 6.8.1",
  "rust-embed 8.7.2",
  "warpui_core",
-]
-
-[[package]]
-name = "warp_channel_config"
-version = "0.0.0"
-dependencies = [
- "command",
- "serde_json",
- "warp_core",
 ]
 
 [[package]]
