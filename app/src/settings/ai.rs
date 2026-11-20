@@ -12,8 +12,6 @@ pub use cloud_object_models::{
     DEFAULT_COMMAND_EXECUTION_DENYLIST,
 };
 use indexmap::IndexMap;
-#[cfg(feature = "agent_runtime")]
-use regex::Regex;
 use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
 use settings::{
@@ -24,21 +22,13 @@ use strum_macros::EnumIter;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
 use warp_errors::report_if_error;
-#[cfg(feature = "agent_runtime")]
-use warpui::UpdateModel;
 use warpui::platform::OperatingSystem;
 use warpui::platform::keyboard::KeyCode;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::ai::execution_profiles::ExecutionProfilesConfig;
 use crate::ai::request_usage_model::RequestLimitInfo;
-#[cfg(feature = "agent_runtime")]
-use crate::auth::AuthStateProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::PrivacySettings;
 use crate::terminal::CLIAgent;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub enum FocusedTerminalInfoEvent {
     TerminalInfoUpdated,
@@ -1973,7 +1963,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Whether computer use is enabled for cloud agent conversations.",
     }
 
-
     // Whether file-based MCP servers from third-party AI tools (e.g. Claude, Codex) should
     // be automatically detected and spawned. Warp-native config files (.warp/.mcp.json) are
     // always detected and spawned, regardless of this setting.
@@ -2041,7 +2030,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         toml_path: "agents.warp_agent.other.show_conversation_history",
         description: "Whether conversation history appears in the tools panel.",
     }
-
 
     // Controls whether agent notifications (mailbox button, toasts, notification items) are shown.
     show_agent_notifications: ShowAgentNotifications {
@@ -2161,67 +2149,16 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
 impl AISettings {
     pub fn register_and_subscribe_to_events(app: &mut AppContext) {
         Self::register(app);
-        #[cfg(feature = "agent_runtime")]
-        {
-            app.add_singleton_model(FocusedTerminalInfo::new);
-            CompiledCommandsForCodingAgentToolbar::register(app);
-
-            app.update_model(&Self::handle(app), |_me, ctx| {
-                ctx.subscribe_to_model(&FocusedTerminalInfo::handle(ctx), |_me, _, event, ctx| {
-                    if matches!(event, FocusedTerminalInfoEvent::TerminalInfoUpdated) {
-                        // Pipe the event so that any view that listens for settings changes will be notified.
-                        ctx.emit(AISettingsChangedEvent::IsAnyAIEnabled {
-                            change_event_reason: ChangeEventReason::LocalChange,
-                        });
-                    }
-                });
-            });
-        }
     }
 
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_ai_disabled_due_to_remote_session_org_policy(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_ai_disabled_due_to_remote_session_org_policy(&self, app: &AppContext) -> bool {
-        let contains_remote_blocks = FocusedTerminalInfo::as_ref(app).contains_any_remote_blocks();
-
-        let contains_restored_remote_blocks =
-            FocusedTerminalInfo::as_ref(app).contains_any_restored_remote_blocks();
-
-        let is_ai_allowed_in_remote_sessions =
-            UserWorkspaces::as_ref(app).is_ai_allowed_in_remote_sessions();
-
-        if is_ai_allowed_in_remote_sessions {
-            return false;
-        }
-
-        contains_remote_blocks || contains_restored_remote_blocks
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_any_ai_enabled(&self, app: &AppContext) -> bool {
         let _ = app;
         false
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_any_ai_enabled(&self, app: &AppContext) -> bool {
-        if cfg!(feature = "warp_lite") {
-            return false;
-        }
-
-        // Disable AI for anonymous and logged-out users.
-        let is_anonymous_or_logged_out = AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out();
-
-        *self.is_any_ai_enabled
-            && !is_anonymous_or_logged_out
-            && !self.is_ai_disabled_due_to_remote_session_org_policy(app)
     }
 
     /// Returns whether conversation history is available for the current
@@ -2324,9 +2261,7 @@ impl AISettings {
 
     pub fn is_voice_input_enabled(&self, app: &warpui::AppContext) -> bool {
         // Voice input is conditionally-compiled because it requires additional dependencies on some platforms.
-        cfg!(feature = "voice_input")
-            && self.is_any_ai_enabled(app)
-            && *self.voice_input_enabled_internal
+        false && self.is_any_ai_enabled(app) && *self.voice_input_enabled_internal
     }
 
     /// Preferred spoken language for voice transcription, or `None` for auto-detect.
@@ -2382,32 +2317,11 @@ impl AISettings {
     /// Returns true when local-to-cloud handoff is effectively enabled.
     /// False when the user/org has disabled it, cloud conversations are off,
     /// or AI is globally off.
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_cloud_handoff_enabled(&self, app: &warpui::AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_cloud_handoff_enabled(&self, app: &warpui::AppContext) -> bool {
-        if !self.is_any_ai_enabled(app) || *self.should_force_disable_cloud_handoff {
-            return false;
-        }
-        if !FeatureFlag::OzHandoff.is_enabled()
-            || !FeatureFlag::HandoffLocalCloud.is_enabled()
-            || !cfg!(all(feature = "local_fs", not(target_family = "wasm")))
-        {
-            return false;
-        }
-        let privacy = PrivacySettings::as_ref(app);
-        if !privacy.is_cloud_conversation_storage_enabled {
-            return false;
-        }
-        !matches!(
-            UserWorkspaces::as_ref(app).get_cloud_conversation_storage_enablement_setting(),
-            crate::workspaces::workspace::AdminEnablementSetting::Disable
-        )
-    }
     pub fn is_ampersand_handoff_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_cloud_handoff_enabled(app) && !*self.should_force_disable_ampersand_handoff
     }
@@ -2512,107 +2426,39 @@ impl AISettings {
         self.is_any_ai_enabled(app)
     }
 
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_command_allowlist_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_command_allowlist_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_execute_commands_allowlist();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_directory_allowlist_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_directory_allowlist_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_read_files_allowlist();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_execute_commands_permissions_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_execute_commands_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_execute_commands();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_write_to_pty_permissions_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_write_to_pty_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_write_to_pty();
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_computer_use_permissions_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_computer_use_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_computer_use();
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_read_files_permissions_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_read_files_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_read_files();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn is_code_diffs_permissions_editable(&self, app: &AppContext) -> bool {
         let _ = app;
         false
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn is_code_diffs_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings()
-            .has_override_for_code_diffs();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
     }
 
     pub fn is_ask_user_question_permissions_editable(&self, app: &AppContext) -> bool {
@@ -2784,60 +2630,14 @@ impl AISettings {
 
 /// Singleton model that caches compiled regexes for the `cli_agent_footer_enabled_commands`
 /// setting. Each entry pairs a compiled regex with the CLI agent it maps to.
-pub struct CompiledCommandsForCodingAgentToolbar {
-    #[cfg(feature = "agent_runtime")]
-    regexes: Vec<(Regex, CLIAgent)>,
-}
+pub struct CompiledCommandsForCodingAgentToolbar {}
 
 impl CompiledCommandsForCodingAgentToolbar {
-    #[cfg(feature = "agent_runtime")]
-    fn parse(app: &AppContext) -> Vec<(Regex, CLIAgent)> {
-        AISettings::as_ref(app)
-            .cli_agent_footer_enabled_commands
-            .value()
-            .iter()
-            .filter_map(|(pattern, agent_name)| {
-                let regex = Regex::new(pattern).ok()?;
-                let agent = CLIAgent::from_serialized_name(agent_name);
-                Some((regex, agent))
-            })
-            .collect()
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn register(app: &mut AppContext) {
-        let handle = app.add_singleton_model(|ctx| Self {
-            regexes: Self::parse(ctx),
-        });
-        let ai_settings = AISettings::handle(app);
-        app.subscribe_to_model(&ai_settings, move |_, event, ctx| {
-            if matches!(
-                event,
-                AISettingsChangedEvent::CLIAgentToolbarEnabledCommands { .. }
-            ) {
-                let regexes = Self::parse(ctx);
-                handle.update(ctx, |me, _| {
-                    me.regexes = regexes;
-                });
-            }
-        });
-    }
-
     /// Returns the CLI agent assigned to the first matching pattern, or `None`
     /// if no pattern matches the command.
-    #[cfg(not(feature = "agent_runtime"))]
     pub fn matched_agent(app: &AppContext, command: &str) -> Option<CLIAgent> {
         let _ = (app, command);
         None
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn matched_agent(app: &AppContext, command: &str) -> Option<CLIAgent> {
-        Self::as_ref(app)
-            .regexes
-            .iter()
-            .find(|(regex, _)| regex.is_match(command))
-            .map(|(_, agent)| *agent)
     }
 }
 

@@ -757,14 +757,9 @@ impl SettingsPageMeta for KeybindingsView {
             lenses
                 .into_iter()
                 .map(|lens| CommandBinding::from_editable_lens(lens, ctx))
-                .filter(|binding| {
-                    !cfg!(feature = "warp_lite") || crate::command_palette::is_lite_binding(binding)
-                })
+                .filter(|binding| !true || crate::command_palette::is_lite_binding(binding))
                 .filter_map(|mut binding| {
-                    if cfg!(feature = "warp_lite") {
-                        binding.description =
-                            super::lite_i18n::binding_label(&binding.name)?.into();
-                    }
+                    binding.description = super::lite_i18n::binding_label(&binding.name)?.into();
                     Some(binding)
                 })
                 .sorted_by(|a, b| {
@@ -1112,7 +1107,7 @@ impl SettingsWidget for KeybindingsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let local_only_icon_state = if !cfg!(feature = "warp_lite")
+        let local_only_icon_state = if !true
             && *CloudPreferencesSettings::as_ref(app).settings_sync_enabled
         {
             Some(LocalOnlyIconState::Visible {

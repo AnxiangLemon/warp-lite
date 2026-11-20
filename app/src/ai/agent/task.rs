@@ -1016,7 +1016,3 @@ impl AIAgentExchange {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "task_tests.rs"]
-mod tests;

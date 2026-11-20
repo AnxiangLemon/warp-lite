@@ -948,7 +948,3 @@ fn resolve_history_match(
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "input_model_tests.rs"]
-mod tests;

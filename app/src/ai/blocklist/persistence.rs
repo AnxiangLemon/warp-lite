@@ -1,5 +1,4 @@
 //! Manages how we serialize blocklist AI data for persistence.
-#![cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -580,7 +579,3 @@ impl TryFrom<PersistedAIAgentActionType> for AIAgentActionType {
 }
 
 pub use crate::terminal::model::block::SerializedBlockListItem;
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "persistence_tests.rs"]
-mod tests;

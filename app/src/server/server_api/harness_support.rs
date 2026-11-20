@@ -1,5 +1,4 @@
 // We don't directly run agent harnesses on WASM, so this code is unused.
-#![cfg_attr(target_family = "wasm", expect(dead_code))]
 
 use std::collections::HashMap;
 
@@ -9,14 +8,10 @@ use async_trait::async_trait;
 use mockall::automock;
 
 use super::ServerApi;
-#[cfg(feature = "cloud_services")]
-#[cfg(feature = "local_fs")]
-pub use super::presigned_upload::FileUploadBody;
 pub use super::presigned_upload::UploadBody;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::artifacts::Artifact;
-#[cfg(not(target_family = "wasm"))]
 use crate::server::retry_strategies::with_bounded_retry;
 
 /// A presigned upload target returned by the server.
@@ -180,8 +175,7 @@ impl ReportShutdownRequest {
 
 /// Trait for API endpoints used to support third-party agent harnesses in Oz.
 #[cfg_attr(test, automock)]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 pub trait HarnessSupportClient: 'static + Send + Sync {
     /// Create a new external conversation for a third-party harness.
     async fn create_external_conversation(&self, format: &str) -> Result<AIConversationId> {
@@ -367,7 +361,6 @@ impl ServerApi {
         &self,
         task_id: &AmbientAgentTaskId,
     ) -> Result<bytes::Bytes> {
-        #[cfg(not(target_family = "wasm"))]
         {
             with_bounded_retry("fetch task-scoped harness-support transcript", || async {
                 let response = self
@@ -380,145 +373,6 @@ impl ServerApi {
             })
             .await
         }
-        #[cfg(target_family = "wasm")]
-        {
-            let _ = task_id;
-            unreachable!(
-                "fetch_transcript_for_task is not supported on wasm; agent_sdk is not built on this target"
-            );
-        }
-    }
-}
-
-#[cfg(feature = "cloud_services")]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-impl HarnessSupportClient for ServerApi {
-    async fn create_external_conversation(&self, format: &str) -> Result<AIConversationId> {
-        let response: CreateExternalConversationResponse = self
-            .post_public_api(
-                "harness-support/external-conversation",
-                &CreateExternalConversationRequest {
-                    format: format.to_string(),
-                },
-            )
-            .await?;
-
-        AIConversationId::try_from(response.conversation_id)
-            .context("Server returned an invalid conversation ID")
-    }
-
-    async fn get_transcript_upload_target(
-        &self,
-        conversation_id: &AIConversationId,
-    ) -> Result<UploadTarget> {
-        self.post_public_api(
-            "harness-support/transcript",
-            &GetUploadTargetRequest {
-                conversation_id: conversation_id.to_string(),
-            },
-        )
-        .await
-    }
-
-    async fn get_block_snapshot_upload_target(
-        &self,
-        conversation_id: &AIConversationId,
-    ) -> Result<UploadTarget> {
-        self.post_public_api(
-            "harness-support/block-snapshot",
-            &GetUploadTargetRequest {
-                conversation_id: conversation_id.to_string(),
-            },
-        )
-        .await
-    }
-
-    async fn resolve_prompt(&self, request: ResolvePromptRequest) -> Result<ResolvedHarnessPrompt> {
-        self.post_public_api("harness-support/resolve-prompt", &request)
-            .await
-    }
-
-    async fn report_artifact(&self, artifact: &Artifact) -> Result<ReportArtifactResponse> {
-        self.post_public_api("harness-support/report-artifact", artifact)
-            .await
-    }
-
-    async fn notify_user(&self, message: &str) -> Result<()> {
-        self.post_public_api_unit(
-            "harness-support/notify-user",
-            &NotifyUserRequest {
-                message: message.to_string(),
-            },
-        )
-        .await
-    }
-
-    async fn finish_task(&self, success: bool, summary: &str) -> Result<()> {
-        self.post_public_api_unit(
-            "harness-support/finish-task",
-            &FinishTaskRequest {
-                success,
-                summary: summary.to_string(),
-            },
-        )
-        .await
-    }
-
-    async fn report_clean_shutdown(&self) -> Result<()> {
-        self.post_public_api_unit(
-            "harness-support/report-shutdown",
-            &ReportShutdownRequest::clean(),
-        )
-        .await
-    }
-
-    async fn report_error_shutdown(
-        &self,
-        error_category: String,
-        error_message: String,
-    ) -> Result<()> {
-        self.post_public_api_unit(
-            "harness-support/report-shutdown",
-            &ReportShutdownRequest::abnormal(error_category, error_message),
-        )
-        .await
-    }
-
-    async fn get_snapshot_upload_targets(
-        &self,
-        request: &SnapshotUploadRequest,
-    ) -> Result<Vec<UploadTarget>> {
-        let response: SnapshotUploadResponse = self
-            .post_public_api("harness-support/upload-snapshot", request)
-            .await?;
-        Ok(response.uploads)
-    }
-
-    async fn fetch_transcript(&self) -> Result<bytes::Bytes> {
-        #[cfg(not(target_family = "wasm"))]
-        {
-            with_bounded_retry("fetch harness-support transcript", || async {
-                let response = self
-                    .get_public_api_response("harness-support/transcript")
-                    .await?;
-                response
-                    .bytes()
-                    .await
-                    .context("Failed to read harness-support transcript body")
-            })
-            .await
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            unreachable!(
-                "fetch_transcript is not supported on wasm; agent_sdk is not built on this target"
-            );
-        }
-    }
-
-    fn http_client(&self) -> &http_client::Client {
-        self.base_client.http_client()
     }
 }
 
@@ -535,9 +389,7 @@ pub async fn upload_to_target(
 #[path = "harness_support_tests.rs"]
 mod tests;
 
-#[cfg(not(feature = "cloud_services"))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 impl HarnessSupportClient for ServerApi {
     fn http_client(&self) -> &http_client::Client {
         self.base_client.http_client()

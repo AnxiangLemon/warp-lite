@@ -36,7 +36,6 @@ use crate::ai::cloud_environments::{AmbientAgentEnvironment, CloudAmbientAgentEn
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{AIExecutionProfile, CloudAIExecutionProfileModel};
 use crate::ai::facts::{AIFact, CloudAIFactModel};
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::templatable::{CloudTemplatableMCPServerModel, TemplatableMCPServer};
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
@@ -1916,7 +1915,6 @@ impl UpdateManager {
         self.update_object(CloudAIFactModel::new(ai_fact), ai_fact_id, revision_ts, ctx);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub fn update_templatable_mcp_server(
         &mut self,
         templatable_mcp_server: TemplatableMCPServer,
@@ -3190,7 +3188,6 @@ impl UpdateManager {
         );
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub fn create_templatable_mcp_server(
         &mut self,
         templatable_mcp_server: TemplatableMCPServer,
@@ -3211,7 +3208,6 @@ impl UpdateManager {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn create_ambient_agent_environment(
         &mut self,
         ambient_agent_environment: AmbientAgentEnvironment,
@@ -3233,7 +3229,6 @@ impl UpdateManager {
         )
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn create_ambient_agent_environment_online(
         &mut self,
         ambient_agent_environment: AmbientAgentEnvironment,
@@ -3252,7 +3247,6 @@ impl UpdateManager {
         )
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn create_scheduled_ambient_agent_online(
         &mut self,
         scheduled_ambient_agent: ScheduledAmbientAgent,
@@ -3271,7 +3265,6 @@ impl UpdateManager {
         )
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn update_scheduled_ambient_agent_online(
         &mut self,
         scheduled_ambient_agent: ScheduledAmbientAgent,

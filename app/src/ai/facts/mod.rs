@@ -14,11 +14,7 @@ use crate::server::sync_queue::QueueItem;
 
 pub mod manager;
 pub mod view;
-#[cfg(feature = "agent_runtime")]
-pub use manager::AIFactManager;
 pub use view::AIFactView;
-#[cfg(feature = "agent_runtime")]
-pub use view::AIFactViewEvent;
 
 impl StringModel for AIFact {
     type CloudObjectType = CloudAIFact;

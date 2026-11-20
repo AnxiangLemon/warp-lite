@@ -225,7 +225,7 @@ impl View for ConversationActionButtonsRow {
         if self.config.cancel_task_id.is_some() {
             row.add_child(ChildView::new(&self.cancel_task_button).finish());
         }
-        if self.config.fork_conversation_id.is_some() && !cfg!(target_family = "wasm") {
+        if self.config.fork_conversation_id.is_some() && !false {
             row.add_child(ChildView::new(&self.fork_conversation_button).finish());
         }
         if self.config.view_details_item_id.is_some() {

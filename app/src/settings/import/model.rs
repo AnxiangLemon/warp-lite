@@ -40,7 +40,6 @@ impl ImportedConfigModel {
         }
     }
 
-    #[cfg(feature = "local_fs")]
     pub fn search_for_settings_to_import(&mut self, ctx: &mut ModelContext<Self>) {
         use std::sync::Arc;
 
@@ -50,7 +49,7 @@ impl ImportedConfigModel {
 
         let loaded_system_fonts = warpui::fonts::Cache::handle(ctx)
             .update(ctx, |font_cache, ctx| {
-                font_cache.all_system_fonts(!cfg!(feature = "warp_lite"), ctx)
+                font_cache.all_system_fonts(!true, ctx)
             });
         ctx.spawn(loaded_system_fonts, |_, fonts, ctx| {
             let fonts = fonts

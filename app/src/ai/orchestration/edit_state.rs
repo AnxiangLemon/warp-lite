@@ -262,7 +262,3 @@ impl OrchestrationEditState {
         self.orchestration_config_state.auth_secret_selection = resolved_auth;
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "edit_state_tests.rs"]
-mod tests;

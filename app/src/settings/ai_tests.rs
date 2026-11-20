@@ -1,19 +1,11 @@
 use chrono::Utc;
 use settings::Setting;
-#[cfg(feature = "agent_runtime")]
-use settings::schema::SettingSchemaEntry;
-#[cfg(feature = "agent_runtime")]
-use settings::{SettingSurfaces, SettingsMode};
 use warp_graphql::scalars::time::ServerTimestamp;
 use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};
-#[cfg(feature = "agent_runtime")]
-use crate::auth::AuthStateProvider;
 use crate::test_util::settings::initialize_settings_for_tests;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 fn create_test_request_limit_info(
     limit: usize,
@@ -36,34 +28,6 @@ fn create_test_request_limit_info(
         max_files_per_repo: 5000,
         embedding_generation_batch_size: 100,
     }
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn auto_approve_denylist_bypass_defaults_on_and_is_available_in_gui_and_tui_settings() {
-    let setting = AutoApproveBypassesCommandDenylist::new(None);
-    assert!(*setting.value());
-    assert_eq!(
-        AutoApproveBypassesCommandDenylist::toml_path(),
-        Some("agents.warp_agent.other.auto_approve_bypasses_command_denylist")
-    );
-
-    let entry = inventory::iter::<SettingSchemaEntry>
-        .into_iter()
-        .find(|entry| {
-            entry.hierarchy == Some("agents.warp_agent.other")
-                && entry.storage_key == "auto_approve_bypasses_command_denylist"
-        })
-        .expect("expected auto-approve denylist bypass schema entry");
-    let surfaces: SettingSurfaces = (entry.surfaces_fn)();
-    assert!(surfaces.includes(SettingsMode::Gui));
-    assert!(surfaces.includes(SettingsMode::Tui));
-}
-
-#[cfg(feature = "agent_runtime")]
-fn add_ai_enablement_dependencies_for_test(app: &mut App) {
-    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-    app.add_singleton_model(UserWorkspaces::default_mock);
 }
 
 #[test]
@@ -457,56 +421,6 @@ fn test_toolbar_command_map_roundtrip() {
     let file_value = original.to_file_value();
     let restored = ToolbarCommandMap::from_file_value(&file_value).unwrap();
     assert_eq!(original, restored);
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn test_toolbar_command_map_matched_agent() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-
-        let mut map = IndexMap::new();
-        map.insert("^claude".to_string(), "Claude".to_string());
-        map.insert("^gemini".to_string(), "Gemini".to_string());
-        map.insert("^custom-tool".to_string(), String::new());
-
-        AISettings::handle(&app).update(&mut app, |settings, ctx| {
-            report_if_error!(
-                settings
-                    .cli_agent_footer_enabled_commands
-                    .set_value(ToolbarCommandMap::new(map), ctx)
-            );
-        });
-
-        app.read(|ctx| {
-            let agent = CompiledCommandsForCodingAgentToolbar::matched_agent(ctx, "claude chat");
-            assert_eq!(agent, Some(CLIAgent::Claude));
-
-            let agent = CompiledCommandsForCodingAgentToolbar::matched_agent(ctx, "gemini ask");
-            assert_eq!(agent, Some(CLIAgent::Gemini));
-
-            let agent =
-                CompiledCommandsForCodingAgentToolbar::matched_agent(ctx, "custom-tool --flag");
-            assert_eq!(agent, Some(CLIAgent::Unknown));
-
-            let agent =
-                CompiledCommandsForCodingAgentToolbar::matched_agent(ctx, "unmatched-command");
-            assert_eq!(agent, None);
-        });
-    });
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn orchestration_is_enabled_when_ai_is_enabled() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        add_ai_enablement_dependencies_for_test(&mut app);
-
-        AISettings::handle(&app).read(&app, |settings, ctx| {
-            assert!(settings.is_orchestration_enabled(ctx));
-        });
-    });
 }
 
 #[test]
@@ -943,60 +857,8 @@ fn test_voice_input_languages_includes_common_languages() {
         );
     }
 }
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn ai_autodetection_defaults_to_opt_in() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        add_ai_enablement_dependencies_for_test(&mut app);
-
-        AISettings::handle(&app).read(&app, |settings, ctx| {
-            // NLD is opt-in: a fresh user who never touched the setting has it off.
-            // This fails before the default flip (default was `true`) and passes after.
-            assert!(!*settings.ai_autodetection_enabled_internal.value());
-            // AI is enabled by default, so the getter reflects the opt-in setting
-            // rather than a disabled-AI state.
-            assert!(settings.is_any_ai_enabled(ctx));
-            assert!(!settings.is_ai_autodetection_enabled(ctx));
-        });
-    });
-}
 
 #[test]
-#[cfg(feature = "agent_runtime")]
-fn ai_autodetection_setting_can_be_toggled_on_and_off() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        add_ai_enablement_dependencies_for_test(&mut app);
-
-        // Mirrors what `/enable-natural-language-detection` does in the TUI.
-        AISettings::handle(&app).update(&mut app, |settings, ctx| {
-            settings
-                .ai_autodetection_enabled_internal
-                .set_value(true, ctx)
-                .unwrap();
-        });
-        AISettings::handle(&app).read(&app, |settings, ctx| {
-            assert!(*settings.ai_autodetection_enabled_internal.value());
-            assert!(settings.is_ai_autodetection_enabled(ctx));
-        });
-
-        // Mirrors what `/disable-natural-language-detection` does in the TUI.
-        AISettings::handle(&app).update(&mut app, |settings, ctx| {
-            settings
-                .ai_autodetection_enabled_internal
-                .set_value(false, ctx)
-                .unwrap();
-        });
-        AISettings::handle(&app).read(&app, |settings, ctx| {
-            assert!(!*settings.ai_autodetection_enabled_internal.value());
-            assert!(!settings.is_ai_autodetection_enabled(ctx));
-        });
-    });
-}
-
-#[test]
-#[cfg(all(feature = "warp_lite", not(feature = "agent_runtime")))]
 fn lite_ai_parameters_do_not_require_auth_or_remote_policy_models() {
     App::test((), |mut app| async move {
         app.update(crate::settings::init_and_register_user_preferences);
@@ -1045,7 +907,6 @@ fn lite_ai_parameters_do_not_require_auth_or_remote_policy_models() {
 }
 
 #[test]
-#[cfg(all(feature = "warp_lite", not(feature = "agent_runtime")))]
 fn lite_settings_schema_omits_ai_profiles_and_voice_input() {
     let entries: Vec<_> = inventory::iter::<settings::schema::SettingSchemaEntry>
         .into_iter()

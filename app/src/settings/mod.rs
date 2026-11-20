@@ -6,8 +6,6 @@ pub mod app_installation_detection;
 mod block_visibility;
 mod changelog;
 pub mod cloud_preferences;
-#[cfg(feature = "agent_runtime")]
-pub mod cloud_preferences_syncer;
 mod code;
 mod debug;
 mod editor;

@@ -1,49 +1,27 @@
 //! This module contains the implementation of `BackingView` for `TerminalView`, as well as
 //! business logic for integrating the terminal view with the pane infra (`crate::pane_group`).
-#[cfg(feature = "agent_runtime")]
-use settings::Setting as _;
-#[cfg(feature = "agent_runtime")]
-use warp_core::context_flag::ContextFlag;
 use warpui::elements::{
     ConstrainedBox, CrossAxisAlignment, Empty, Flex, MainAxisAlignment, MainAxisSize,
     ParentElement, Shrinkable,
 };
-#[cfg(feature = "agent_runtime")]
-use warpui::prelude::ChildView;
 use warpui::prelude::Container;
 use warpui::text_layout::ClipConfig;
-use warpui::ui_components::components::UiComponent;
-#[cfg(not(target_arch = "wasm32"))]
-use warpui::ui_components::components::UiComponentStyles;
+use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Element, ModelHandle, SingletonEntity, TypedActionView, ViewContext,
     WeakModelHandle,
 };
 
-#[cfg(feature = "agent_runtime")]
-use super::Viewer;
-#[cfg(feature = "agent_runtime")]
-use super::ambient_agent::is_cloud_agent_pre_first_exchange;
-#[cfg(feature = "agent_runtime")]
-use super::shared_session::adapter::Kind as SharedSessionKind;
 use super::{Event, PaneConfiguration, TerminalAction, TerminalViewState};
 use crate::ai::agent::conversation::{
     AIConversation, ConversationStatus, ServerAIConversationMetadata,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::BlocklistAIHistoryModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::orchestration_conversation_links::parent_conversation_navigation_card;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::orchestration_topology::orchestration_aware_conversation_status;
 use crate::appearance::Appearance;
 use crate::drive::sharing::ShareableObject;
 use crate::features::FeatureFlag;
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent, PaneGroupFocusState};
 use crate::pane_group::pane::view::PaneHeaderAction;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::pane::view::header::PANE_HEADER_HEIGHT;
 use crate::pane_group::pane::view::header::components::{
     CenteredHeaderEdgeWidth, header_edge_min_width, render_pane_header_buttons,
     render_pane_header_title_text, render_three_column_header,
@@ -51,30 +29,12 @@ use crate::pane_group::pane::view::header::components::{
 use crate::pane_group::pane::view::header::render_pane_header_draggable;
 use crate::pane_group::pane::{PaneStack, view};
 use crate::pane_group::{BackingView, SplitPaneState, TOGGLE_MAXIMIZE_PANE_BINDING_NAME};
-#[cfg(feature = "agent_runtime")]
-use crate::settings::app_installation_detection::{
-    UserAppInstallDetectionSettings, UserAppInstallStatus,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::shared_session::SharedSessionActionSource;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::manager::Manager;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::participant_avatar_view::render_participants_and_role_elements;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::render_util::shared_session_indicator_color;
 use crate::terminal::{TerminalManager, TerminalView};
-#[cfg(feature = "agent_runtime")]
-use crate::ui_components::agent_icon::terminal_view_agent_icon_variant;
 use crate::ui_components::buttons::icon_button_with_color;
 use crate::ui_components::icon_with_status::render_icon_with_status;
 use crate::ui_components::{blended_colors, icons};
 use crate::util::bindings::keybinding_name_to_display_string;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::tab_settings::TabSettings;
-#[cfg(target_arch = "wasm32")]
-use crate::workspace::{WorkspaceAction, WorkspaceRegistry};
 
 /// Total size of the agent icon-with-status component rendered in the pane header.
 /// Sub-components (circle, badge, cloud) are derived inside `render_icon_with_status`.
@@ -178,44 +138,6 @@ impl TerminalView {
 
     /// Returns the shareable object for the active agent view conversation, if any.
     fn agent_view_shareable_object(&self, ctx: &ViewContext<Self>) -> Option<ShareableObject> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            // Only set shareable object if CloudConversations feature is enabled
-            if !FeatureFlag::CloudConversations.is_enabled() {
-                return None;
-            }
-
-            // If we're in a shared session, prioritize this to share.
-            if let Some(shared_session) = &self.shared_session {
-                return Some(ShareableObject::Session {
-                    handle: ctx.handle(),
-                    session_id: *shared_session.session_id(),
-                    started_at: *shared_session.started_at(),
-                });
-            }
-
-            // Check if agent view is active
-            let conversation_id = self.agent_view_state(ctx).active_conversation_id()?;
-
-            // Don't show share button for empty conversations
-            let conversation =
-                BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)?;
-            if conversation.is_empty() {
-                return None;
-            }
-            let exchange_count = conversation.exchange_count();
-            // If there's only one exchange, make sure it's completed (not still streaming)
-            if exchange_count == 1
-                && let Some(latest_exchange) = conversation.latest_exchange()
-                && latest_exchange.output_status.is_streaming()
-            {
-                return None;
-            }
-
-            // Return the ShareableObject with the conversation ID
-            Some(ShareableObject::AIConversation(conversation_id))
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             None
@@ -264,36 +186,6 @@ impl TerminalView {
             .map_or(SplitPaneState::NotInSplitPane, |h| h.split_pane_state(app))
     }
 
-    /// Renders the back button for the pane header, or an empty element if the
-    /// back button should not be shown.
-    #[cfg(feature = "agent_runtime")]
-    fn maybe_render_header_back_button(&self, app: &AppContext) -> Box<dyn Element> {
-        if !FeatureFlag::AgentView.is_enabled() || warpui::platform::is_mobile_device() {
-            return Flex::row().finish();
-        }
-
-        let in_nav_stack = self
-            .pane_stack
-            .as_ref()
-            .and_then(|h| h.upgrade(app))
-            .is_some_and(|stack| stack.as_ref(app).depth() > 1);
-
-        let is_transcript_viewer = self.model.lock().is_conversation_transcript_viewer();
-        let is_ambient_agent = self.is_ambient_agent_session(app);
-        let has_parent_terminal = (is_ambient_agent && self.is_nested_cloud_mode(app))
-            || (!is_ambient_agent && !is_transcript_viewer);
-        let is_fullscreen_agent_view = self.agent_view_state(app).is_fullscreen();
-
-        if in_nav_stack || (is_fullscreen_agent_view && has_parent_terminal) {
-            Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(ChildView::new(&self.agent_view_back_button).finish())
-                .finish()
-        } else {
-            Flex::row().finish()
-        }
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     fn maybe_render_header_back_button(&self, app: &AppContext) -> Box<dyn Element> {
         let _ = app;
         Empty::new().finish()
@@ -324,7 +216,6 @@ impl TerminalView {
         };
 
         let should_render_ambient_agent_indicator = self.is_cloud_agent_session(app);
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&should_render_ambient_agent_indicator,);
 
         let theme = appearance.theme();
@@ -337,52 +228,8 @@ impl TerminalView {
                 theme.background(),
             )
         };
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&render_agent_circle,);
 
-        #[cfg(feature = "agent_runtime")]
-        let pane_indicator = if should_render_ambient_agent_indicator {
-            // Shared/viewed ambient session: route through the shared helper so the pane header
-            // renders the same brand-color circle + cloud lobe + status as the vertical tab.
-            terminal_view_agent_icon_variant(self, app).map(render_agent_circle)
-        } else if let Some(shared_session) = self.shared_session.as_ref() {
-            if let Some(Viewer {
-                sharer: Some(sharer),
-                ..
-            }) = shared_session.kind().as_viewer()
-            {
-                Some(
-                    Container::new(ChildView::new(&sharer.avatar).finish())
-                        .with_margin_right(4.)
-                        .finish(),
-                )
-            } else {
-                Some(
-                    ConstrainedBox::new(
-                        icons::Icon::Sharing
-                            .to_warpui_icon(shared_session_indicator_color(appearance).into())
-                            .finish(),
-                    )
-                    .with_height(appearance.ui_font_size())
-                    .with_width(appearance.ui_font_size())
-                    .finish(),
-                )
-            }
-        } else if self.is_using_conversation_for_pane_header_title
-            || (self.is_long_running()
-                && self
-                    .ai_context_model
-                    .as_ref(app)
-                    .selected_conversation(app)
-                    .is_some())
-        {
-            // Conversation-bound terminal: same shared helper — produces an OzAgent variant for
-            // local conversations and a CLIAgent variant for the (rare) CLI-backed terminal.
-            terminal_view_agent_icon_variant(self, app).map(render_agent_circle)
-        } else {
-            self.render_terminal_mode_indicator(app)
-        };
-        #[cfg(not(feature = "agent_runtime"))]
         let pane_indicator = self.render_terminal_mode_indicator(app);
 
         let is_pane_dragging = header_ctx.draggable_state.is_dragging();
@@ -456,27 +303,11 @@ impl TerminalView {
         // returns `None`. Transcript viewers and shared sessions already show the simplified WASM
         // tab-bar `(i)` button via `should_show_conversation_details_panel`, so the pane header
         // must not add a second identical button on those pages.
-        let show_details_button = {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                self.can_show_conversation_details_ui(app)
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                self.should_show_wasm_pane_header_details_button(app)
-            }
-        };
+        let show_details_button = { { self.can_show_conversation_details_ui(app) } };
         let button_element = if is_waiting_for_session {
             Some(self.render_ambient_agent_cancel_button(app))
         } else if show_details_button {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                Some(self.render_conversation_details_toggle_button(app))
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                Some(self.render_wasm_conversation_details_toggle_button(app))
-            }
+            { Some(self.render_conversation_details_toggle_button(app)) }
         } else {
             None
         };
@@ -524,23 +355,6 @@ impl TerminalView {
     }
 
     fn render_parent_conversation_header_card(&self, app: &AppContext) -> Option<Box<dyn Element>> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if !(FeatureFlag::AgentView.is_enabled() && self.agent_view_state(app).is_fullscreen())
-            {
-                return None;
-            }
-
-            let active_conversation_id = self.agent_view_state(app).active_conversation_id()?;
-            let active_conversation =
-                BlocklistAIHistoryModel::as_ref(app).conversation(&active_conversation_id)?;
-            parent_conversation_navigation_card(
-                active_conversation,
-                self.mouse_states.parent_conversation_header_link.clone(),
-                app,
-            )
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = app;
             None
@@ -553,47 +367,7 @@ impl TerminalView {
         parent_conversation_header_card: Option<Box<dyn Element>>,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&app,);
-
-        // The pill bar is shown for the orchestrator and swap-target child panes.
-        // Split-off panes ("Open in new pane" / "Open in new tab") render a
-        // breadcrumb row instead. When no children have arrived yet,
-        // `OrchestrationPillBar::pill_specs` returns `None` and the pill
-        // bar's `render` short-circuits to `Empty`.
-        #[cfg(feature = "agent_runtime")]
-        if FeatureFlag::AgentView.is_enabled() && self.agent_view_state(app).is_fullscreen() {
-            // The wrapping `Flex::column` would otherwise pass an infinite
-            // vertical max constraint down to its non-flex children. That
-            // breaks the title's vertical centering: with infinite max.y,
-            // the centered `Align` inside `render_three_column_header`
-            // collapses to the title's own (small) line-box height, and
-            // the outer row's `CrossAxisAlignment::Stretch` then pins the
-            // title to the top of the row. Pinning the header to its
-            // standard `PANE_HEADER_HEIGHT` here restores the finite
-            // vertical constraint the centering logic relies on, while
-            // letting the pill bar / breadcrumb row sit immediately below
-            // at its own height.
-            let pinned_header = ConstrainedBox::new(header)
-                .with_height(PANE_HEADER_HEIGHT)
-                .finish();
-            let secondary_row: Box<dyn Element> = if self.is_orchestration_split_off() {
-                crate::ai::blocklist::agent_view::render_orchestration_breadcrumbs(
-                    self.agent_view_controller.as_ref(app),
-                    self.mouse_states.parent_conversation_header_link.clone(),
-                    self.mouse_states.breadcrumbs_horizontal_scroll.clone(),
-                    app,
-                )
-                .unwrap_or_else(|| Empty::new().finish())
-            } else {
-                ChildView::new(&self.orchestration_pill_bar).finish()
-            };
-            return Flex::column()
-                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                .with_child(pinned_header)
-                .with_child(secondary_row)
-                .finish();
-        }
 
         if let Some(parent_card) = parent_conversation_header_card {
             Flex::column()
@@ -689,9 +463,6 @@ impl BackingView for TerminalView {
     }
 
     fn on_pane_header_overflow_menu_toggled(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "agent_runtime")]
-        self.pane_header_overflow_menu_toggled(is_open, ctx);
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (is_open, ctx);
     }
 
@@ -702,66 +473,14 @@ impl BackingView for TerminalView {
         let model = self.model.lock();
         let mut items = vec![];
         let source = SharedSessionActionSource::PaneHeader;
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&source,);
 
         // Shared-session related items.
         let shared_session_status = model.shared_session_status();
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&shared_session_status,);
 
         let is_ambient_agent = self.is_ambient_agent_session(ctx);
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&is_ambient_agent,);
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if shared_session_status.is_sharer_or_viewer() {
-                if !is_ambient_agent {
-                    // Disable the item (rather than silently no-op) when the Manager does not yet
-                    // have a session id (e.g. during ViewPending while the session is still setting up).
-                    let has_session_link = Manager::as_ref(ctx).has_session_link(&self.view_id);
-                    items.push(
-                        MenuItemFields::new("Copy link")
-                            .with_on_select_action(TerminalAction::CopySharedSessionLink { source })
-                            .with_disabled(!has_session_link)
-                            .into_item(),
-                    );
-                }
-
-                if shared_session_status.is_sharer() {
-                    items.push(
-                        MenuItemFields::new("Stop sharing session")
-                            .with_on_select_action(TerminalAction::StopSharingCurrentSession {
-                                source,
-                            })
-                            .into_item(),
-                    );
-                }
-                if !ContextFlag::HideOpenOnDesktopButton.is_enabled()
-                    && *UserAppInstallDetectionSettings::as_ref(ctx)
-                        .user_app_installation_detected
-                        .value()
-                        == UserAppInstallStatus::Detected
-                {
-                    items.push(
-                        MenuItemFields::new("Open on Desktop")
-                            .with_on_select_action(TerminalAction::OpenSharedSessionOnDesktop {
-                                source,
-                            })
-                            .into_item(),
-                    );
-                }
-            } else if FeatureFlag::CreatingSharedSessions.is_enabled()
-                && ContextFlag::CreateSharedSession.is_enabled()
-            {
-                items.push(
-                    MenuItemFields::new("Share session")
-                        .with_on_select_action(TerminalAction::OpenShareSessionModal { source })
-                        .into_item(),
-                );
-            }
-        }
 
         // Split-pane related items.
         if self.split_pane_state(ctx).is_in_split_pane() {
@@ -853,7 +572,6 @@ impl TerminalView {
     /// Render the info button for toggling the conversation details panel.
     /// Only available on non-WASM platforms; on WASM the workspace-level transcript panel is used,
     /// toggled via `render_wasm_conversation_details_toggle_button`.
-    #[cfg(not(target_arch = "wasm32"))]
     fn render_conversation_details_toggle_button(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
@@ -903,60 +621,6 @@ impl TerminalView {
             .finish()
     }
 
-    /// Render the info button for toggling the workspace-level conversation details panel on WASM.
-    /// Shown only for ambient cloud tasks without a tab-bar affordance. Derives open state from
-    /// the authoritative `WorkspaceState` at render time so it stays accurate across pane/tab
-    /// focus changes without any per-view mirroring. Icon color tracks open state (main text when
-    /// open, sub text when closed), matching the desktop button's color logic.
-    #[cfg(target_arch = "wasm32")]
-    fn render_wasm_conversation_details_toggle_button(&self, app: &AppContext) -> Box<dyn Element> {
-        let appearance = Appearance::as_ref(app);
-        let theme = appearance.theme();
-        // Derive open state from the authoritative workspace state at render time rather than
-        // mirroring it into a TerminalView field, which would become stale on focus changes.
-        let is_open = WorkspaceRegistry::as_ref(app)
-            .get(self.window_id, app)
-            .as_ref()
-            .is_some_and(|workspace| {
-                workspace
-                    .as_ref(app)
-                    .current_workspace_state
-                    .is_transcript_details_panel_open
-            });
-        let ui_builder = appearance.ui_builder().clone();
-
-        // Use main text color when panel is open (hover-like appearance), sub color when closed
-        let icon_color = if is_open {
-            blended_colors::text_main(theme, theme.background()).into()
-        } else {
-            blended_colors::text_sub(theme, theme.background()).into()
-        };
-
-        icon_button_with_color(
-            appearance,
-            icons::Icon::Info,
-            is_open, // show active background when panel is open
-            self.conversation_details_panel_toggle_mouse_state.clone(),
-            icon_color,
-        )
-        .with_tooltip(move || {
-            let tooltip_text = if is_open {
-                "Hide details"
-            } else {
-                "Show details"
-            };
-            ui_builder
-                .tool_tip(tooltip_text.to_string())
-                .build()
-                .finish()
-        })
-        .build()
-        .on_click(|ctx, _, _| {
-            ctx.dispatch_typed_action(WorkspaceAction::ToggleConversationTranscriptDetailsPanel);
-        })
-        .finish()
-    }
-
     /// Render the indicator for terminal mode (no conversation selected).
     /// Shows error indicator if terminal is in error state, otherwise shell indicator on Windows.
     fn render_terminal_mode_indicator(&self, app: &AppContext) -> Option<Box<dyn Element>> {
@@ -999,46 +663,6 @@ impl TerminalView {
 
     /// Render shared session header content (participant avatars and role controls).
     fn render_shared_session_header_content(&self, app: &AppContext) -> Option<Box<dyn Element>> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let Some(shared_session) = &self.shared_session else {
-                return None;
-            };
-
-            let presence_manager = shared_session.presence_manager();
-            let role = presence_manager.as_ref(app).role();
-
-            // Get viewer avatars to render
-            let viewers = shared_session.pane_header_viewer_avatars(app);
-
-            // Get role change menu info based on session kind
-            let (role_change_menu, is_role_change_menu_open, mouse_state_handle) =
-                match shared_session.kind() {
-                    SharedSessionKind::Viewer(viewer) => (
-                        Some(viewer.role_change_menu.clone()),
-                        viewer.is_role_change_menu_open,
-                        viewer.role_change_menu_button.clone(),
-                    ),
-                    SharedSessionKind::Sharer(sharer) => {
-                        (None, false, sharer.revoke_all_mouse_state_handle().clone())
-                    }
-                };
-
-            // Hide role change button in cloud mode conversations
-            let hide_role_change_button = self.model.lock().is_shared_ambient_agent_session();
-
-            // Render participant avatars and role elements
-            Some(render_participants_and_role_elements(
-                viewers,
-                role,
-                mouse_state_handle,
-                role_change_menu,
-                is_role_change_menu_open,
-                hide_role_change_button,
-                app,
-            ))
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = app;
             None
@@ -1074,21 +698,6 @@ impl TerminalView {
         self.is_ambient_agent_session(ctx) || self.model.lock().is_cloud_agent_conversation()
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn selected_conversation_for_user_facing_chrome<'a>(
-        &'a self,
-        ctx: &'a AppContext,
-    ) -> Option<&'a AIConversation> {
-        self.ai_context_model
-            .as_ref(ctx)
-            .selected_conversation(ctx)
-            .filter(|conversation| {
-                !conversation.is_entirely_passive()
-                    && (conversation.title().is_some_and(|title| !title.is_empty())
-                        || FeatureFlag::AgentView.is_enabled())
-            })
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     fn selected_conversation_for_user_facing_chrome<'a>(
         &'a self,
         ctx: &'a AppContext,
@@ -1114,29 +723,6 @@ impl TerminalView {
         }
     }
 
-    /// Returns `true` while a cloud-mode ambient agent run is still spinning up. This covers
-    /// both the `WaitingForSession` phase (env being provisioned, "Connecting to Host") and
-    /// the post-session pre-first-exchange phase (session ready, harness not started, no
-    /// exchange yet). In either case the run is committed and we want the UI to read as busy.
-    #[cfg(feature = "agent_runtime")]
-    fn is_in_cloud_agent_setup_phase(&self, ctx: &AppContext) -> bool {
-        if self
-            .ambient_agent_view_model
-            .as_ref()
-            .is_some_and(|model| model.as_ref(ctx).is_waiting_for_session())
-        {
-            return true;
-        }
-
-        let model = self.model.lock();
-        is_cloud_agent_pre_first_exchange(
-            self.ambient_agent_view_model.as_ref(),
-            &self.agent_view_controller,
-            &model,
-            ctx,
-        )
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     fn is_in_cloud_agent_setup_phase(&self, ctx: &AppContext) -> bool {
         let _ = ctx;
         false
@@ -1148,35 +734,6 @@ impl TerminalView {
     /// conversations, returns the aggregated child status so tab/header badges keep reflecting
     /// active descendants after its turn finishes.
     pub fn selected_conversation_status(&self, ctx: &AppContext) -> Option<ConversationStatus> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let long_running = self.is_long_running();
-            let cloud_setup = self.is_in_cloud_agent_setup_phase(ctx);
-
-            let Some(conversation) = self.selected_conversation_for_user_facing_chrome(ctx) else {
-                // Ambient agent tabs can show Oz chrome without a filtered "chrome" conversation;
-                // still surface busy while a long-running shell command is active or the cloud
-                // environment is spinning up.
-                if (long_running || cloud_setup) && self.is_ambient_agent_session(ctx) {
-                    return Some(ConversationStatus::InProgress);
-                }
-                return None;
-            };
-
-            if long_running || cloud_setup {
-                return Some(ConversationStatus::InProgress);
-            }
-
-            if self.selected_conversation_is_empty(ctx) {
-                return None;
-            }
-
-            Some(orchestration_aware_conversation_status(
-                BlocklistAIHistoryModel::as_ref(ctx),
-                conversation,
-            ))
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             None
@@ -1243,22 +800,6 @@ impl TerminalView {
             .and_then(AIConversation::latest_user_query)
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn selected_cli_agent_title_for_chrome(&self, ctx: &AppContext) -> Option<String> {
-        let session = CLIAgentSessionsModel::as_ref(ctx)
-            .session(self.view_id)
-            .filter(|session| session.listener.is_some())?;
-
-        if *TabSettings::as_ref(ctx).use_latest_user_prompt_as_conversation_title_in_tab_names {
-            session
-                .session_context
-                .latest_user_prompt()
-                .or_else(|| session.session_context.title_like_text())
-        } else {
-            session.session_context.title_like_text()
-        }
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     fn selected_cli_agent_title_for_chrome(&self, ctx: &AppContext) -> Option<String> {
         let _ = ctx;
         None

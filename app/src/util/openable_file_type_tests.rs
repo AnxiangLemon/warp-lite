@@ -1,13 +1,11 @@
 use std::path::Path;
 
-#[cfg(feature = "local_fs")]
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
 
 use super::*;
 
 #[test]
-#[cfg(all(feature = "warp_lite", feature = "local_fs"))]
 fn lite_file_links_ignore_disabled_viewers_in_saved_preferences() {
     let _flag = FeatureFlag::JupyterNotebookRendering.override_enabled(true);
     for path in ["README.md", "analysis.ipynb", "main.rs"] {
@@ -44,7 +42,6 @@ fn test_binary_files_not_openable() {
 }
 
 #[test]
-#[cfg(feature = "local_fs")]
 fn test_open_code_panels_file_editor_default_is_warp() {
     use crate::util::file::external_editor::settings::OpenCodePanelsFileEditor;
 
@@ -55,70 +52,6 @@ fn test_open_code_panels_file_editor_default_is_warp() {
 }
 
 #[test]
-#[cfg(feature = "local_fs")]
-#[cfg(not(feature = "warp_lite"))]
-fn test_resolve_file_target_markdown_viewer_precedence() {
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("README.md"),
-        EditorChoice::ExternalEditor(Editor::VSCode),
-        true, /* prefer_markdown_viewer */
-        EditorLayout::SplitPane,
-        None,
-    );
-
-    assert_eq!(target, FileTarget::MarkdownViewer(EditorLayout::SplitPane));
-}
-
-#[test]
-#[cfg(feature = "local_fs")]
-#[cfg(not(feature = "warp_lite"))]
-fn test_resolve_file_target_warp_uses_default_layout() {
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("data.txt"),
-        EditorChoice::Warp,
-        true, /* prefer_markdown_viewer */
-        EditorLayout::NewTab,
-        None,
-    );
-
-    assert_eq!(target, FileTarget::CodeEditor(EditorLayout::NewTab));
-}
-
-/// `file.open` from local control relies on this resolver never routing to an
-/// external editor or the system default app, even when user settings prefer one.
-#[test]
-#[cfg(feature = "local_fs")]
-#[cfg(not(feature = "warp_lite"))]
-fn test_resolve_file_target_to_open_in_warp_never_leaves_warp() {
-    use crate::util::file::external_editor::settings::{
-        OpenCodePanelsFileEditor, OpenConversationLayoutPreference, OpenFileEditor, OpenFileLayout,
-        PreferMarkdownViewer, PreferTabbedEditorView,
-    };
-
-    let settings = EditorSettings {
-        open_file_editor: OpenFileEditor::new(Some(EditorChoice::ExternalEditor(Editor::VSCode))),
-        open_code_panels_file_editor: OpenCodePanelsFileEditor::new(Some(
-            EditorChoice::ExternalEditor(Editor::VSCode),
-        )),
-        open_file_layout: OpenFileLayout::new(None),
-        prefer_markdown_viewer: PreferMarkdownViewer::new(Some(false)),
-        prefer_tabbed_editor_view: PreferTabbedEditorView::new(None),
-        open_conversation_layout_preference: OpenConversationLayoutPreference::new(None),
-    };
-    for path in ["README.md", "data.txt", "main.rs", "image.png", "script.sh"] {
-        let target = resolve_file_target_to_open_in_warp(Path::new(path), &settings, None);
-        assert!(
-            matches!(
-                target,
-                FileTarget::CodeEditor(_) | FileTarget::MarkdownViewer(_)
-            ),
-            "{path} must resolve to an in-Warp surface, got {target:?}"
-        );
-    }
-}
-
-#[test]
-#[cfg(feature = "local_fs")]
 fn test_resolve_file_target_binary_is_system_generic() {
     let target = resolve_file_target_with_editor_choice(
         Path::new("image.png"),
@@ -132,7 +65,6 @@ fn test_resolve_file_target_binary_is_system_generic() {
 }
 
 #[test]
-#[cfg(feature = "local_fs")]
 fn test_resolve_file_target_binary_uses_env_editor() {
     let target = resolve_file_target_with_editor_choice(
         Path::new("image.png"),
@@ -142,59 +74,6 @@ fn test_resolve_file_target_binary_uses_env_editor() {
         None,
     );
     assert_eq!(target, FileTarget::EnvEditor);
-}
-
-#[test]
-#[cfg(not(feature = "warp_lite"))]
-fn test_renders_in_warp_notebook_viewer() {
-    // Markdown always renders in the notebook viewer, independent of the flag.
-    let off = FeatureFlag::JupyterNotebookRendering.override_enabled(false);
-    assert!(renders_in_warp_notebook_viewer(Path::new("README.md")));
-    assert!(!renders_in_warp_notebook_viewer(Path::new(
-        "notebook.ipynb"
-    )));
-    assert!(!renders_in_warp_notebook_viewer(Path::new("main.rs")));
-    drop(off);
-
-    // With the flag on, Jupyter notebooks also render in the notebook viewer.
-    let _on = FeatureFlag::JupyterNotebookRendering.override_enabled(true);
-    assert!(renders_in_warp_notebook_viewer(Path::new("notebook.ipynb")));
-    assert!(renders_in_warp_notebook_viewer(Path::new("README.md")));
-    assert!(!renders_in_warp_notebook_viewer(Path::new("main.rs")));
-}
-
-#[test]
-#[cfg(feature = "local_fs")]
-#[cfg(not(feature = "warp_lite"))]
-fn test_resolve_file_target_jupyter_notebook_flag_on() {
-    let _flag = FeatureFlag::JupyterNotebookRendering.override_enabled(true);
-    // Even with prefer_markdown_viewer off and an explicit Warp editor choice,
-    // a Jupyter notebook routes to the notebook viewer (not the JSON editor).
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("analysis.ipynb"),
-        EditorChoice::Warp,
-        false, /* prefer_markdown_viewer */
-        EditorLayout::SplitPane,
-        None,
-    );
-    assert_eq!(target, FileTarget::MarkdownViewer(EditorLayout::SplitPane));
-}
-
-#[test]
-#[cfg(feature = "local_fs")]
-#[cfg(not(feature = "warp_lite"))]
-fn test_resolve_file_target_jupyter_notebook_flag_off() {
-    let _flag = FeatureFlag::JupyterNotebookRendering.override_enabled(false);
-    // With the flag off, a Jupyter notebook opens as JSON in the code editor,
-    // exactly as it does today.
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("analysis.ipynb"),
-        EditorChoice::Warp,
-        true, /* prefer_markdown_viewer */
-        EditorLayout::SplitPane,
-        None,
-    );
-    assert_eq!(target, FileTarget::CodeEditor(EditorLayout::SplitPane));
 }
 
 #[test]
@@ -219,14 +98,13 @@ fn test_markdown_files() {
 
 #[test]
 fn test_code_files() {
-    let expected = if cfg!(all(feature = "local_fs", feature = "rich_documents")) {
+    let expected = if false {
         OpenableFileType::Code
     } else {
         OpenableFileType::Text
     };
     for path in ["main.rs", "app.js", "script.py", "config.json"] {
         assert_eq!(is_file_openable_in_warp(Path::new(path)), Some(expected));
-        #[cfg(feature = "local_fs")]
         assert_eq!(
             resolve_file_target_with_editor_choice(
                 Path::new(path),
@@ -259,7 +137,7 @@ fn test_text_files() {
 
 #[test]
 fn test_is_supported_code_file() {
-    let expected = cfg!(all(feature = "local_fs", feature = "rich_documents"));
+    let expected = false;
     for path in ["main.rs", "app.js", "script.py"] {
         assert_eq!(is_supported_code_file(Path::new(path)), expected);
     }
@@ -398,7 +276,6 @@ fn test_starts_with_shebang_missing_path() {
 }
 
 #[test]
-#[cfg(all(feature = "warp_lite", feature = "local_fs"))]
 fn lite_file_links_never_offer_open_in_warp() {
     warpui::App::test((), |mut app| async move {
         crate::test_util::settings::initialize_settings_for_tests(&mut app);

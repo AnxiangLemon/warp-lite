@@ -20,8 +20,6 @@ use crate::ui_components::icons::Icon;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
-#[cfg(feature = "agent_runtime")]
-pub mod dialog;
 mod qr_code;
 mod style;
 

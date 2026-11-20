@@ -16,8 +16,6 @@ pub mod spawn;
 pub mod task;
 pub mod telemetry;
 
-#[cfg(feature = "agent_runtime")]
-pub use task::cancel_task_silently;
 pub use task::{
     AgentConfigSnapshot, AgentSource, AmbientAgentLiveSessionState, AmbientAgentTask,
     AmbientAgentTaskState, ExecutionLocation, TaskStatusMessage, cancel_task_with_toast,

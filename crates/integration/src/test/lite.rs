@@ -68,7 +68,7 @@ use warp::integration_testing::workspace::{
     AddTabWithShellSource, assert_focused_tab_index, assert_tab_count,
 };
 use warp::settings::{AISettings, DebugSettings, RESTORE_SESSION, ThemeSettings};
-use warp::settings_view::{SettingsSection, SettingsView};
+use warp::settings_view::{FeaturesPageAction, SettingsAction, SettingsSection, SettingsView};
 use warp::terminal::available_shells::AvailableShells;
 use warp::themes::theme::ThemeKind;
 use warp::themes::theme_chooser::ThemeChooserMode;
@@ -233,6 +233,59 @@ fn searchable_directory_menu(
 
 pub fn test_lite_chinese_settings() -> Builder {
     let mut builder = lite_builder()
+        .with_step(
+            new_step_with_default_assertions("Audit Lite binding registry").add_named_assertion(
+                "Removed services and panels have no registered shortcuts",
+                |app, _| {
+                    app.read(|ctx| {
+                        let removed: Vec<_> = ctx
+                            .get_key_bindings()
+                            .filter_map(|binding| {
+                                let description = binding
+                                    .description
+                                    .map(|description| {
+                                        description.in_context(
+                                            warpui_core::keymap::DescriptionContext::Default,
+                                        )
+                                    })
+                                    .unwrap_or_default();
+                                let text =
+                                    format!("{} {description}", binding.name).to_ascii_lowercase();
+                                let removed_service = text
+                                    .split(|c: char| !c.is_ascii_alphanumeric())
+                                    .any(|word| {
+                                        matches!(
+                                            word,
+                                            "ai" | "agent"
+                                                | "agents"
+                                                | "cloud"
+                                                | "drive"
+                                                | "workflow"
+                                                | "workflows"
+                                                | "notebook"
+                                                | "share"
+                                                | "invite"
+                                                | "slack"
+                                                | "feedback"
+                                        )
+                                    });
+                                let removed_panel = matches!(
+                                    binding.name,
+                                    "workspace:new_file"
+                                        | "workspace:toggle_files_palette"
+                                        | "workspace:open_global_search"
+                                        | "workspace:toggle_project_explorer"
+                                        | "workspace:left_panel_project_explorer"
+                                        | "workspace:toggle_maximize_code_review_panel"
+                                );
+                                (removed_service || removed_panel).then_some(text)
+                            })
+                            .collect();
+                        async_assert!(removed.is_empty(), "Unexpected Lite shortcuts: {removed:?}")
+                    })
+                },
+            ),
+        )
         .with_user_defaults(HashMap::from([(
             "ShowMemoryStats".to_owned(),
             "false".to_owned(),
@@ -474,6 +527,10 @@ pub fn test_lite_chinese_settings() -> Builder {
     for (query, expected) in [
         ("字号", vec![SettingsSection::Appearance]),
         ("智能", vec![SettingsSection::Features]),
+        ("通知", vec![SettingsSection::Features]),
+        ("agent", vec![]),
+        ("cloud", vec![]),
+        ("workflow", vec![]),
         ("图形 后端", vec![SettingsSection::Appearance]),
         ("渲染 设备", vec![SettingsSection::Appearance]),
         ("FPS", vec![SettingsSection::Appearance]),
@@ -494,6 +551,15 @@ pub fn test_lite_chinese_settings() -> Builder {
             .with_action(move |app, window_id, _| {
                 let settings = app.views_of_type::<SettingsView>(window_id).unwrap()[0].clone();
                 settings.update(app, |view, ctx| view.set_search_query(query, ctx));
+                if query == "通知" {
+                    app.dispatch_typed_action(
+                        window_id,
+                        &[settings.id()],
+                        &SettingsAction::FeaturesPageToggle(
+                            FeaturesPageAction::ToggleNotifications,
+                        ),
+                    );
+                }
             })
             .add_named_assertion(
                 "Chinese search filters settings and clearing restores all pages",
@@ -504,6 +570,11 @@ pub fn test_lite_chinese_settings() -> Builder {
                     })
                 },
             );
+        if query == "通知"
+            && std::env::var_os("WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS").is_some()
+        {
+            step = step.with_take_screenshot("lite-settings-notifications.png");
+        }
         if query == "Vulkan"
             && std::env::var_os("WARPUI_USE_REAL_DISPLAY_IN_INTEGRATION_TESTS").is_some()
         {

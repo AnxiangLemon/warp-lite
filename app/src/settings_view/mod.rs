@@ -3,41 +3,17 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use about_page::AboutPageView;
-#[cfg(feature = "agent_runtime")]
-use ai_page::{AISettingsPageAction, AISettingsPageEvent, AISettingsPageView, AISubpage};
 use appearance_page::{AppearancePageAction, AppearanceSettingsPageView};
-#[cfg(feature = "agent_runtime")]
-use billing_and_usage_dispatch::BillingAndUsageDispatchView;
-#[cfg(feature = "agent_runtime")]
-use billing_and_usage_page::BillingAndUsagePageEvent;
-#[cfg(feature = "agent_runtime")]
-use code_page::{CodeSettingsPageAction, CodeSettingsPageEvent, CodeSubpage};
-#[cfg(feature = "agent_runtime")]
-use environments_page::EnvironmentsPageView;
 use features_page::{FeaturesPageView, FeaturesSettingsPageEvent};
 use itertools::Itertools as _;
 use keybindings::KeybindingsView;
-#[cfg(feature = "agent_runtime")]
-use main_page::{MainPageAction, MainSettingsPageEvent, MainSettingsPageView};
-#[cfg(feature = "agent_runtime")]
-use mcp_servers_page::MCPServersSettingsPageView;
 use nav::{SettingsNavItem, SettingsUmbrella};
 use pathfinder_geometry::vector::Vector2F;
-#[cfg(feature = "agent_runtime")]
-use privacy_page::{PrivacyPageView, PrivacyPageViewEvent};
-#[cfg(feature = "agent_runtime")]
-use referrals_page::{ReferralsPageEvent, ReferralsPageView};
-#[cfg(feature = "agent_runtime")]
-use scripting_page::ScriptingSettingsPageView;
 use settings_file_footer::{SettingsFooterKind, SettingsFooterMouseStates, render_footer};
 use settings_page::{
     HEADER_PADDING, MatchData, SettingsPage, SettingsPageEvent, SettingsPageMeta,
     SettingsPageViewHandle,
 };
-#[cfg(feature = "agent_runtime")]
-use show_blocks_view::{ShowBlocksEvent, ShowBlocksView};
-#[cfg(feature = "agent_runtime")]
-use teams_page::{TeamsPageView, TeamsPageViewEvent};
 use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
 use warp_core::features::FeatureFlag;
@@ -46,8 +22,6 @@ use warp_core::settings::ToggleableSetting as _;
 use warp_core::ui::color::OPAQUE;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::editor::NavigationKey;
-#[cfg(feature = "agent_runtime")]
-use warpify_page::{WarpifyPageAction, WarpifyPageView};
 use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, Empty,
@@ -64,8 +38,6 @@ use warpui::{
 
 use self::telemetry::SettingsTelemetryEvent;
 use crate::GlobalResourceHandlesProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::TelemetryEvent;
 use crate::ai::custom_model_routers::CustomModelRouter;
 use crate::ai::execution_profiles::ExecutionProfileId;
 use crate::appearance::Appearance;
@@ -77,15 +49,7 @@ use crate::menu::{self, Menu, MenuItem, MenuItemFields};
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, Direction, PaneConfiguration, PaneEvent, SplitPaneState};
-#[cfg(feature = "agent_runtime")]
-use crate::server::server_api::ServerApiProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::server::telemetry::MCPServerCollectionPaneEntrypoint;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::AISettings;
 use crate::settings::{BlockVisibilitySettings, SettingsFileError};
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view::mcp_servers_page::{MCPServersSettingsPage, MCPServersSettingsPageEvent};
 use crate::terminal::SizeInfo;
 use crate::terminal::model::blockgrid::BlockGrid;
 use crate::ui_components::icons;
@@ -95,99 +59,28 @@ use crate::workspace::WorkspaceAction;
 use crate::workspaces::workspace::{BillingMetadata, CustomerType};
 
 mod about_page;
-#[cfg(feature = "agent_runtime")]
-mod admin_actions;
-#[cfg(feature = "agent_runtime")]
-mod agent_assisted_environment_modal;
-#[cfg(feature = "agent_runtime")]
-mod ai_page;
 mod appearance_page;
-#[cfg(feature = "agent_runtime")]
-mod billing_and_usage;
-#[cfg(feature = "agent_runtime")]
-mod billing_and_usage_dispatch;
-#[cfg(feature = "agent_runtime")]
-mod billing_and_usage_page;
-#[cfg(feature = "agent_runtime")]
-mod billing_and_usage_page_v2;
 mod billing_badge;
-#[cfg(feature = "agent_runtime")]
-mod code_page;
-#[cfg(feature = "agent_runtime")]
-pub(crate) mod custom_inference_modal;
-#[cfg(feature = "agent_runtime")]
-mod custom_router_view;
-#[cfg(feature = "agent_runtime")]
-mod delete_environment_confirmation_dialog;
 mod directory_color_add_picker;
-#[cfg(feature = "agent_runtime")]
-pub(crate) mod environments_page;
-#[cfg(feature = "agent_runtime")]
-mod execution_profile_view;
 mod features;
 mod features_page;
-#[cfg(feature = "agent_runtime")]
-pub(crate) mod handoff_environment_creation_modal;
 pub mod keybindings;
 pub(crate) mod lite_i18n;
-#[cfg(feature = "agent_runtime")]
-mod main_page;
-#[cfg(feature = "agent_runtime")]
-pub mod mcp_servers;
-#[cfg(feature = "agent_runtime")]
-pub mod mcp_servers_page;
 mod nav;
 pub mod pane_manager;
-#[cfg(feature = "agent_runtime")]
-mod platform;
-#[cfg(feature = "agent_runtime")]
-mod platform_page;
-#[cfg(feature = "agent_runtime")]
-mod privacy;
-#[cfg(feature = "agent_runtime")]
-mod privacy_page;
-#[cfg(feature = "agent_runtime")]
-mod referrals_page;
-#[cfg(feature = "agent_runtime")]
-mod remove_custom_endpoint_confirmation_dialog;
-#[cfg(feature = "agent_runtime")]
-mod scripting_page;
-#[cfg(feature = "agent_runtime")]
-mod set_default_model_modal;
 mod settings_file_footer;
 pub(crate) mod settings_page;
 mod settings_types;
-#[cfg(feature = "agent_runtime")]
-mod show_blocks_view;
-#[cfg(feature = "agent_runtime")]
-mod tab_menu;
-#[cfg(feature = "agent_runtime")]
-mod teams_page;
 mod telemetry;
-#[cfg(feature = "agent_runtime")]
-mod transfer_ownership_confirmation_modal;
-#[cfg(feature = "agent_runtime")]
-pub mod update_environment_form;
-#[cfg(feature = "agent_runtime")]
-mod warp_drive_page;
-#[cfg(feature = "agent_runtime")]
-mod warpify_page;
 
 pub use billing_badge::create_discount_badge;
-#[cfg(feature = "agent_runtime")]
-pub use code_page::CodeSettingsPageView;
 pub use features_page::FeaturesPageAction;
-#[cfg(feature = "agent_runtime")]
-pub use main_page::handle_experiment_change;
-#[cfg(feature = "agent_runtime")]
-pub use privacy_page::PrivacyPageAction;
 pub use settings_page::{
     AdditionalInfo, InputListItem, LocalOnlyIconState, ToggleState, render_body_item_label,
     render_info_icon, render_input_list, render_separator,
 };
 pub use settings_types::{EnvironmentsPage, OpenTeamsSettingsModalArgs, TeamsInviteOption};
 
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn cli_agent_settings_widget_id() -> &'static str {
     concat!(module_path!(), "::ai_page::CLIAgentWidget")
 }
@@ -382,7 +275,7 @@ use crate::util::bindings::custom_tag_to_keystroke;
 
 impl Display for SettingsSection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if cfg!(feature = "warp_lite") && self.is_available_in_lite() {
+        if true && self.is_available_in_lite() {
             let title = match self {
                 Self::Appearance => "外观",
                 Self::Features => "终端",
@@ -534,13 +427,6 @@ pub fn settings_widget_deeplink_target(slug: &str) -> Option<(SettingsSection, &
         "global_hotkey" => Some((
             SettingsSection::Features,
             features_page::global_hotkey_widget_id(),
-        )),
-        #[cfg(feature = "agent_runtime")]
-        "custom_router" => Some((SettingsSection::WarpAgent, custom_model_routers_widget_id())),
-        #[cfg(all(feature = "agent_runtime", not(target_family = "wasm")))]
-        "cli_agents" => Some((
-            SettingsSection::ThirdPartyCLIAgents,
-            cli_agent_settings_widget_id(),
         )),
         _ => None,
     }
@@ -754,15 +640,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 ) {
     appearance_page::init_actions_from_parent_view(app, context, builder);
     features_page::init_actions_from_parent_view(app, context, builder);
-    #[cfg(feature = "agent_runtime")]
-    if !cfg!(feature = "warp_lite") {
-        main_page::init_actions_from_parent_view(app, context, builder);
-        warpify_page::init_actions_from_parent_view(app, context, builder);
-        privacy_page::init_actions_from_parent_view(app, context, builder);
-        ai_page::init_actions_from_parent_view(app, context, builder);
-        code_page::init_actions_from_parent_view(app, context, builder);
-        warp_drive_page::init_actions_from_parent_view(app, context, builder);
-    }
 
     if ChannelState::enable_debug_features() || cfg!(windows) {
         ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
@@ -1060,20 +937,8 @@ pub enum DebugSettingsAction {
 pub enum SettingsAction {
     SelectAndRefresh(SettingsSection),
     ToggleUmbrella(usize),
-    #[cfg(feature = "agent_runtime")]
-    MainPageToggle(MainPageAction),
     AppearancePageToggle(AppearancePageAction),
     FeaturesPageToggle(FeaturesPageAction),
-    #[cfg(feature = "agent_runtime")]
-    PrivacyPageToggle(PrivacyPageAction),
-    #[cfg(feature = "agent_runtime")]
-    AI(AISettingsPageAction),
-    #[cfg(feature = "agent_runtime")]
-    Code(CodeSettingsPageAction),
-    #[cfg(feature = "agent_runtime")]
-    WarpDrive(warp_drive_page::WarpDriveSettingsPageAction),
-    #[cfg(feature = "agent_runtime")]
-    WarpifyPageToggle(WarpifyPageAction),
     Tab,
     Split(Direction),
     ToggleMaximizePane,
@@ -1213,50 +1078,16 @@ fn next_stop_index(current: usize, len: usize, direction: CycleDirection) -> usi
 macro_rules! update_page {
     ($handle:expr_2021, $update:expr_2021, $ctx:expr_2021) => {
         match $handle {
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Main(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Appearance(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Features(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::SharedBlocks(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::Keybindings(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Teams(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Warpify(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::OzCloudAPIKeys(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Privacy(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Referrals(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Scripting(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::AI(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::CloudEnvironments(handle) => $ctx.update_view(handle, $update),
             SettingsPageViewHandle::About(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Code(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::BillingAndUsage(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::MCPServers(handle) => $ctx.update_view(handle, $update),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::WarpDrive(handle) => $ctx.update_view(handle, $update),
         }
     };
 }
 
 struct ConstructedSettingsPages {
     settings_pages: Vec<SettingsPage>,
-    #[cfg(feature = "agent_runtime")]
-    environments_page_handle: Option<ViewHandle<EnvironmentsPageView>>,
-    #[cfg(feature = "agent_runtime")]
-    ai_page_handle: Option<ViewHandle<AISettingsPageView>>,
-    #[cfg(feature = "agent_runtime")]
-    code_page_handle: Option<ViewHandle<CodeSettingsPageView>>,
 }
 
 pub struct SettingsView {
@@ -1269,16 +1100,8 @@ pub struct SettingsView {
     clipped_scroll_state: ClippedScrollStateHandle,
     context_menu: ViewHandle<Menu<SettingsAction>>,
     context_menu_state: Option<Vector2F>,
-    #[cfg(feature = "agent_runtime")]
-    environments_page_handle: Option<ViewHandle<EnvironmentsPageView>>,
     /// Sidebar navigation items (pages + umbrellas).
     nav_items: Vec<SettingsNavItem>,
-    /// Handle to the AI settings page, used to switch subpage modes.
-    #[cfg(feature = "agent_runtime")]
-    ai_page_handle: Option<ViewHandle<AISettingsPageView>>,
-    /// Handle to the Code settings page, used to switch subpage modes.
-    #[cfg(feature = "agent_runtime")]
-    code_page_handle: Option<ViewHandle<CodeSettingsPageView>>,
     /// Per-subpage search match results. Populated during search so that
     /// subpages sharing the same backing page can be filtered independently.
     subpage_filter: HashMap<SettingsSection, MatchData>,
@@ -1319,147 +1142,6 @@ impl SettingsView {
         // Keybindings page
         let keybindings_handle = ctx.add_typed_action_view(KeybindingsView::new);
 
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            // Main settings page with accounts info
-            let main_page_handle = ctx.add_typed_action_view(MainSettingsPageView::new);
-            ctx.subscribe_to_view(&main_page_handle, |me, _, event, ctx| {
-                me.handle_main_page_event(event, ctx);
-            });
-
-            // Shared blocks page
-            let block_client = ServerApiProvider::as_ref(ctx).get_block_client();
-            let show_blocks_view_handle =
-                ctx.add_typed_action_view(|ctx| ShowBlocksView::new(block_client, ctx));
-
-            ctx.subscribe_to_view(&show_blocks_view_handle, |_, _, event, ctx| match event {
-                ShowBlocksEvent::ShowToast { message, flavor } => {
-                    ctx.emit(SettingsViewEvent::ShowToast {
-                        message: message.clone(),
-                        flavor: *flavor,
-                    })
-                }
-            });
-
-            // AI page
-            let ai_page_handle = ctx.add_typed_action_view(AISettingsPageView::new);
-            let ai_page_handle_for_nav = ai_page_handle.clone();
-            ctx.subscribe_to_view(&ai_page_handle, |me, _, event, ctx| {
-                me.handle_ai_page_event(event, ctx);
-            });
-
-            // Environments page
-            let environments_page_handle = ctx.add_typed_action_view(EnvironmentsPageView::new);
-            ctx.subscribe_to_view(&environments_page_handle, |me, _, event, ctx| {
-                me.handle_environments_page_event(event, ctx);
-            });
-
-            // Billing & Usage page (internally, this routes to the v1 or v2 version. Depending on FFs and current plan).
-            let billing_and_usage_handle = ctx.add_view(BillingAndUsageDispatchView::new);
-            ctx.subscribe_to_view(&billing_and_usage_handle, |me, _, event, ctx| {
-                me.handle_billing_and_usage_page_event(event, ctx);
-            });
-            let billing_and_usage_page = SettingsPage::new(billing_and_usage_handle);
-
-            // Code page
-            let code_page_handle = ctx.add_typed_action_view(CodeSettingsPageView::new);
-            let code_page_handle_for_nav = code_page_handle.clone();
-            ctx.subscribe_to_view(&code_page_handle, |me, _, event, ctx| {
-                me.handle_code_page_event(event, ctx);
-            });
-
-            // Teams page, adding unconditionally, as `should_render` later on decides whether it
-            // should be shown to the user or not
-            let teams_page_handle = ctx.add_typed_action_view(TeamsPageView::new);
-            ctx.subscribe_to_view(&teams_page_handle, |_, _, event, ctx| match event {
-                TeamsPageViewEvent::TeamsChanged => ctx.notify(),
-                TeamsPageViewEvent::OpenWarpDrive => ctx.emit(SettingsViewEvent::OpenWarpDrive),
-                TeamsPageViewEvent::ShowToast { message, flavor } => {
-                    ctx.emit(SettingsViewEvent::ShowToast {
-                        message: message.clone(),
-                        flavor: *flavor,
-                    })
-                }
-            });
-
-            let warpify_page_handle = ctx.add_typed_action_view(WarpifyPageView::new);
-            ctx.subscribe_to_view(&warpify_page_handle, |me, _, event, ctx| {
-                me.handle_warpify_page_event(event, ctx);
-            });
-
-            // Render the privacy page only if telemetry opt-out is enabled.
-            let privacy_page_handle = ctx.add_typed_action_view(PrivacyPageView::new);
-            ctx.subscribe_to_view(&privacy_page_handle, |me, _, event, ctx| {
-                me.handle_privacy_page_event(event, ctx);
-            });
-
-            let referrals_client = ServerApiProvider::as_ref(ctx).get_referrals_client();
-            let referrals_page_handle =
-                ctx.add_typed_action_view(|ctx| ReferralsPageView::new(referrals_client, ctx));
-            ctx.subscribe_to_view(&referrals_page_handle, |me, _, event, ctx| {
-                me.handle_referrals_page_event(event, ctx);
-            });
-            let scripting_page_handle = if FeatureFlag::WarpControlCli.is_enabled() {
-                Some(ctx.add_typed_action_view(ScriptingSettingsPageView::new))
-            } else {
-                None
-            };
-
-            // Warp Drive page
-            let warp_drive_page_handle =
-                ctx.add_typed_action_view(warp_drive_page::WarpDriveSettingsPageView::new);
-            ctx.subscribe_to_view(&warp_drive_page_handle, |me, _, event, ctx| {
-                me.handle_warp_drive_page_event(event, ctx);
-            });
-
-            let platform_page_handle =
-                ctx.add_typed_action_view(platform_page::PlatformPageView::new);
-            ctx.subscribe_to_view(&platform_page_handle, |me, _, event, ctx| {
-                me.handle_platform_page_event(event, ctx);
-            });
-
-            // MCP Servers page
-            let mcp_servers_page_handle =
-                ctx.add_typed_action_view(MCPServersSettingsPageView::new);
-            ctx.subscribe_to_view(&mcp_servers_page_handle, |me, _, event, ctx| {
-                me.handle_mcp_servers_page_event(event, ctx);
-            });
-
-            let mut settings_pages = vec![
-                SettingsPage::new(main_page_handle),
-                SettingsPage::new(ai_page_handle),
-                billing_and_usage_page,
-                SettingsPage::new(code_page_handle),
-                SettingsPage::new(teams_page_handle),
-                SettingsPage::new(appearance_page_handle),
-                SettingsPage::new(features_page_handle),
-                SettingsPage::new(keybindings_handle),
-                SettingsPage::new(platform_page_handle),
-                SettingsPage::new(warpify_page_handle),
-                SettingsPage::new(referrals_page_handle),
-                SettingsPage::new(show_blocks_view_handle),
-                SettingsPage::new(warp_drive_page_handle),
-            ];
-
-            if let Some(scripting_page_handle) = scripting_page_handle {
-                settings_pages.push(SettingsPage::new(scripting_page_handle));
-            }
-
-            settings_pages.extend(vec![
-                SettingsPage::new(mcp_servers_page_handle),
-                SettingsPage::new(environments_page_handle.clone()),
-                SettingsPage::new(privacy_page_handle),
-                SettingsPage::new(about_page_handle),
-            ]);
-
-            return ConstructedSettingsPages {
-                settings_pages,
-                environments_page_handle: Some(environments_page_handle),
-                ai_page_handle: Some(ai_page_handle_for_nav),
-                code_page_handle: Some(code_page_handle_for_nav),
-            };
-        }
-
         ConstructedSettingsPages {
             settings_pages: vec![
                 SettingsPage::new(appearance_page_handle),
@@ -1467,12 +1149,6 @@ impl SettingsView {
                 SettingsPage::new(keybindings_handle),
                 SettingsPage::new(about_page_handle),
             ],
-            #[cfg(feature = "agent_runtime")]
-            environments_page_handle: None,
-            #[cfg(feature = "agent_runtime")]
-            ai_page_handle: None,
-            #[cfg(feature = "agent_runtime")]
-            code_page_handle: None,
         }
     }
 
@@ -1560,17 +1236,15 @@ impl SettingsView {
             );
         }
 
-        if cfg!(feature = "warp_lite") {
-            nav_items = [
-                SettingsSection::Appearance,
-                SettingsSection::Features,
-                SettingsSection::Keybindings,
-                SettingsSection::About,
-            ]
-            .into_iter()
-            .map(SettingsNavItem::Page)
-            .collect();
-        }
+        nav_items = [
+            SettingsSection::Appearance,
+            SettingsSection::Features,
+            SettingsSection::Keybindings,
+            SettingsSection::About,
+        ]
+        .into_iter()
+        .map(SettingsNavItem::Page)
+        .collect();
 
         // Resolve the initial page: map internal backing-page sections to their default subpage.
         let initial_page = match page {
@@ -1582,9 +1256,7 @@ impl SettingsView {
             Some(section) if section.is_subpage() => section,
             other => other.unwrap_or_default(),
         };
-        let initial_page = if (cfg!(feature = "warp_lite") || !cfg!(feature = "agent_runtime"))
-            && !initial_page.is_available_in_lite()
-        {
+        let initial_page = if (true || !false) && !initial_page.is_available_in_lite() {
             SettingsSection::Appearance
         } else {
             initial_page
@@ -1614,13 +1286,7 @@ impl SettingsView {
             clipped_scroll_state: Default::default(),
             context_menu,
             context_menu_state: Default::default(),
-            #[cfg(feature = "agent_runtime")]
-            environments_page_handle: constructed_pages.environments_page_handle,
             nav_items,
-            #[cfg(feature = "agent_runtime")]
-            ai_page_handle: constructed_pages.ai_page_handle,
-            #[cfg(feature = "agent_runtime")]
-            code_page_handle: constructed_pages.code_page_handle,
             subpage_filter: HashMap::new(),
             settings_file_error: None,
             settings_error_banner_dismissed: false,
@@ -1697,43 +1363,6 @@ impl SettingsView {
                             umbrella.pre_search_expanded = Some(umbrella.expanded);
                         }
                     }
-
-                    #[cfg(feature = "agent_runtime")]
-                    if let (Some(ai_page_handle), Some(code_page_handle)) =
-                        (&self.ai_page_handle, &self.code_page_handle)
-                    {
-                        // Run per-subpage filtering for pages with multiple subpages.
-                        // For each AI subpage, temporarily switch to that subpage's
-                        // widget set and run the filter to get a subpage-specific result.
-                        self.subpage_filter.clear();
-                        for &subpage_section in SettingsSection::ai_subpages() {
-                            if subpage_section == SettingsSection::AgentMCPServers {
-                                // AgentMCPServers has its own backing page; handled below.
-                                continue;
-                            }
-                            if let Some(subpage) = AISubpage::from_section(subpage_section) {
-                                ai_page_handle.update(ctx, |view, ctx| {
-                                    view.set_active_subpage(Some(subpage), ctx);
-                                });
-                                let match_data = ai_page_handle.update(ctx, |view, ctx| {
-                                    view.update_filter(&search_query, ctx)
-                                });
-                                self.subpage_filter.insert(subpage_section, match_data);
-                            }
-                        }
-                        // Do the same for Code subpages.
-                        for &subpage_section in SettingsSection::code_subpages() {
-                            if let Some(subpage) = CodeSubpage::from_section(subpage_section) {
-                                code_page_handle.update(ctx, |view, ctx| {
-                                    view.set_active_subpage(Some(subpage), ctx);
-                                });
-                                let match_data = code_page_handle.update(ctx, |view, ctx| {
-                                    view.update_filter(&search_query, ctx)
-                                });
-                                self.subpage_filter.insert(subpage_section, match_data);
-                            }
-                        }
-                    }
                 } else {
                     // Search cleared: restore umbrella expanded state.
                     for item in &mut self.nav_items {
@@ -1746,23 +1375,6 @@ impl SettingsView {
                     self.subpage_filter.clear();
                 }
 
-                // Run the standard page-level filter (needed for non-subpage pages
-                // and for subpages with their own backing page like AgentMCPServers).
-                // Switch AI/Code to all-widgets mode so standalone backing page
-                // filter is correct for pages_filter.
-                #[cfg(feature = "agent_runtime")]
-                if is_search_active
-                    && let (Some(ai_page_handle), Some(code_page_handle)) =
-                        (&self.ai_page_handle, &self.code_page_handle)
-                {
-                    ai_page_handle.update(ctx, |view, ctx| {
-                        view.set_active_subpage(None, ctx);
-                    });
-                    code_page_handle.update(ctx, |view, ctx| {
-                        view.set_active_subpage(None, ctx);
-                    });
-                }
-
                 for (i, page) in self.settings_pages.iter().enumerate() {
                     self.pages_filter[i] = update_page!(
                         &page.view_handle,
@@ -1773,32 +1385,6 @@ impl SettingsView {
                         },
                         ctx
                     );
-                }
-
-                // Restore the active subpage after filtering.
-                #[cfg(feature = "agent_runtime")]
-                if is_search_active
-                    && let (Some(ai_page_handle), Some(code_page_handle)) =
-                        (&self.ai_page_handle, &self.code_page_handle)
-                {
-                    let current = self.current_settings_page;
-                    if current.is_ai_subpage()
-                        && current != SettingsSection::AgentMCPServers
-                        && let Some(subpage) = AISubpage::from_section(current)
-                    {
-                        ai_page_handle.update(ctx, |view, ctx| {
-                            view.set_active_subpage(Some(subpage), ctx);
-                            view.update_filter(&search_query, ctx);
-                        });
-                    }
-                    if current.is_code_subpage()
-                        && let Some(subpage) = CodeSubpage::from_section(current)
-                    {
-                        code_page_handle.update(ctx, |view, ctx| {
-                            view.set_active_subpage(Some(subpage), ctx);
-                            view.update_filter(&search_query, ctx);
-                        });
-                    }
                 }
 
                 // Auto-expand umbrellas that have matching subpages during search.
@@ -1980,42 +1566,6 @@ impl SettingsView {
             .collect();
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn handle_main_page_event(
-        &mut self,
-        event: &MainSettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            MainSettingsPageEvent::CheckForUpdate => ctx.emit(SettingsViewEvent::CheckForUpdate),
-            MainSettingsPageEvent::SignupAnonymousUser => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-            _ => (),
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_billing_and_usage_page_event(
-        &mut self,
-        event: &BillingAndUsagePageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            BillingAndUsagePageEvent::SignupAnonymousUser => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-            BillingAndUsagePageEvent::ShowToast { message, flavor } => {
-                ctx.emit(SettingsViewEvent::ShowToast {
-                    message: message.clone(),
-                    flavor: *flavor,
-                })
-            }
-            BillingAndUsagePageEvent::ShowModal => ctx.notify(),
-            BillingAndUsagePageEvent::HideModal => ctx.notify(),
-        }
-    }
-
     fn handle_appearance_page_event(
         &mut self,
         event: &SettingsPageEvent,
@@ -2028,25 +1578,6 @@ impl SettingsView {
             | SettingsPageEvent::AgentAssistedEnvironmentModalToggled { .. } => {
                 // These events are not handled in standalone settings - only used
                 // when the view is hosted inside a pane.
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_environments_page_event(
-        &mut self,
-        event: &SettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SettingsPageEvent::FocusModal => ctx.focus(&self.search_editor),
-            SettingsPageEvent::EnvironmentSetupModeSelectorToggled { .. }
-            | SettingsPageEvent::AgentAssistedEnvironmentModalToggled { .. } => {
-                // Re-render so the modal overlay is shown/hidden.
-                ctx.notify();
-            }
-            SettingsPageEvent::Pane(_) => {
-                // Not applicable in standalone settings view.
             }
         }
     }
@@ -2064,80 +1595,6 @@ impl SettingsView {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn handle_warpify_page_event(
-        &mut self,
-        event: &SettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SettingsPageEvent::FocusModal => ctx.focus(&self.search_editor),
-            SettingsPageEvent::Pane(_)
-            | SettingsPageEvent::EnvironmentSetupModeSelectorToggled { .. }
-            | SettingsPageEvent::AgentAssistedEnvironmentModalToggled { .. } => {
-                // These events are not handled in standalone settings - only used
-                // when the view is hosted inside a pane.
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_privacy_page_event(
-        &mut self,
-        event: &PrivacyPageViewEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            PrivacyPageViewEvent::LaunchNetworkLogging => {
-                ctx.emit(SettingsViewEvent::LaunchNetworkLogging);
-            }
-            PrivacyPageViewEvent::ShowAddRegexModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-            PrivacyPageViewEvent::HideAddRegexModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_platform_page_event(
-        &mut self,
-        event: &platform_page::PlatformPageViewEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            platform_page::PlatformPageViewEvent::ShowCreateApiKeyModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-            platform_page::PlatformPageViewEvent::HideCreateApiKeyModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_mcp_servers_page_event(
-        &mut self,
-        event: &MCPServersSettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            MCPServersSettingsPageEvent::ShowModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-            MCPServersSettingsPageEvent::HideModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-        }
-    }
-
     pub fn search_for_keybinding(&mut self, keybinding_name: &str, ctx: &mut ViewContext<Self>) {
         self.set_and_refresh_current_page(SettingsSection::Keybindings, ctx);
 
@@ -2147,95 +1604,6 @@ impl SettingsView {
             view_handle.update(ctx, |view, ctx| {
                 view.search_for_binding(keybinding_name, ctx);
             })
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_referrals_page_event(
-        &mut self,
-        event: &ReferralsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            ReferralsPageEvent::SignupAnonymousUser => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-            ReferralsPageEvent::FocusModal => ctx.focus(&self.search_editor),
-            ReferralsPageEvent::ShowToast { message, flavor } => {
-                ctx.emit(SettingsViewEvent::ShowToast {
-                    message: message.clone(),
-                    flavor: *flavor,
-                })
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_warp_drive_page_event(
-        &mut self,
-        event: &warp_drive_page::WarpDriveSettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            warp_drive_page::WarpDriveSettingsPageEvent::SignUp => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_ai_page_event(&mut self, event: &AISettingsPageEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            AISettingsPageEvent::FocusModal => ctx.focus(&self.search_editor),
-            AISettingsPageEvent::OpenAIFactCollection => {
-                ctx.emit(SettingsViewEvent::OpenAIFactCollection)
-            }
-            AISettingsPageEvent::OpenMCPServerCollection => {
-                ctx.emit(SettingsViewEvent::OpenMCPServerCollection)
-            }
-            #[cfg(feature = "local_fs")]
-            AISettingsPageEvent::OpenCustomRouterEditor(router) => {
-                ctx.emit(SettingsViewEvent::OpenCustomRouterEditor(router.clone()));
-            }
-            #[cfg(feature = "local_fs")]
-            AISettingsPageEvent::OpenCustomRouterFile(path) => {
-                ctx.emit(SettingsViewEvent::OpenCustomRouterFile(path.clone()));
-            }
-            AISettingsPageEvent::OpenExecutionProfileEditor(profile_id) => {
-                ctx.emit(SettingsViewEvent::OpenExecutionProfileEditor(
-                    profile_id.clone(),
-                ));
-            }
-            AISettingsPageEvent::SignupAnonymousUser => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-            AISettingsPageEvent::ShowModal | AISettingsPageEvent::HideModal => {
-                // Modal rendering is handled in get_modal_content_for_page
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_code_page_event(
-        &mut self,
-        event: &CodeSettingsPageEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            CodeSettingsPageEvent::SignupAnonymousUser => {
-                ctx.emit(SettingsViewEvent::SignupAnonymousUser)
-            }
-            CodeSettingsPageEvent::OpenLspLogs { log_path } => {
-                ctx.emit(SettingsViewEvent::OpenLspLogs {
-                    log_path: log_path.clone(),
-                });
-            }
-            CodeSettingsPageEvent::OpenProjectRules { rule_paths } => {
-                ctx.emit(SettingsViewEvent::OpenProjectRulesPane {
-                    rule_paths: rule_paths.clone(),
-                });
-            }
         }
     }
 
@@ -2276,9 +1644,7 @@ impl SettingsView {
             SettingsSection::Code => SettingsSection::CodeIndexing,
             other => other,
         };
-        let section = if (cfg!(feature = "warp_lite") || !cfg!(feature = "agent_runtime"))
-            && !section.is_available_in_lite()
-        {
+        let section = if (true || !false) && !section.is_available_in_lite() {
             SettingsSection::Appearance
         } else {
             section
@@ -2312,47 +1678,6 @@ impl SettingsView {
             send_telemetry_from_ctx!(SettingsTelemetryEvent::EnvironmentsPageOpened, ctx);
         }
 
-        // When navigating to a subpage, update the backing page's active subpage mode
-        // and auto-expand the umbrella containing it.
-        #[cfg(feature = "agent_runtime")]
-        if section.is_subpage() {
-            // AI subpages: update the AI page's subpage mode.
-            if section.is_ai_subpage()
-                && section != SettingsSection::AgentMCPServers
-                && let Some(ai_page_handle) = &self.ai_page_handle
-            {
-                let subpage = AISubpage::from_section(section);
-                ai_page_handle.update(ctx, |view, ctx| {
-                    view.set_active_subpage(subpage, ctx);
-                });
-            }
-            // Code subpages: update the Code page's subpage mode.
-            if section.is_code_subpage()
-                && let Some(code_page_handle) = &self.code_page_handle
-            {
-                let subpage = CodeSubpage::from_section(section);
-                code_page_handle.update(ctx, |view, ctx| {
-                    view.set_active_subpage(subpage, ctx);
-                });
-            }
-            // Cloud platform subpages render their backing pages directly
-            // (no subpage mode switch needed — the full page is shown).
-
-            // Auto-expand the umbrella containing this subpage.
-            for item in &mut self.nav_items {
-                if let SettingsNavItem::Umbrella(umbrella) = item
-                    && umbrella.contains(section)
-                {
-                    umbrella.expanded = true;
-                }
-            }
-        }
-
-        #[cfg(feature = "crash_reporting")]
-        {
-            crate::crash_reporting::set_tag("warp.settings_page", section.to_string());
-        }
-
         if let Some(settings_page) = self.current_settings_page() {
             update_page!(
                 &settings_page.view_handle,
@@ -2380,81 +1705,14 @@ impl SettingsView {
     }
 
     fn should_render_page(&self, settings_page: &SettingsPage, app: &AppContext) -> bool {
-        if cfg!(feature = "warp_lite") && !settings_page.section.is_available_in_lite() {
+        if true && !settings_page.section.is_available_in_lite() {
             return false;
         }
         match &settings_page.view_handle {
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Main(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Teams(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::SharedBlocks(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Keybindings(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Features(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::Appearance(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::BillingAndUsage(v) => v.as_ref(app).should_render(app),
             SettingsPageViewHandle::About(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::OzCloudAPIKeys(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Privacy(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Warpify(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Referrals(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Scripting(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::AI(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::CloudEnvironments(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::MCPServers(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Code(v) => v.as_ref(app).should_render(app),
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::WarpDrive(v) => v.as_ref(app).should_render(app),
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    /// Open the invite section of the teams page, optionally with an email to invite.
-    pub fn open_teams_page_email_invite(
-        &mut self,
-        email: Option<&String>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(team_page) = self.settings_page(SettingsSection::Teams)
-            && let SettingsPageViewHandle::Teams(view) = &team_page.view_handle
-        {
-            view.update(ctx, |view, ctx| {
-                view.open_team_members(email, ctx);
-            })
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    /// Open the MCP servers page, optionally to list page or edit page.
-    /// If `autoinstall_gallery_title` is provided, triggers auto-install of the specified gallery MCP.
-    pub fn open_mcp_servers_page(
-        &mut self,
-        page: MCPServersSettingsPage,
-        autoinstall_gallery_title: Option<&str>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Navigate to the AgentMCPServers subpage (under the Agents umbrella).
-        self.set_and_refresh_current_page(SettingsSection::AgentMCPServers, ctx);
-        if let Some(mcp_page) = self.settings_page(SettingsSection::MCPServers)
-            && let SettingsPageViewHandle::MCPServers(view) = &mcp_page.view_handle
-        {
-            view.update(ctx, |view, ctx| {
-                view.update_page(page, ctx);
-                if let Some(title) = autoinstall_gallery_title {
-                    view.autoinstall_from_gallery(title, ctx);
-                }
-            })
         }
     }
 
@@ -2524,28 +1782,6 @@ impl SettingsView {
         query: &str,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let current = self.current_settings_page;
-            if current.is_ai_subpage()
-                && current != SettingsSection::AgentMCPServers
-                && AISubpage::from_section(current).is_some()
-                && let Some(ai_page_handle) = &self.ai_page_handle
-            {
-                ai_page_handle.update(ctx, |view, ctx| {
-                    view.update_filter(query, ctx);
-                });
-            }
-            if current.is_code_subpage()
-                && CodeSubpage::from_section(current).is_some()
-                && let Some(code_page_handle) = &self.code_page_handle
-            {
-                code_page_handle.update(ctx, |view, ctx| {
-                    view.update_filter(query, ctx);
-                });
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (query, ctx);
     }
 
@@ -2603,10 +1839,6 @@ impl SettingsView {
                 SettingsPageViewHandle::Keybindings(view_handle) => {
                     view_handle.update(ctx, |view, ctx| view.on_tab_pressed(ctx));
                 }
-                #[cfg(feature = "agent_runtime")]
-                SettingsPageViewHandle::Teams(view_handle) => {
-                    view_handle.update(ctx, |view, ctx| view.on_tab_pressed(ctx));
-                }
                 _ => (),
             };
         }
@@ -2660,29 +1892,8 @@ impl SettingsView {
         page_handle: &SettingsPageViewHandle,
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = app;
         match page_handle {
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::BillingAndUsage(view) => {
-                view.read(app, |view, _| view.get_modal_content(app))
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::Privacy(view) => {
-                view.read(app, |view, _| view.get_modal_content())
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::OzCloudAPIKeys(view) => {
-                view.read(app, |view, _| view.get_modal_content())
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::MCPServers(view) => {
-                view.read(app, |view, _| view.get_modal_content(app))
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsPageViewHandle::AI(view) => {
-                view.read(app, |view, _| view.get_modal_content(app))
-            }
             _ => None,
         }
     }
@@ -2891,9 +2102,6 @@ impl View for SettingsView {
             self.settings_file_error.is_some(),
             self.settings_error_banner_dismissed,
         );
-        #[cfg(feature = "agent_runtime")]
-        let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
-        #[cfg(not(feature = "agent_runtime"))]
         let is_any_ai_enabled = false;
         let footer = render_footer(
             footer_kind,
@@ -2984,25 +2192,8 @@ impl View for SettingsView {
             );
         }
 
-        #[cfg(feature = "agent_runtime")]
-        if let Some(environments_page_handle) = &self.environments_page_handle {
-            if let Some(selector_handle) = environments_page_handle
-                .as_ref(app)
-                .environment_setup_mode_selector_handle()
-            {
-                stack.add_child(ChildView::new(selector_handle).finish());
-            }
-
-            if let Some(modal_handle) = environments_page_handle
-                .as_ref(app)
-                .agent_assisted_environment_modal_handle(app)
-            {
-                stack.add_child(ChildView::new(modal_handle).finish());
-            }
-        }
-
         let content = stack.finish();
-        let content = if cfg!(feature = "warp_lite") {
+        let content = if true {
             Container::new(content)
                 .with_background(theme.background().with_opacity(OPAQUE).into_solid())
                 .finish()
@@ -3027,16 +2218,6 @@ impl TypedActionView for SettingsView {
                 if is_search_active {
                     self.reapply_search_filter_to_active_subpage(&search_query, ctx);
                 }
-
-                #[cfg(feature = "agent_runtime")]
-                if *section == SettingsSection::MCPServers {
-                    send_telemetry_from_ctx!(
-                        TelemetryEvent::MCPServerCollectionPaneOpened {
-                            entrypoint: MCPServerCollectionPaneEntrypoint::MCPSettingsTab,
-                        },
-                        ctx
-                    );
-                }
             }
             SettingsAction::ToggleUmbrella(nav_index) => {
                 if let Some(SettingsNavItem::Umbrella(umbrella)) =
@@ -3044,16 +2225,6 @@ impl TypedActionView for SettingsView {
                 {
                     umbrella.toggle();
                     ctx.notify();
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::MainPageToggle(main_page_action) => {
-                if let Some(main_page) = self.settings_page(SettingsSection::Account)
-                    && let SettingsPageViewHandle::Main(view) = &main_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(main_page_action, ctx);
-                    })
                 }
             }
             SettingsAction::AppearancePageToggle(appearance_action) => {
@@ -3071,56 +2242,6 @@ impl TypedActionView for SettingsView {
                 {
                     view.update(ctx, |view, ctx| {
                         view.handle_action(feature_action, ctx);
-                    })
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::PrivacyPageToggle(privacy_action) => {
-                if let Some(privacy_page) = self.settings_page(SettingsSection::Privacy)
-                    && let SettingsPageViewHandle::Privacy(view) = &privacy_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(privacy_action, ctx);
-                    })
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::AI(ai_action) => {
-                if let Some(ai_page) = self.settings_page(SettingsSection::AI)
-                    && let SettingsPageViewHandle::AI(view) = &ai_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(ai_action, ctx);
-                    })
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::Code(code_action) => {
-                if let Some(code_page) = self.settings_page(SettingsSection::Code)
-                    && let SettingsPageViewHandle::Code(view) = &code_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(code_action, ctx);
-                    })
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::WarpDrive(warp_drive_action) => {
-                if let Some(warp_drive_page) = self.settings_page(SettingsSection::WarpDrive)
-                    && let SettingsPageViewHandle::WarpDrive(view) = &warp_drive_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(warp_drive_action, ctx);
-                    })
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            SettingsAction::WarpifyPageToggle(warpify_action) => {
-                if let Some(warpify_page) = self.settings_page(SettingsSection::Warpify)
-                    && let SettingsPageViewHandle::Warpify(view) = &warpify_page.view_handle
-                {
-                    view.update(ctx, |view, ctx| {
-                        view.handle_action(warpify_action, ctx);
                     })
                 }
             }

@@ -5,7 +5,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use pathfinder_color::ColorU;
-#[cfg(not(target_family = "wasm"))]
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::appearance::Appearance;
@@ -41,16 +40,13 @@ use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::LLMPreferences;
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::network::NetworkStatus;
-#[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::view::AIContextMenu;
-#[cfg(not(target_family = "wasm"))]
 use crate::settings::InputSettings;
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::settings_view::SettingsSection;
 use crate::terminal::input::MenuPositioningProvider;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::model::block::BlockMetadata;
-#[cfg(not(target_family = "wasm"))]
 use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::Sessions;
 use crate::terminal::profile_model_selector::{
@@ -69,36 +65,19 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 impl AtContextMenuDisabledReason {
     fn tooltip_text(&self) -> String {
         match self {
-            #[cfg(not(target_family = "wasm"))]
             AtContextMenuDisabledReason::NoObjectsAvailable => {
                 "No available objects in the current context.".to_string()
             }
-            #[cfg(not(target_family = "wasm"))]
             AtContextMenuDisabledReason::SshWithoutRemoteServer => {
                 "Not supported in SSH sessions without remote server".to_string()
             }
-            #[cfg(not(target_family = "wasm"))]
             AtContextMenuDisabledReason::Subshell => "Not supported in subshells".to_string(),
-            #[cfg(target_family = "wasm")]
-            AtContextMenuDisabledReason::Wasm => "Requires a filesystem".to_string(),
-            #[cfg(not(target_family = "wasm"))]
             AtContextMenuDisabledReason::DisabledInTerminalMode => {
                 "Disabled in terminal mode, re-enable in settings".to_string()
             }
         }
     }
 
-    #[cfg(target_family = "wasm")]
-    pub fn get_disable_reason(
-        _active_block_metadata: Option<&BlockMetadata>,
-        _sessions: &Sessions,
-        _input_config: &InputConfig,
-        _ctx: &AppContext,
-    ) -> Option<AtContextMenuDisabledReason> {
-        Some(AtContextMenuDisabledReason::Wasm)
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     pub fn get_disable_reason(
         active_block_metadata: Option<&BlockMetadata>,
         sessions: &Sessions,
@@ -292,16 +271,12 @@ pub struct UniversalDeveloperInputButtonBar {
 
 #[derive(Debug, Clone)]
 pub enum UniversalDeveloperInputButtonBarAction {
-    #[cfg(feature = "voice_input")]
-    ToggleVoiceInput,
     SelectFile,
     SetAIContextMenuOpen(bool),
     OpenSlashCommandMenu,
 }
 
 pub enum UniversalDeveloperInputButtonBarEvent {
-    #[cfg(feature = "voice_input")]
-    ToggleVoiceInput(voice_input::VoiceInputToggledFrom),
     InputTypeSelected(InputType),
     EnableAutoDetection,
     SelectFile,
@@ -326,20 +301,12 @@ impl UniversalDeveloperInputButtonBar {
         let button_size = ButtonSize::UDIButton;
 
         let mic_button_view = ctx.add_typed_action_view(|_ctx| {
-            #[cfg_attr(not(feature = "voice_input"), allow(unused_mut))]
+            #[allow (unused_mut)]
             let mut button = ActionButton::new("", PromptIconButtonTheme::new(false))
                 .with_icon(Icon::Microphone)
                 .with_tooltip("Voice input")
                 .with_size(button_size)
                 .with_tooltip_alignment(TooltipAlignment::Left);
-            #[cfg(feature = "voice_input")]
-            {
-                button = button.on_click(|ctx| {
-                    ctx.dispatch_typed_action(
-                        UniversalDeveloperInputButtonBarAction::ToggleVoiceInput,
-                    );
-                });
-            }
             button
         });
 
@@ -778,14 +745,10 @@ impl View for UniversalDeveloperInputButtonBar {
     }
 
     fn render(&self, app: &AppContext) -> Box<dyn warpui::Element> {
-        if cfg!(feature = "warp_lite") {
-            return Empty::new().finish();
-        }
+        return Empty::new().finish();
 
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
-        #[cfg(feature = "voice_input")]
-        let is_voice_input_enabled = AISettings::as_ref(app).is_voice_input_enabled(app);
 
         // Helper function to create a 1px vertical divider
         let create_divider = || {
@@ -816,11 +779,6 @@ impl View for UniversalDeveloperInputButtonBar {
             buttons = buttons.with_child(create_divider());
 
             buttons = buttons.with_child(ChildView::new(&self.slash_command_button).finish());
-
-            #[cfg(feature = "voice_input")]
-            if is_voice_input_enabled {
-                buttons = buttons.with_child(ChildView::new(&self.mic_button).finish());
-            }
 
             buttons = buttons.with_child(ChildView::new(&self.at_button).finish());
 
@@ -888,12 +846,6 @@ impl TypedActionView for UniversalDeveloperInputButtonBar {
         ctx: &mut ViewContext<Self>,
     ) {
         match action {
-            #[cfg(feature = "voice_input")]
-            UniversalDeveloperInputButtonBarAction::ToggleVoiceInput => {
-                ctx.emit(UniversalDeveloperInputButtonBarEvent::ToggleVoiceInput(
-                    voice_input::VoiceInputToggledFrom::Button,
-                ));
-            }
             UniversalDeveloperInputButtonBarAction::SelectFile => {
                 ctx.emit(UniversalDeveloperInputButtonBarEvent::SelectFile);
             }

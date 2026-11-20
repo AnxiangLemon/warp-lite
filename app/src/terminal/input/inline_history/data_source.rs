@@ -12,10 +12,6 @@ use ordered_float::OrderedFloat;
 use warpui::{AppContext, Entity, EntityId, ModelHandle, SingletonEntity};
 
 use crate::ai::agent::conversation::ConversationStatus;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::BlocklistAIHistoryModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::input_suggestions::{HistoryInputSuggestion, HistoryOrder};
 use crate::search::SyncDataSource;
 use crate::search::data_source::{Query, QueryFilter, QueryResult};
@@ -25,8 +21,6 @@ use crate::terminal::input::inline_history::search_item::InlineHistoryItem;
 use crate::terminal::input::inline_menu::{
     InlineMenuAction, InlineMenuClickBehavior, InlineMenuType,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::model::session::SessionId;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::session_types::AIConversationId;
 
@@ -72,130 +66,14 @@ impl InlineMenuAction for AcceptHistoryItem {
 pub struct InlineHistoryMenuDataSource {
     terminal_view_id: EntityId,
     active_session: ModelHandle<ActiveSession>,
-    #[cfg(feature = "agent_runtime")]
-    agent_view_controller: ModelHandle<AgentViewController>,
 }
 
 impl InlineHistoryMenuDataSource {
-    pub fn new(
-        terminal_view_id: EntityId,
-        active_session: ModelHandle<ActiveSession>,
-        #[cfg(feature = "agent_runtime")] agent_view_controller: ModelHandle<AgentViewController>,
-    ) -> Self {
+    pub fn new(terminal_view_id: EntityId, active_session: ModelHandle<ActiveSession>) -> Self {
         Self {
             terminal_view_id,
             active_session,
-            #[cfg(feature = "agent_runtime")]
-            agent_view_controller,
         }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_agent_view_results(
-        &self,
-        query: &Query,
-        prefix_match_len: usize,
-        session_id: Option<SessionId>,
-        app: &AppContext,
-    ) -> Vec<QueryResult<AcceptHistoryItem>> {
-        let trimmed_query = query.text.trim();
-        let include_commands =
-            query.filters.is_empty() || query.filters.contains(&QueryFilter::Commands);
-        let include_prompts =
-            query.filters.is_empty() || query.filters.contains(&QueryFilter::PromptHistory);
-
-        let history = History::handle(app).as_ref(app);
-        let config = UpArrowHistoryConfig {
-            include_commands,
-            include_prompts,
-        };
-        let suggestions = history.up_arrow_suggestions_for_terminal_surface(
-            self.terminal_view_id,
-            session_id,
-            config,
-            app,
-        );
-
-        let mut results: Vec<QueryResult<AcceptHistoryItem>> = Vec::new();
-        for suggestion in suggestions {
-            let normalized_text = suggestion.normalized_text();
-            if !trimmed_query.is_empty() && !normalized_text.starts_with(trimmed_query) {
-                continue;
-            }
-            let normalized_text = normalized_text.to_owned();
-
-            let (search_item, score) = match suggestion {
-                HistoryInputSuggestion::Command { entry } => {
-                    let timestamp = entry.start_ts.unwrap_or_else(Local::now);
-                    (
-                        InlineHistoryItem::command(
-                            normalized_text,
-                            entry.linked_workflow_data(),
-                            timestamp,
-                        )
-                        .with_prefix_match_len(prefix_match_len),
-                        OrderedFloat(results.len() as f64),
-                    )
-                }
-                HistoryInputSuggestion::AIQuery { entry } => (
-                    InlineHistoryItem::ai_prompt(normalized_text, entry.start_time)
-                        .with_prefix_match_len(prefix_match_len),
-                    OrderedFloat(results.len() as f64),
-                ),
-            };
-
-            results.push(QueryResult::from(search_item.with_score(score)));
-        }
-
-        results
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_conversation_entries(&self, trimmed_query: &str, app: &AppContext) -> Vec<MenuEntry> {
-        let mut conversation_entries: Vec<MenuEntry> = Vec::new();
-        let history_model = BlocklistAIHistoryModel::handle(app).as_ref(app);
-        for conversation in
-            history_model.all_live_conversations_for_terminal_surface(self.terminal_view_id)
-        {
-            if conversation.is_entirely_passive() || conversation.exchange_count() == 0 {
-                continue;
-            }
-
-            let Some(timestamp) = conversation.last_modified_at() else {
-                continue;
-            };
-            let title = conversation
-                .title()
-                .unwrap_or_else(|| "Untitled conversation".to_string());
-            let match_result = if trimmed_query.is_empty() {
-                None
-            } else {
-                let result = fuzzy_match::match_indices_case_insensitive(&title, trimmed_query);
-                if result.is_none() || result.as_ref().is_some_and(|r| r.score < 50) {
-                    continue;
-                }
-                result
-            };
-
-            conversation_entries.push(MenuEntry {
-                order: HistoryOrder::CurrentSession,
-                sort_timestamp: timestamp,
-                item: MenuItem::Conversation {
-                    conversation_id: conversation.id(),
-                    title,
-                    status: conversation.status().clone(),
-                    match_result,
-                    display_timestamp: timestamp,
-                },
-            });
-        }
-
-        conversation_entries.sort_by(|a, b| {
-            a.order
-                .cmp(&b.order)
-                .then(a.sort_timestamp.cmp(&b.sort_timestamp))
-        });
-        conversation_entries
     }
 }
 
@@ -261,23 +139,9 @@ impl SyncDataSource for InlineHistoryMenuDataSource {
         let prefix_match_len = trimmed_query.len();
 
         let session_id = self.active_session.as_ref(app).session(app).map(|s| s.id());
-        #[cfg(feature = "agent_runtime")]
-        let is_agent_view = crate::terminal::input::inline_menu::agent_view_is_active(
-            #[cfg(feature = "agent_runtime")]
-            &self.agent_view_controller,
-            app,
-        );
-
-        #[cfg(feature = "agent_runtime")]
-        if is_agent_view {
-            return Ok(self.build_agent_view_results(query, prefix_match_len, session_id, app));
-        }
 
         let include_commands =
             query.filters.is_empty() || query.filters.contains(&QueryFilter::Commands);
-        #[cfg(feature = "agent_runtime")]
-        let include_conversations =
-            query.filters.is_empty() || query.filters.contains(&QueryFilter::Conversations);
 
         let history = History::handle(app).as_ref(app);
         let all_live_session_ids = history.all_live_session_ids();
@@ -323,14 +187,7 @@ impl SyncDataSource for InlineHistoryMenuDataSource {
             Vec::new()
         };
 
-        #[cfg(not(feature = "agent_runtime"))]
         let conversation_entries = Vec::new();
-        #[cfg(feature = "agent_runtime")]
-        let conversation_entries = if include_conversations {
-            self.build_conversation_entries(trimmed_query, app)
-        } else {
-            Vec::new()
-        };
         let merged_entries = interleave_conversations(command_entries, conversation_entries);
 
         let mut results: Vec<QueryResult<AcceptHistoryItem>> = Vec::new();

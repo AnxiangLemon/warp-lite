@@ -1,4 +1,3 @@
-#![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 
 use std::collections::HashMap;
@@ -806,7 +805,3 @@ fn record_inline_diff_as_changes(
 impl Entity for DiffModel {
     type Event = DiffModelEvent;
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "diff_tests.rs"]
-mod tests;

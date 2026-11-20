@@ -3,13 +3,12 @@ use warp_util::path::ShellFamily;
 use warpui::elements::{ChildView, Flex, ParentElement, SavePosition};
 use warpui::{AppContext, Element, ModelHandle, SingletonEntity, ViewContext};
 
-use super::{Event, Input, InputPrefixMode};
+use super::{Input, InputPrefixMode};
 use crate::completer::SessionContext;
 use crate::settings::InputModeSettings;
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::session_types::InputType;
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
-use crate::view_components::ToastFlavor;
 
 impl Input {
     pub(super) fn should_restore_buffer_on_inline_menu_dismiss(
@@ -62,17 +61,6 @@ impl Input {
             column.add_child(ChildView::new(&self.inline_history_menu_view).finish());
         }
         SavePosition::new(column.finish(), &self.save_position_id()).finish()
-    }
-
-    pub(super) fn show_agent_runtime_unavailable(&self, ctx: &mut ViewContext<Self>) {
-        ctx.emit(Event::ShowToast {
-            message: crate::lite_i18n::choose(
-                "Agent runtime is unavailable in this build",
-                "此版本不提供智能体运行环境",
-            )
-            .to_owned(),
-            flavor: ToastFlavor::Error,
-        });
     }
 
     pub fn update_image_context_options(&mut self, ctx: &mut ViewContext<Self>) {

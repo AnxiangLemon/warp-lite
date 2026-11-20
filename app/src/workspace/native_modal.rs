@@ -52,7 +52,7 @@ pub enum NativeModalEvent {
 impl NativeModal {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         let general_settings = GeneralSettings::handle(ctx);
-        let dont_show_again = !cfg!(feature = "warp_lite")
+        let dont_show_again = !true
             && !*general_settings
                 .as_ref(ctx)
                 .show_warning_before_quitting
@@ -72,9 +72,7 @@ impl NativeModal {
         event: &GeneralSettingsChangedEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        if !cfg!(feature = "warp_lite")
-            && let GeneralSettingsChangedEvent::ShowWarningBeforeQuitting { .. } = event
-        {
+        if !true && let GeneralSettingsChangedEvent::ShowWarningBeforeQuitting { .. } = event {
             self.dont_show_again = !general_settings.read(ctx, |settings, _| {
                 *settings.show_warning_before_quitting.value()
             });
@@ -113,7 +111,7 @@ impl NativeModal {
         if let Some(mut dialog) = self.alert_dialog.take() {
             let button = dialog.button_data.remove(idx);
             (button.on_click)(ctx);
-            if !cfg!(feature = "warp_lite") && self.dont_show_again {
+            if !true && self.dont_show_again {
                 (dialog.on_disable)(ctx);
             }
         }
@@ -137,7 +135,7 @@ impl View for NativeModal {
             return Empty::new().finish();
         };
         let appearance = Appearance::as_ref(app);
-        let compact = cfg!(feature = "warp_lite");
+        let compact = true;
         let button_style = UiComponentStyles {
             font_family_id: Some(appearance.ui_font_family()),
             font_size: Some(if compact { 13. } else { 14. }),
@@ -165,13 +163,6 @@ impl View for NativeModal {
             .finish();
 
         let mut dialog_column_contents = Vec::new();
-        if !cfg!(feature = "warp_lite") {
-            dialog_column_contents.push(
-                Container::new(dont_show_again_checkbox)
-                    .with_padding_bottom(20.)
-                    .finish(),
-            );
-        }
 
         let mut dialog = Dialog::new(
             alert_dialog.message_text.clone(),
@@ -268,12 +259,7 @@ impl TypedActionView for NativeModal {
             NativeModalAction::TriggerButtonCallback(idx) => {
                 self.trigger_button_callback(*idx, ctx);
             }
-            NativeModalAction::ToggleDontShowAgain => {
-                if !cfg!(feature = "warp_lite") {
-                    self.dont_show_again = !self.dont_show_again;
-                    ctx.notify();
-                }
-            }
+            NativeModalAction::ToggleDontShowAgain => {}
             NativeModalAction::Close => {
                 if let Some(last_button_idx) = self.modal_button_mouse_states.len().checked_sub(1) {
                     self.trigger_button_callback(last_button_idx, ctx);

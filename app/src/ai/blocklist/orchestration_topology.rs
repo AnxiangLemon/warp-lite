@@ -486,7 +486,3 @@ pub fn orchestration_aware_conversation_status(
         aggregated_orchestrator_status(history, conversation.id())
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_topology_tests.rs"]
-mod tests;

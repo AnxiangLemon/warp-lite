@@ -169,7 +169,6 @@ impl AutoCloudHandoffController {
     /// immediately when the system is awake (e.g. the fork RPC resolved after
     /// wake), otherwise deferred until `CpuWasAwakened` so the ephemeral
     /// toast's dismissal timeout doesn't elapse while the user is away.
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn record_handoff_succeeded(
         &mut self,
         conversation_id: AIConversationId,
@@ -184,7 +183,6 @@ impl AutoCloudHandoffController {
             Self::show_success_toast(window_id, ctx);
         }
     }
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn record_handoff_failed(&mut self, conversation_id: AIConversationId) {
         self.attempted_conversation_ids.remove(&conversation_id);
     }

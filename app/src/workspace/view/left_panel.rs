@@ -26,7 +26,6 @@ use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
 use crate::code::buffer_location::LocalOrRemotePath;
-#[cfg(feature = "local_fs")]
 use crate::code::file_tree::FileTreeEvent;
 use crate::code::file_tree::FileTreeView;
 use crate::coding_panel_enablement_state::CodingPanelEnablementState;
@@ -40,7 +39,6 @@ use crate::pane_group::working_directories::WorkingDirectory;
 use crate::pane_group::{
     PaneGroup, WorkingDirectoriesEvent, WorkingDirectoriesModel, {self},
 };
-#[cfg(feature = "local_fs")]
 use crate::server::telemetry::CodePanelsFileOpenEntrypoint;
 use crate::server::telemetry::{FileTreeSource, WarpDriveSource};
 use crate::settings::AISettings;
@@ -49,10 +47,8 @@ use crate::terminal::resizable_data::{ModalType, ResizableData};
 use crate::ui_components::buttons::{icon_button, icon_button_with_color};
 use crate::ui_components::icons;
 use crate::util::bindings::keybinding_name_to_display_string;
-#[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
 use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::{
     EditorLayout, is_markdown_file, resolve_file_target_with_editor_choice,
 };
@@ -126,10 +122,8 @@ impl ToolPanelView {
 
 #[allow(clippy::large_enum_variant)]
 pub enum LeftPanelEvent {
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     FileTree(pane_group::Event),
     WarpDrive(DrivePanelEvent),
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     OpenFileWithTarget {
         location: LocalOrRemotePath,
         target: FileTarget,
@@ -176,9 +170,7 @@ mod active_view_state {
         new_view: ToolPanelView,
         ctx: &mut ViewContext<super::LeftPanelView>,
     ) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         let previous = left_panel.active_view.0;
         left_panel.active_view.0 = new_view;
         left_panel.update_button_active_states();
@@ -223,7 +215,6 @@ pub struct LeftPanelView {
     active_view: active_view_state::ActiveViewState,
     toolbelt_buttons: Vec<ToolbeltButtonConfig>,
     active_pane_group: Option<WeakViewHandle<PaneGroup>>,
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     working_directories_model: ModelHandle<WorkingDirectoriesModel>,
     is_agent_management_view_open: bool,
     panel_position: super::PanelPosition,
@@ -342,9 +333,7 @@ impl LeftPanelView {
         mut views: Vec<ToolPanelView>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        if cfg!(feature = "warp_lite") {
-            views.clear();
-        }
+        views.clear();
         let resizable_data_handle = ResizableData::handle(ctx);
         let resizable_state_handle = match resizable_data_handle
             .as_ref(ctx)
@@ -383,7 +372,7 @@ impl LeftPanelView {
         let active_view = views
             .first()
             .copied()
-            .unwrap_or(if cfg!(feature = "warp_lite") {
+            .unwrap_or(if true {
                 ToolPanelView::ProjectExplorer
             } else {
                 ToolPanelView::WarpDrive
@@ -461,7 +450,6 @@ impl LeftPanelView {
                     active_pane_group.as_ref(ctx).left_panel_open && me.is_file_tree_active();
                 file_tree_view.update(ctx, |view, ctx| {
                     view.set_root_directories(local_directories, ctx);
-                    #[cfg(feature = "local_fs")]
                     view.set_remote_root_directories(&remote_repos, ctx);
                     view.set_has_terminal_session(has_terminal_session, ctx);
                     view.set_is_active(is_visible, ctx);
@@ -513,9 +501,7 @@ impl LeftPanelView {
         mut views: Vec<ToolPanelView>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite") {
-            views.clear();
-        }
+        views.clear();
         // Check if the current active view is still available
         let current_view = self.active_view.get();
         let is_current_view_available = views.iter().any(|v| {
@@ -669,7 +655,6 @@ impl LeftPanelView {
 
         let file_tree_view = ctx.add_typed_action_view(FileTreeView::new);
 
-        #[cfg(feature = "local_fs")]
         ctx.subscribe_to_view(&file_tree_view, |me, _, event, ctx| {
             me.handle_file_tree_event(event, ctx);
         });
@@ -812,7 +797,6 @@ impl LeftPanelView {
         let is_visible = left_panel_open && self.is_file_tree_active();
         file_tree_view.update(ctx, |view, ctx| {
             view.set_root_directories(local_directories, ctx);
-            #[cfg(feature = "local_fs")]
             view.set_remote_root_directories(&remote_repos, ctx);
             view.set_has_terminal_session(has_terminal_session, ctx);
             view.set_active_file_model(active_file_model, ctx);
@@ -833,7 +817,6 @@ impl LeftPanelView {
         enablement: CodingPanelEnablementState,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "local_fs")]
         {
             if let Some(file_tree_view) = self.active_file_tree_view(ctx) {
                 file_tree_view.update(ctx, |view, ctx| {
@@ -892,15 +875,6 @@ impl LeftPanelView {
         }
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_global_search_event(
-        &mut self,
-        _event: &GlobalSearchViewEvent,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-    }
-
-    #[cfg(feature = "local_fs")]
     fn handle_global_search_event(
         &mut self,
         event: &GlobalSearchViewEvent,
@@ -957,7 +931,6 @@ impl LeftPanelView {
         }
     }
 
-    #[cfg(feature = "local_fs")]
     fn handle_file_tree_event(&mut self, event: &FileTreeEvent, ctx: &mut ViewContext<Self>) {
         match event {
             FileTreeEvent::FileRenamed { old_path, new_path } => {
@@ -1134,9 +1107,7 @@ impl LeftPanelView {
         force_open: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         match action {
             LeftPanelAction::ProjectExplorer => {
                 active_view_state::set(self, ToolPanelView::ProjectExplorer, ctx);
@@ -1315,9 +1286,7 @@ impl View for LeftPanelView {
     }
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        if cfg!(feature = "warp_lite") {
-            return Empty::new().finish();
-        }
+        return Empty::new().finish();
         let appearance = Appearance::as_ref(app);
 
         let mouse_state_handles = vec![

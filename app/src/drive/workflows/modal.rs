@@ -1937,7 +1937,3 @@ impl TypedActionView for WorkflowModal {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "modal_tests.rs"]
-mod tests;

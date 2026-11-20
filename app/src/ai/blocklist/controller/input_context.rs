@@ -23,7 +23,6 @@ use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
     GenericCloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
 };
-#[cfg(not(target_family = "wasm"))]
 use crate::remote_server::codebase_index_model::RemoteCodebaseIndexModel;
 use crate::terminal::TerminalView;
 use crate::terminal::model::block::BlockId;
@@ -118,7 +117,6 @@ fn add_local_codebase_context(context: &mut Vec<AIAgentContext>, app: &AppContex
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn add_remote_codebase_context(
     context: &mut Vec<AIAgentContext>,
     session_context: &SessionContext,
@@ -133,14 +131,6 @@ fn add_remote_codebase_context(
             path: codebase.path,
         });
     }
-}
-
-#[cfg(target_family = "wasm")]
-fn add_remote_codebase_context(
-    _context: &mut Vec<AIAgentContext>,
-    _session_context: &SessionContext,
-    _app: &AppContext,
-) {
 }
 
 /// Parses context reference strings like <block:123> from the user query and returns

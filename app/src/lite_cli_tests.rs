@@ -18,7 +18,7 @@ fn lite_cli_rejects_cloud_commands_and_credentials() {
     assert!(Args::try_parse_from(["warp-lite", "--warpctrl"]).is_err());
 }
 
-#[cfg(all(unix, feature = "local_tty"))]
+#[cfg(unix)]
 #[test]
 fn lite_cli_preserves_the_local_terminal_worker_protocol() {
     let args = Args::try_parse_from(["warp-lite", "terminal-server", "--parent-pid=42"]).unwrap();

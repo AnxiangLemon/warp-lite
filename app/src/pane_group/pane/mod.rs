@@ -8,42 +8,9 @@
 //! The [`PaneContent`] interface requires implementers to maintain a [`PaneId`] for their pane.
 //! The [`PaneId`] must be created via a [`PaneView<BackingView>`]. The [`PaneId`] is consequently
 //! used to render a [`PaneView`] which internally renders the pane, including the [`BackingView`].
-#[cfg(feature = "agent_runtime")]
-pub(super) mod ai_document_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod ai_fact_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod code_diff_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod code_diff_pane_model;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod code_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod custom_router_editor_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod env_var_collection_pane;
-#[cfg(feature = "agent_runtime")]
-pub(crate) mod environment_management_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod execution_profile_editor_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod file_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod get_started_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod get_started_view;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-pub(super) mod local_harness_launch;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod network_log_pane;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod notebook_pane;
 pub(super) mod settings_pane;
 pub(super) mod terminal_pane;
 pub mod view;
-#[cfg(feature = "agent_runtime")]
-pub mod workflow_pane;
 
 use std::any::Any;
 use std::fmt::Display;
@@ -64,7 +31,6 @@ use crate::ai::ai_document_view::AIDocumentView;
 use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
 use crate::ai::execution_profiles::editor::ExecutionProfileEditorView;
 use crate::ai::facts::AIFactView;
-#[cfg(feature = "local_fs")]
 use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::view::CodeView;
 use crate::drive::sharing::ShareableObject;
@@ -73,24 +39,16 @@ use crate::menu::MenuItem;
 use crate::notebooks::file::FileNotebookView;
 use crate::notebooks::notebook::NotebookView;
 use crate::pane_group::focus_state::PaneFocusHandle;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::pane::get_started_view::GetStartedView;
 use crate::server::network_log_view::NetworkLogView;
 use crate::server::telemetry::SharingDialogSource;
 use crate::settings::PaneSettings;
 use crate::settings_view::SettingsView;
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view::environments_page::EnvironmentsPageView;
 use crate::terminal::TerminalView;
 use crate::terminal::available_shells::AvailableShell;
 use crate::view_components::action_button::ActionButton;
 use crate::workflows::workflow_view::WorkflowView;
 
-pub(super) fn init(app: &mut AppContext) {
-    self::view::init(app);
-    #[cfg(feature = "agent_runtime")]
-    get_started_view::init(app);
-}
+pub(super) fn init(app: &mut AppContext) {}
 
 /// The opaque identifier for an arbitrary pane. Consumers
 /// should not be concerned with the internal IDs that are used;
@@ -233,14 +191,6 @@ impl PaneId {
         Self::new_from_ctx(IPaneType::EnvVarCollection, ctx)
     }
 
-    /// Creates a [`PaneId`] from a [`ViewContext<PaneView<EnvironmentsPageView>>`]
-    #[cfg(feature = "agent_runtime")]
-    pub fn from_environment_management_pane_ctx(
-        ctx: &ViewContext<PaneView<EnvironmentsPageView>>,
-    ) -> Self {
-        Self::new_from_ctx(IPaneType::EnvironmentManagement, ctx)
-    }
-
     /// Creates a [`PaneId`] from a [`ViewContext<PaneView<WorkflowView>>`]
     pub fn from_workflow_pane_ctx(ctx: &ViewContext<PaneView<WorkflowView>>) -> Self {
         Self::new_from_ctx(IPaneType::Workflow, ctx)
@@ -283,11 +233,6 @@ impl PaneId {
         ctx: &ViewContext<PaneView<ExecutionProfileEditorView>>,
     ) -> Self {
         Self::new_from_ctx(IPaneType::ExecutionProfileEditor, ctx)
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn from_get_started_pane_ctx(ctx: &ViewContext<PaneView<GetStartedView>>) -> Self {
-        Self::new_from_ctx(IPaneType::GetStarted, ctx)
     }
 
     /// Creates a [`PaneId`] from a [`ViewContext<PaneView<NetworkLogView>>`].
@@ -333,17 +278,6 @@ impl PaneId {
         Self::new(IPaneType::EnvVarCollection, env_var_collection_view)
     }
 
-    /// Creates a [`PaneId`] from a [`PaneView<EnvironmentsPageView>`] entity ID.
-    #[cfg(feature = "agent_runtime")]
-    pub fn from_environment_management_pane_view(
-        environment_management_pane_view: &ViewHandle<PaneView<EnvironmentsPageView>>,
-    ) -> Self {
-        Self::new(
-            IPaneType::EnvironmentManagement,
-            environment_management_pane_view,
-        )
-    }
-
     /// Creates a [`PaneId`] from a [`PaneView<WorkflowView>`] entity ID.
     pub fn from_workflow_pane_view(
         workflow_pane_view: &ViewHandle<PaneView<WorkflowView>>,
@@ -387,13 +321,6 @@ impl PaneId {
         )
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn from_get_started_pane_view(
-        get_started_pane_view: &ViewHandle<PaneView<GetStartedView>>,
-    ) -> Self {
-        Self::new(IPaneType::GetStarted, get_started_pane_view)
-    }
-
     /// Creates a [`PaneId`] from a [`PaneView<NetworkLogView>`] entity ID.
     pub fn from_network_log_pane_view(
         network_log_pane_view: &ViewHandle<PaneView<NetworkLogView>>,
@@ -401,7 +328,6 @@ impl PaneId {
         Self::new(IPaneType::NetworkLog, network_log_pane_view)
     }
 
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     pub(super) fn deferred_placeholder_pane_id() -> Self {
         Self(IPaneId {
             pane_type: IPaneType::DeferredPlaceholder,
@@ -476,64 +402,9 @@ impl PaneId {
             IPaneType::Terminal => {
                 ChildView::<PaneView<TerminalView>>::with_id(self.0.pane_view_id).finish()
             }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Notebook => {
-                ChildView::<PaneView<NotebookView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::File => {
-                ChildView::<PaneView<FileNotebookView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Code => {
-                ChildView::<PaneView<CodeView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::CodeDiff => {
-                ChildView::<PaneView<CodeDiffView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::EnvVarCollection => {
-                ChildView::<PaneView<EnvVarCollectionView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::EnvironmentManagement => {
-                ChildView::<PaneView<EnvironmentsPageView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Workflow => {
-                ChildView::<PaneView<WorkflowView>>::with_id(self.0.pane_view_id).finish()
-            }
             IPaneType::Settings => {
                 ChildView::<PaneView<SettingsView>>::with_id(self.0.pane_view_id).finish()
             }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::AIFact => {
-                ChildView::<PaneView<AIFactView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::AIDocument => {
-                ChildView::<PaneView<AIDocumentView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::CustomRouterEditor => ChildView::<
-                PaneView<crate::ai::custom_model_router_editor::CustomRouterEditorView>,
-            >::with_id(self.0.pane_view_id)
-            .finish(),
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::ExecutionProfileEditor => {
-                ChildView::<PaneView<ExecutionProfileEditorView>>::with_id(self.0.pane_view_id)
-                    .finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::GetStarted => {
-                ChildView::<PaneView<GetStartedView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::NetworkLog => {
-                ChildView::<PaneView<NetworkLogView>>::with_id(self.0.pane_view_id).finish()
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             IPaneType::Notebook
             | IPaneType::File
             | IPaneType::Code
@@ -1174,12 +1045,10 @@ pub enum PaneEvent {
         initial_query: Option<String>,
     },
     ClearHoveredTabIndex,
-    #[cfg(feature = "local_fs")]
     ReplaceWithCodePane {
         path: LocalOrRemotePath,
         source: Option<crate::code::editor_management::CodeSource>,
     },
-    #[cfg(feature = "local_fs")]
     ReplaceWithFilePane {
         path: LocalOrRemotePath,
         source: Option<crate::code::editor_management::CodeSource>,

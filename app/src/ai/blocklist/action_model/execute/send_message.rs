@@ -1,14 +1,9 @@
-#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
-#[cfg(not(target_family = "wasm"))]
 use anyhow::anyhow;
 use futures::FutureExt;
-use futures::future::BoxFuture;
-#[cfg(not(target_family = "wasm"))]
-use futures::future::Either;
+use futures::future::{BoxFuture, Either};
 use warp_core::send_telemetry_from_ctx;
-#[cfg(not(target_family = "wasm"))]
 use warpui::r#async::Timer;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
@@ -27,7 +22,6 @@ use crate::ai::blocklist::telemetry::{
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{SendAgentMessageRequest, SendAgentMessageResponse};
 
-#[cfg(not(target_family = "wasm"))]
 const SEND_AGENT_MESSAGE_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct SendMessageToAgentExecutor {
@@ -67,7 +61,6 @@ fn sender_run_id_and_task_id_for_send(
     (sender_run_id, task_id, task_resolution)
 }
 
-#[cfg(not(target_family = "wasm"))]
 async fn send_agent_message_with_timeout(
     server_api: std::sync::Arc<crate::server::server_api::ServerApi>,
     ai_client: std::sync::Arc<dyn crate::server::server_api::ai::AIClient>,
@@ -97,23 +90,6 @@ async fn send_agent_message_with_timeout(
                 .map(|task_id| format!(" for task {task_id}"))
                 .unwrap_or_default()
         )),
-    }
-}
-
-#[cfg(target_family = "wasm")]
-async fn send_agent_message_with_timeout(
-    server_api: std::sync::Arc<crate::server::server_api::ServerApi>,
-    ai_client: std::sync::Arc<dyn crate::server::server_api::ai::AIClient>,
-    task_id: Option<AmbientAgentTaskId>,
-    request: SendAgentMessageRequest,
-) -> anyhow::Result<SendAgentMessageResponse, anyhow::Error> {
-    match task_id {
-        Some(task_id) => {
-            server_api
-                .send_agent_message_for_task(&task_id, request)
-                .await
-        }
-        None => ai_client.send_agent_message(request).await,
     }
 }
 
@@ -240,7 +216,3 @@ impl Default for SendMessageToAgentExecutor {
 impl Entity for SendMessageToAgentExecutor {
     type Event = ();
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "send_message_tests.rs"]
-mod tests;

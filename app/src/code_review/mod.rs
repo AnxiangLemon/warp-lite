@@ -2,7 +2,6 @@ pub mod code_review_view;
 pub mod comment_list_view;
 pub mod context;
 pub mod diff_size_limits;
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub mod diff_state;
 pub mod editor_state;
 pub(crate) mod find_model;
@@ -13,7 +12,6 @@ mod git_repo_models;
 pub mod github_repo_model;
 mod hidden_lines;
 pub mod telemetry_event;
-#[cfg_attr(not(feature = "local_fs"), allow(unused_imports))]
 pub use telemetry_event::CodeReviewTelemetryEvent;
 
 pub(crate) mod code_review_header;
@@ -21,7 +19,6 @@ pub(crate) mod comment_rendering;
 pub mod comments;
 pub(crate) mod diff_menu;
 pub(crate) mod diff_selector;
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub(crate) mod file_invalidation_queue;
 
 use code_review_view::CodeReviewAction;

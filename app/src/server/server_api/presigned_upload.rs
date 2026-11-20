@@ -1,22 +1,17 @@
 use std::future::Future;
-#[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow};
-#[cfg(not(target_family = "wasm"))]
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-#[cfg(not(target_family = "wasm"))]
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use crc::{CRC_32_ISCSI, Crc};
 pub use warp_server_client::HttpStatusError;
 
-#[cfg(feature = "local_fs")]
 use super::ai::FileArtifactUploadTargetInfo;
 use super::harness_support::{UploadFieldValue, UploadTarget};
 
-#[cfg(not(target_family = "wasm"))]
 pub(crate) static CRC32C: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const CONTENT_LENGTH_HEADER_NAME: &str = "content-length";
-#[cfg(feature = "local_fs")]
 const FILE_UPLOAD_CHUNK_SIZE: usize = 64 * 1024;
 
 struct NormalizedUploadTarget<'a> {
@@ -69,7 +64,6 @@ impl<'a> From<&'a UploadTarget> for NormalizedUploadTarget<'a> {
     }
 }
 
-#[cfg(feature = "local_fs")]
 impl<'a> From<&'a FileArtifactUploadTargetInfo> for NormalizedUploadTarget<'a> {
     fn from(target: &'a FileArtifactUploadTargetInfo) -> Self {
         Self {
@@ -113,7 +107,6 @@ pub trait UploadBody {
     fn length(&self) -> u64;
 
     /// Base64-encoded big-endian CRC32C of the body content.
-    #[cfg(not(target_family = "wasm"))]
     fn compute_crc32c_base64(&self) -> impl Future<Output = Result<String>> + Send;
 
     /// Consume this body and produce a `reqwest::Body` for the upload
@@ -127,7 +120,6 @@ impl UploadBody for Vec<u8> {
         self.len() as u64
     }
 
-    #[cfg(not(target_family = "wasm"))]
     async fn compute_crc32c_base64(&self) -> Result<String> {
         Ok(encode_crc32c_base64(CRC32C.checksum(self)))
     }
@@ -139,20 +131,17 @@ impl UploadBody for Vec<u8> {
 
 /// `UploadBody` implementation backed by a file on disk. Used for streaming
 /// artifact uploads without buffering the file content in memory.
-#[cfg(feature = "local_fs")]
 #[derive(Debug, Clone)]
 pub struct FileUploadBody {
     path: PathBuf,
 }
 
-#[cfg(feature = "local_fs")]
 impl FileUploadBody {
     pub fn new(path: PathBuf) -> Self {
         Self { path }
     }
 }
 
-#[cfg(feature = "local_fs")]
 impl UploadBody for FileUploadBody {
     fn length(&self) -> u64 {
         // Read metadata on demand so callers don't have to keep a pre-computed
@@ -299,17 +288,9 @@ async fn send_upload(
         let reqwest_body = body.into_reqwest_body().await?;
         send_upload_request(http_client, target, reqwest_body, length, error_context).await
     } else {
-        #[cfg(not(target_family = "wasm"))]
         {
             send_multipart_upload(http_client, target, body, precomputed_crc32c, error_context)
                 .await
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            let _ = (http_client, body, precomputed_crc32c, error_context);
-            Err(anyhow!(
-                "Multipart upload targets are not supported on wasm"
-            ))
         }
     }
 }
@@ -320,7 +301,6 @@ async fn send_upload(
 /// which needs it for `confirmFileArtifactUpload`) pass it through via
 /// `precomputed_crc32c` so we don't hash the body twice. Otherwise we only
 /// compute the checksum when requested by the upload target.
-#[cfg(not(target_family = "wasm"))]
 async fn send_multipart_upload(
     http_client: &http_client::Client,
     target: &NormalizedUploadTarget<'_>,
@@ -338,7 +318,6 @@ async fn send_multipart_upload(
     ensure_upload_succeeded(response, error_context).await
 }
 
-#[cfg(not(target_family = "wasm"))]
 async fn build_multipart_form(
     target: &NormalizedUploadTarget<'_>,
     body: impl UploadBody,
@@ -391,7 +370,6 @@ async fn build_multipart_form(
     Ok(form)
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn encode_crc32c_base64(crc32c: u32) -> String {
     // Storage providers expect the checksum as base64 of the raw big-endian CRC32C bytes,
     // not the more human-readable hex string we typically log.
@@ -400,7 +378,6 @@ fn encode_crc32c_base64(crc32c: u32) -> String {
 
 /// Upload a file artifact. Always computes the base64 CRC32C so callers can
 /// pass it to `confirmFileArtifactUpload`.
-#[cfg(feature = "local_fs")]
 pub(crate) async fn upload_file_to_target(
     http_client: &http_client::Client,
     target: &FileArtifactUploadTargetInfo,

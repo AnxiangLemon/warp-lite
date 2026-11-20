@@ -1,22 +1,15 @@
 //! Frontend-neutral preparation and settings propagation for local Oz children.
-#[cfg(not(target_family = "wasm"))]
 use std::future::Future;
 
 use warpui::{AppContext, EntityId, SingletonEntity as _};
-#[cfg(not(target_family = "wasm"))]
-use {
-    crate::ai::ambient_agents::task::normalize_orchestrator_agent_name,
-    crate::ai::ambient_agents::{AgentConfigSnapshot, AmbientAgentTaskId},
-    crate::server::server_api::ServerApiProvider,
-};
 
 use crate::AIExecutionProfilesModel;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::llms::LLMId;
-use crate::ai::llms::LLMPreferences;
+use crate::ai::ambient_agents::task::normalize_orchestrator_agent_name;
+use crate::ai::ambient_agents::{AgentConfigSnapshot, AmbientAgentTaskId};
+use crate::ai::llms::{LLMId, LLMPreferences};
+use crate::server::server_api::ServerApiProvider;
 
 /// Server-side state prepared before a frontend creates the child's surface.
-#[cfg(not(target_family = "wasm"))]
 pub struct PreparedLocalOzChildLaunch {
     pub task_id: AmbientAgentTaskId,
     pub conversation_name: String,
@@ -24,7 +17,6 @@ pub struct PreparedLocalOzChildLaunch {
 
 /// Creates the server task row shared by the GUI hidden-pane and TUI
 /// background-session launch paths.
-#[cfg(not(target_family = "wasm"))]
 pub fn prepare_local_oz_child_launch(
     name: &str,
     prompt: &str,
@@ -81,7 +73,6 @@ pub fn inherit_child_agent_settings(
 
 /// Applies a non-empty run-wide model override after parent settings have
 /// been inherited.
-#[cfg(not(target_family = "wasm"))]
 pub fn apply_child_agent_model_override(
     child_surface_id: EntityId,
     model_id: Option<&str>,

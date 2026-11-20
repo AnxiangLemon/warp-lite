@@ -4,7 +4,6 @@ use std::path::Path;
 use settings::macros::define_settings_group;
 use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 use warp_core::ui::theme::AnsiColorIdentifier;
-#[cfg(feature = "warp_lite")]
 use warpui::{AppContext, SingletonEntity};
 
 #[derive(
@@ -581,10 +580,8 @@ define_settings_group!(TabSettings, settings: [
     directory_tab_colors: DirectoryTabColors,
 ]);
 
-#[cfg(feature = "warp_lite")]
 pub const LITE_SIDEBAR_MIGRATION_KEY: &str = "LiteDirectorySidebarV1";
 
-#[cfg(feature = "warp_lite")]
 pub fn migrate_lite_sidebar_settings(ctx: &mut AppContext) {
     use settings::Setting;
     use warp_core::user_preferences::GetUserPreferences;

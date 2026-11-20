@@ -105,7 +105,3 @@ impl From<GqlAICreditAvailability> for AICreditAvailability {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "credit_availability_tests.rs"]
-mod tests;

@@ -36,7 +36,7 @@ use crate::Event::{ClearMarkedText, SetMarkedText, TypedCharacters};
 use crate::actions::StandardAction;
 use crate::r#async::Timer;
 use crate::event::ModifiersState;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
 use crate::notification::RequestPermissionsOutcome;
 use crate::platform::app::{
     AppCallbackDispatcher, ApproveTerminateResult, TerminationRequestSource,
@@ -1484,10 +1484,9 @@ impl EventLoop {
                     )
                     .await;
 
-                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
                     {
-                        // On Linux, there is no concept of requesting notification permissions. This
-                        // logic is hard-coded to always return an outcome of "Accepted".
+                        // These platforms do not present an application-level permission dialog.
                         let _ = proxy.send_event(CustomEvent::UpdateUIApp(Box::new(|ctx| {
                             callback(RequestPermissionsOutcome::Accepted, ctx)
                         })));

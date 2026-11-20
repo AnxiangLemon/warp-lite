@@ -1330,7 +1330,3 @@ pub fn render_validation_error(
     .with_margin_bottom(8.)
     .finish()
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_controls_tests.rs"]
-mod tests;

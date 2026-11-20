@@ -13,7 +13,6 @@ enum TelemetryEventPropertyError {
 /// The name and description are intended to be user-facing and are used to populate
 /// our [exhaustive telemetry table](https://docs.warp.dev/support-and-community/privacy-and-security/privacy#exhaustive-telemetry-table).
 #[test]
-#[cfg(not(target_family = "wasm"))]
 fn telemetry_events_have_nonempty_name_and_description() -> Result<(), TelemetryEventPropertyError>
 {
     for event in warp_core::telemetry::all_events() {

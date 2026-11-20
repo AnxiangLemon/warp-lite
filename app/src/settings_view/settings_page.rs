@@ -9,8 +9,6 @@ use settings::Setting;
 use warp_core::settings::SyncToCloud;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::color::internal_colors;
-#[cfg(feature = "agent_runtime")]
-use warpui::elements::MainAxisAlignment;
 use warpui::elements::new_scrollable::{
     ClippedAxisConfiguration, DualAxisConfig, SingleAxisConfig,
 };
@@ -30,35 +28,9 @@ use warpui::{Action, AppContext, SingletonEntity, ViewContext, ViewHandle};
 
 use super::SettingsSection;
 use super::about_page::AboutPageView;
-#[cfg(feature = "agent_runtime")]
-use super::ai_page::{AISettingsPageAction, AISettingsPageView};
 use super::appearance_page::AppearanceSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::billing_and_usage_dispatch::BillingAndUsageDispatchView;
-#[cfg(feature = "agent_runtime")]
-use super::code_page::CodeSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::environments_page::EnvironmentsPageView;
 use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
-#[cfg(feature = "agent_runtime")]
-use super::main_page::MainSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::mcp_servers_page::MCPServersSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::privacy_page::PrivacyPageView;
-#[cfg(feature = "agent_runtime")]
-use super::referrals_page::ReferralsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::scripting_page::ScriptingSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::show_blocks_view::ShowBlocksView;
-#[cfg(feature = "agent_runtime")]
-use super::teams_page::TeamsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::warp_drive_page::WarpDriveSettingsPageView;
-#[cfg(feature = "agent_runtime")]
-use super::warpify_page::WarpifyPageView;
 use crate::appearance::Appearance;
 use crate::settings::CloudPreferencesSettings;
 use crate::themes::theme::Fill;
@@ -117,84 +89,21 @@ pub trait SettingsPageMeta {
 /// It is required to allow for SettingsPage struct be put in the collection (ie. vector).
 #[derive(Clone)]
 pub enum SettingsPageViewHandle {
-    #[cfg(feature = "agent_runtime")]
-    Main(ViewHandle<MainSettingsPageView>),
     Appearance(ViewHandle<AppearanceSettingsPageView>),
     Features(ViewHandle<FeaturesPageView>),
-    #[cfg(feature = "agent_runtime")]
-    SharedBlocks(ViewHandle<ShowBlocksView>),
     Keybindings(ViewHandle<KeybindingsView>),
     About(ViewHandle<AboutPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Code(ViewHandle<CodeSettingsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Teams(ViewHandle<TeamsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    OzCloudAPIKeys(ViewHandle<super::platform_page::PlatformPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Privacy(ViewHandle<PrivacyPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Warpify(ViewHandle<WarpifyPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Referrals(ViewHandle<ReferralsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    Scripting(ViewHandle<ScriptingSettingsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    AI(ViewHandle<AISettingsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    CloudEnvironments(ViewHandle<EnvironmentsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    BillingAndUsage(ViewHandle<BillingAndUsageDispatchView>),
-    #[cfg(feature = "agent_runtime")]
-    MCPServers(ViewHandle<MCPServersSettingsPageView>),
-    #[cfg(feature = "agent_runtime")]
-    WarpDrive(ViewHandle<WarpDriveSettingsPageView>),
 }
 
 impl SettingsPageViewHandle {
     pub fn child_view(&self) -> Box<dyn Element> {
         use SettingsPageViewHandle::*;
         match self {
-            #[cfg(feature = "agent_runtime")]
-            Main(view_handle) => ChildView::new(view_handle).finish(),
             Appearance(view_handle) => ChildView::new(view_handle).finish(),
             Features(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            SharedBlocks(view_handle) => ChildView::new(view_handle).finish(),
             Keybindings(view_handle) => ChildView::new(view_handle).finish(),
             About(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Code(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Teams(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            OzCloudAPIKeys(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Privacy(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Warpify(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Referrals(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            Scripting(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            AI(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            CloudEnvironments(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            BillingAndUsage(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            MCPServers(view_handle) => ChildView::new(view_handle).finish(),
-            #[cfg(feature = "agent_runtime")]
-            WarpDrive(view_handle) => ChildView::new(view_handle).finish(),
         }
-    }
-}
-
-#[cfg(feature = "agent_runtime")]
-impl From<ViewHandle<MCPServersSettingsPageView>> for SettingsPageViewHandle {
-    fn from(view_handle: ViewHandle<MCPServersSettingsPageView>) -> Self {
-        SettingsPageViewHandle::MCPServers(view_handle)
     }
 }
 
@@ -365,7 +274,6 @@ pub fn render_sub_header_with_description(
     .finish()
 }
 
-#[cfg_attr(target_family = "wasm", allow(unused))]
 pub fn render_sub_sub_header(
     appearance: &Appearance,
     text_name: impl Into<Cow<'static, str>>,
@@ -436,87 +344,6 @@ pub fn render_separator(appearance: &Appearance) -> Box<dyn Element> {
         .finish()
 }
 
-#[cfg(feature = "agent_runtime")]
-pub fn render_full_pane_width_ai_button(
-    text: &str,
-    is_any_ai_enabled: bool,
-    mouse_state: MouseStateHandle,
-    action: AISettingsPageAction,
-    appearance: &Appearance,
-) -> Box<dyn Element> {
-    let (text_color, bg, icon_bg) = if is_any_ai_enabled {
-        (
-            appearance
-                .theme()
-                .main_text_color(appearance.theme().background())
-                .into(),
-            internal_colors::neutral_3(appearance.theme()),
-            appearance.theme().background(),
-        )
-    } else {
-        (
-            appearance.theme().disabled_ui_text_color().into(),
-            internal_colors::neutral_2(appearance.theme()),
-            appearance.theme().disabled_ui_text_color(),
-        )
-    };
-
-    let mut button = Hoverable::new(mouse_state, |_| {
-        Container::new(
-            Flex::row()
-                .with_main_axis_size(MainAxisSize::Max)
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-                .with_child(
-                    Expanded::new(
-                        1.,
-                        appearance
-                            .ui_builder()
-                            .wrappable_text(text.to_string(), true)
-                            .with_style(UiComponentStyles {
-                                font_size: Some(CONTENT_FONT_SIZE),
-                                font_color: Some(text_color),
-                                ..Default::default()
-                            })
-                            .build()
-                            .finish(),
-                    )
-                    .finish(),
-                )
-                .with_child(
-                    ConstrainedBox::new(
-                        Icon::ChevronRight
-                            .to_warpui_icon(appearance.theme().main_text_color(icon_bg))
-                            .finish(),
-                    )
-                    .with_width(16.)
-                    .with_height(16.)
-                    .finish(),
-                )
-                .finish(),
-        )
-        .with_background(bg)
-        .with_border(
-            Border::new(1.).with_border_fill(internal_colors::neutral_4(appearance.theme())),
-        )
-        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-        .with_horizontal_padding(16.)
-        .with_vertical_padding(11.)
-        .with_margin_bottom(12.)
-        .finish()
-    });
-
-    if is_any_ai_enabled {
-        button = button
-            .on_click(move |ctx, _, _| {
-                ctx.dispatch_typed_action(action.clone());
-            })
-            .with_cursor(Cursor::PointingHand);
-    }
-
-    button.finish()
-}
-
 #[derive(Default)]
 pub struct AdditionalInfo<T> {
     pub mouse_state: MouseStateHandle,
@@ -572,9 +399,7 @@ impl LocalOnlyIconState {
         mouse_states: &mut HashMap<String, MouseStateHandle>,
         app: &AppContext,
     ) -> Self {
-        if cfg!(feature = "warp_lite") {
-            return Self::Hidden;
-        }
+        return Self::Hidden;
         if !*CloudPreferencesSettings::as_ref(app).settings_sync_enabled {
             // Only show the local-only icon if settings sync is enabled.
             return Self::Hidden;

@@ -10,8 +10,6 @@ use warp_errors::report_error;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message;
 use warp_multi_agent_api::response_event::ClientActions;
-#[cfg(feature = "agent_runtime")]
-use warp_multi_agent_api::response_event::stream_finished;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use super::response_stream::ResponseStreamId;
@@ -497,97 +495,6 @@ impl BlocklistAIController {
                 conv.server_conversation_token()
                     .and_then(|t| (t.as_str() == server_token).then_some(conv.id()))
             })
-    }
-
-    /// Sends a synthetic cancellation event to viewers when the sharer cancels a conversation.
-    /// This ensures viewers see the conversation as cancelled and update their UI accordingly.
-    #[cfg(feature = "agent_runtime")]
-    pub(super) fn send_cancellation_to_viewers(&mut self, ctx: &mut ModelContext<Self>) {
-        if !self
-            .terminal_model
-            .lock()
-            .shared_session_status()
-            .is_sharer()
-        {
-            return;
-        }
-
-        // Get the current conversation and build usage metadata from it.
-        let conversation_id = self.get_current_shared_session_conversation_id(ctx);
-        let usage_metadata = conversation_id.and_then(|conv_id| {
-            BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&conv_id)
-                .map(|conversation| stream_finished::ConversationUsageMetadata {
-                    context_window_usage: conversation.context_window_usage(),
-                    credits_spent: conversation.inference_credits_spent(),
-                    platform_credits_spent: conversation.platform_credits_spent(),
-                    summarized: conversation.was_summarized(),
-                    total_input_tokens: 0,
-                    #[allow(deprecated)]
-                    token_usage: conversation
-                        .token_usage()
-                        .iter()
-                        .map(|u| u.to_proto_combined())
-                        .collect(),
-                    tool_usage_metadata: Some(conversation.tool_usage_metadata().into()),
-                    warp_token_usage: conversation
-                        .token_usage()
-                        .iter()
-                        .filter_map(|u| u.to_proto_warp_usage())
-                        .collect(),
-                    byok_token_usage: conversation
-                        .token_usage()
-                        .iter()
-                        .filter_map(|u| u.to_proto_byok_usage())
-                        .collect(),
-                    custom_endpoint_token_usage: conversation
-                        .token_usage()
-                        .iter()
-                        .filter_map(|u| u.to_proto_custom_endpoint_usage())
-                        .collect(),
-                    context_window_segments: conversation
-                        .context_window_segments()
-                        .iter()
-                        .map(Into::into)
-                        .collect(),
-                })
-        });
-
-        // Create a synthetic StreamFinished event to notify viewers of the cancellation.
-        // We use "Done" reason rather than a specific cancellation reason because
-        // the proto doesn't have explicit variants for UserCommandExecuted or ManuallyCancelled.
-        // TODO: we should probably add representations for said variants in the proto for this usecase.
-        let finished_event = warp_multi_agent_api::ResponseEvent {
-            r#type: Some(warp_multi_agent_api::response_event::Type::Finished(
-                warp_multi_agent_api::response_event::StreamFinished {
-                    reason: Some(stream_finished::Reason::Done(stream_finished::Done {})),
-                    conversation_usage_metadata: usage_metadata,
-                    token_usage: vec![],
-                    should_refresh_model_config: false,
-                    request_cost: None,
-                },
-            )),
-        };
-
-        // Send the cancellation event to viewers.
-        // If no initiator is tracked, fall back to the sharer's participant ID.
-        let forked_from_token = conversation_id.and_then(|conv_id| {
-            BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&conv_id)
-                .and_then(|conv| {
-                    conv.forked_from_server_conversation_token()
-                        .map(|t| t.as_str().to_string())
-                })
-        });
-        #[cfg(feature = "agent_runtime")]
-        self.terminal_model
-            .lock()
-            .send_agent_response_for_shared_session(
-                &finished_event,
-                self.get_current_response_initiator()
-                    .or_else(|| self.get_sharer_participant_id()),
-                forked_from_token,
-            );
     }
 
     /// Marks an action as remotely executing when a viewer receives a CommandExecutionStarted event.

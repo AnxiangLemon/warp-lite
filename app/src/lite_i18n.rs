@@ -1,16 +1,37 @@
 pub(crate) const fn choose(english: &'static str, chinese: &'static str) -> &'static str {
-    if cfg!(feature = "warp_lite") {
-        chinese
-    } else {
-        english
-    }
+    chinese
 }
 
 pub(crate) fn text(value: &str) -> &str {
-    if !cfg!(feature = "warp_lite") {
-        return value;
-    }
     match value {
+        "Learn more" => "了解详情",
+        "Troubleshoot" => "排查通知问题",
+        "Enable" => "启用",
+        "Configure notifications" => "配置通知",
+        "We won't show this banner again, but you can always go to Settings to enable notifications." => {
+            "已关闭此提示，可随时在设置中启用通知。"
+        }
+        "Notifications were turned off, but you can always go to Settings to enable notifications." => {
+            "通知已关闭，可随时在设置中重新启用。"
+        }
+        "Success! You are now ready to receive desktop notifications." => "桌面通知已启用。",
+        "Warp was denied permissions to send you notifications." => {
+            "通知权限被拒绝，请检查系统通知设置。"
+        }
+        "Something went wrong while requesting permissions." => "请求通知权限时出错。",
+        "Don't forget to 'Allow' the permissions request to finish setting up notifications." => {
+            "请在系统权限提示中允许通知，以完成设置。"
+        }
+        "Warp can notify you when long-running commands finish." => {
+            "可以在耗时较长的命令完成后发送桌面通知。"
+        }
+        "Warp can notify you when a command or agent needs your attention." => {
+            "可以在命令等待输入密码时发送桌面通知。"
+        }
+        "Warp can notify you when you're prompted to enter a password." => {
+            "可以在命令等待输入密码时发送桌面通知。"
+        }
+        "You can enable notifications through the command palette." => "可通过命令面板启用通知。",
         "Cancel" => "取消",
         "Close" => "关闭",
         "Confirm" => "确认",
@@ -101,9 +122,5 @@ pub(crate) fn text(value: &str) -> &str {
 }
 
 pub(crate) fn copy_label(value: &str) -> String {
-    if cfg!(feature = "warp_lite") {
-        format!("复制{}", text(value))
-    } else {
-        format!("Copy {value}")
-    }
+    format!("复制{}", text(value))
 }

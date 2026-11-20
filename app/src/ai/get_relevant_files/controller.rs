@@ -14,16 +14,13 @@ use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::agent::SearchCodebaseFailureReason;
-use crate::ai::agent::{AIAgentActionId, SearchCodebaseResult};
+use crate::ai::agent::{AIAgentActionId, SearchCodebaseFailureReason, SearchCodebaseResult};
 use crate::ai::blocklist::SessionContext;
 use crate::ai::get_relevant_files::api::{FileContext as FileContextRequest, GetRelevantFiles};
 use crate::ai::outline::{OutlineStatus, RepoOutlines};
 use crate::server::server_api::{AIApiError, ServerApiProvider};
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
-#[cfg_attr(not(target_family = "wasm"), path = "remote_search/native.rs")]
-#[cfg_attr(target_family = "wasm", path = "remote_search/wasm.rs")]
+#[path = "remote_search/native.rs"]
 mod remote_search;
 
 #[derive(Debug)]
@@ -362,7 +359,6 @@ impl GetRelevantFilesController {
             action_id.clone(),
             ctx,
         ) {
-            #[cfg(not(target_family = "wasm"))]
             remote_search::RemoteSearchRequest::Pending(abort_handle) => {
                 self.pending_requests
                     .insert(action_id, RequestHandle::AbortHandle(abort_handle));
@@ -400,7 +396,6 @@ impl GetRelevantFilesController {
         };
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn handle_remote_search_result(
         &mut self,
         search_result: anyhow::Result<SearchCodebaseResult>,

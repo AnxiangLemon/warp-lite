@@ -136,8 +136,6 @@ struct TooltipMouseStateHandles {
 }
 
 pub mod manager;
-#[cfg(feature = "agent_runtime")]
-pub use manager::*;
 
 pub const HEADER_TEXT: &str = "Profile Editor";
 
@@ -1495,10 +1493,6 @@ fn initial_context_window_display_value(
 }
 
 mod ui_helpers;
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "mod_tests.rs"]
-mod tests;
 
 impl View for ExecutionProfileEditorView {
     fn ui_name() -> &'static str {

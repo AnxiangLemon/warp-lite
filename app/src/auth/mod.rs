@@ -10,23 +10,16 @@ pub mod login_slide;
 pub mod needs_sso_link_view;
 pub mod paste_auth_token_modal;
 mod user_properties;
-pub use warp_server_auth::{auth_state, credentials, user, user_uid};
-#[cfg(target_family = "wasm")]
-pub mod web_handoff;
-
 use ::settings::{Setting, SettingsManager, ToggleableSetting};
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
 pub use auth_manager::AuthManager;
 pub use auth_state::AuthStateProvider;
 use itertools::Itertools;
-#[cfg(feature = "agent_runtime")]
-pub use login_failure_notification::LoginFailureReason;
-#[cfg(feature = "tui")]
-use url::Url;
 pub use user_uid::UserUid;
 use warp_core::channel::ChannelState;
 use warp_core::user_preferences::GetUserPreferences as _;
 use warp_errors::{report_error, report_if_error};
+pub use warp_server_auth::{auth_state, credentials, user, user_uid};
 use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
 use warpui::{AppContext, SingletonEntity};
 
@@ -34,7 +27,6 @@ use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::agent_view::orchestration_pill_bar_model::OrchestrationPillBarModel;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::ai_assistant::requests::REQUEST_LIMIT_INFO_CACHE_KEY;
@@ -53,8 +45,6 @@ use crate::settings::{
     TELEMETRY_ENABLED_DEFAULTS_KEY,
 };
 use crate::terminal::general_settings::GeneralSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::manager::Manager as SharedSessionManager;
 use crate::workflows::manager::WorkflowManager;
 use crate::workspace::{Workspace, WorkspaceAction};
 use crate::workspaces::update_manager::TeamUpdateManager;
@@ -80,37 +70,6 @@ pub fn web_logout_url() -> String {
         "{}/logout",
         ChannelState::server_root_url().trim_end_matches('/')
     )
-}
-
-/// Returns the configured Warp web logout URL with a validated browser continuation.
-///
-/// TUI logout only continues to the same Warp web origin's device page. This
-/// keeps the logout endpoint from becoming an open redirect if an unexpected
-/// device-authorization response reaches the client.
-#[cfg(feature = "tui")]
-pub fn web_logout_url_with_continue(continue_url: &str) -> Option<String> {
-    let mut logout_url =
-        Url::parse(&web_logout_url()).expect("configured Warp web logout URL must be valid");
-    let continue_url = Url::parse(continue_url).ok()?;
-    let has_required_query = continue_url
-        .query_pairs()
-        .any(|(key, value)| key == "user_code" && !value.is_empty())
-        && continue_url
-            .query_pairs()
-            .any(|(key, value)| key == "source" && value == "warp-agent-cli");
-    if continue_url.origin() != logout_url.origin()
-        || continue_url.path() != "/device"
-        || !continue_url.username().is_empty()
-        || continue_url.password().is_some()
-        || continue_url.fragment().is_some()
-        || !has_required_query
-    {
-        return None;
-    }
-    logout_url
-        .query_pairs_mut()
-        .append_pair("continue", continue_url.as_str());
-    Some(logout_url.into())
 }
 
 /// If the app has running processes or dirty objects, we'll show a confirmation modal before logging out.
@@ -245,7 +204,7 @@ pub fn maybe_log_out(app: &mut AppContext) {
 
         // On mac, we show the native platform modal. On platforms that don't support a native modal,
         // we show the custom warp modal.
-        if cfg!(all(not(target_family = "wasm"), target_os = "macos")) {
+        if cfg!(target_os = "macos") {
             app.show_native_platform_modal(alert_data);
         } else {
             let sessions = SessionNavigationData::all_sessions(app).collect_vec();
@@ -287,7 +246,6 @@ pub fn log_out(app: &mut AppContext) {
     });
     // Detach built-in Warp-hosted MCP servers; they authenticate with the
     // credentials that were just cleared.
-    #[cfg(not(target_family = "wasm"))]
     TemplatableMCPServerManager::handle(app).update(app, |manager, ctx| {
         manager.sync_builtin_servers(false, ctx);
     });
@@ -331,13 +289,6 @@ pub fn log_out(app: &mut AppContext) {
     EnvVarCollectionManager::handle(app).update(app, |manager, _| manager.reset());
     WorkflowManager::handle(app).update(app, |manager, _| manager.reset());
 
-    // Stop and leave all shared sessions
-    #[cfg(feature = "agent_runtime")]
-    SharedSessionManager::handle(app).update(app, |manager, ctx| {
-        manager.stop_all_shared_sessions(ctx);
-        manager.clear_joined();
-    });
-
     // Dispatch the GUI root-view action on every open GUI window so its state can be updated
     // correctly. Other front-ends, such as the TUI, manage their logout transition separately.
     let window_ids = app.window_ids().collect_vec();
@@ -355,9 +306,6 @@ pub fn log_out(app: &mut AppContext) {
             );
         }
     }
-
-    #[cfg(target_family = "wasm")]
-    crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::LoggedOut);
 }
 
 // Remove the cloud persisted settings from user defaults.

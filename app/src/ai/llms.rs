@@ -810,13 +810,6 @@ impl LLMPreferences {
             me.rebuild_custom_model_routers(ctx);
         }
 
-        // In agent mode eval builds, eagerly kick off a fetch of the model list from the server
-        // so that it's available by the time test steps like `set_preferred_agent_mode_llm` run.
-        // In production, this is handled reactively (on auth complete, network online, etc.)
-        // to avoid duplicate requests at startup.
-        #[cfg(feature = "agent_mode_evals")]
-        me.refresh_available_models(ctx);
-
         me
     }
 
@@ -1514,7 +1507,6 @@ impl LLMPreferences {
     /// Pins an explicit child-run model independently of profile or TUI
     /// defaults. Persist the pin whenever it changes, but notify active-model
     /// subscribers only when the surface's effective selection changes.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn set_agent_mode_llm_override(
         &mut self,
         terminal_view_id: EntityId,
@@ -2018,7 +2010,3 @@ fn get_cached_models(app: &mut AppContext) -> Option<ModelsByFeature> {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "llms_tests.rs"]
-mod tests;

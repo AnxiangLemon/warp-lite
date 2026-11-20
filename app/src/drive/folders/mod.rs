@@ -21,8 +21,7 @@ use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::object::ObjectClient;
 use crate::server::sync_queue::{QueueItem, SerializedModel};
 
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 impl CloudModelType for CloudFolderModel {
     type CloudObjectType = CloudFolder;
     type IdType = FolderId;

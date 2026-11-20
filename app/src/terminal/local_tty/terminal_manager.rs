@@ -1,11 +1,7 @@
 use std::any::Any;
-#[cfg(feature = "agent_runtime")]
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-#[cfg(feature = "agent_runtime")]
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{SendError, SyncSender};
 use std::thread::JoinHandle;
@@ -28,8 +24,6 @@ use super::shell::{ShellStarter, ShellStarterSource};
 #[cfg(unix)]
 use super::terminal_attributes::TerminalAttributesPoller;
 use super::{mio_channel, recorder};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::aws_credentials::AwsCredentialRefresher as _;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_state::AuthState;
 use crate::banner::BannerState;
@@ -55,8 +49,6 @@ use crate::terminal::model::terminal_model::ExitReason;
 use crate::terminal::model_events::ModelEvent as TerminalModelEvent;
 use crate::terminal::model_events::{ModelEventDispatcher, SshRemoteServerSupport};
 use crate::terminal::session_settings::{SessionSettings, ToolbarChipSelection};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::sharer::network::Network;
 use crate::terminal::shared_session::{IsSharedSessionCreator, SharedSessionStatus};
 use crate::terminal::shell::ShellName;
 use crate::terminal::terminal_manager::BlockSpacing;
@@ -111,11 +103,6 @@ pub struct TerminalManager<S> {
     /// to avoid unnecessary allocations of data coming from the PTY (high throughput).
     /// Note that we need to hold onto the inactive receiver so that the channel isn't closed prematurely.
     inactive_pty_reads_rx: InactiveReceiver<Arc<Vec<u8>>>,
-
-    /// The sharer side of the session sharing protocol. [`Some`] only when a
-    /// shared session connection is ongoing.
-    #[cfg(feature = "agent_runtime")]
-    pub(super) session_sharer: Rc<RefCell<Option<ModelHandle<Network>>>>,
 }
 
 /// Shared inputs needed to construct a terminal surface for a local PTY.
@@ -129,7 +116,7 @@ pub struct TerminalSurfaceInit {
     pub inactive_pty_reads_rx: InactiveReceiver<Arc<Vec<u8>>>,
 }
 
-#[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+#[cfg(test)]
 impl TerminalSurfaceInit {
     /// Creates mock terminal surface inputs without spawning a PTY.
     pub fn new_for_test(ctx: &mut AppContext) -> Self {
@@ -330,12 +317,6 @@ impl<S> TerminalManager<S> {
             )
         });
 
-        // Have ApiKeyManager subscribe to block completion events for AWS credential refresh
-        #[cfg(feature = "agent_runtime")]
-        ai::api_keys::ApiKeyManager::handle(ctx).update(ctx, |manager, ctx| {
-            manager.register_model_event_dispatcher(&model_events, ctx);
-        });
-
         let preferred_shell = chosen_shell.unwrap_or_else(|| {
             AvailableShells::handle(ctx)
                 .read(ctx, |shells, ctx| shells.get_user_preferred_shell(ctx))
@@ -456,8 +437,6 @@ impl<S> TerminalManager<S> {
             #[cfg(feature = "integration_tests")]
             pid: None,
             inactive_pty_reads_rx,
-            #[cfg(feature = "agent_runtime")]
-            session_sharer: Rc::new(RefCell::new(None)),
         };
 
         // Run surface-specific wiring after the manager exists, because this

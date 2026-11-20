@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-#[cfg(not(target_family = "wasm"))]
 use warp_cli::agent::Harness;
 use warp_core::features::FeatureFlag;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
@@ -10,9 +9,7 @@ use super::core::subscribe_to_shared_dependencies;
 use super::{
     InlineItem, SlashCommandDataSource, SlashCommandDataSourceState, UpdatedActiveCommands,
 };
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::agent_conversations_model::AgentConversationsModel;
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewControllerEvent};
 use crate::ai::blocklist::block::cli_controller::CLISubagentController;
@@ -27,7 +24,6 @@ use crate::settings::{
 };
 use crate::terminal::input::slash_commands::AcceptSlashCommandOrSavedPrompt;
 use crate::terminal::model::session::active_session::ActiveSession;
-#[cfg(not(target_family = "wasm"))]
 use crate::terminal::session_types::AIConversationId;
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
 
@@ -159,12 +155,7 @@ impl GuiSlashCommandDataSource {
         let gates = self.common_command_gates(ctx);
         command.supports_gui()
             && self.command_passes_common_gates(command, availability, &gates)
-            && self.command_passes_gui_gates(
-                command,
-                availability,
-                #[cfg(not(target_family = "wasm"))]
-                ctx,
-            )
+            && self.command_passes_gui_gates(command, availability, ctx)
     }
 
     fn recompute_active_commands(&mut self, ctx: &mut ModelContext<Self>) {
@@ -176,12 +167,7 @@ impl GuiSlashCommandDataSource {
                 .filter(|(_, command)| {
                     command.supports_gui()
                         && self.command_passes_common_gates(command, availability, &gates)
-                        && self.command_passes_gui_gates(
-                            command,
-                            availability,
-                            #[cfg(not(target_family = "wasm"))]
-                            ctx,
-                        )
+                        && self.command_passes_gui_gates(command, availability, ctx)
                 })
                 .map(|(id, command)| (id, command.clone())),
         );
@@ -229,7 +215,7 @@ impl GuiSlashCommandDataSource {
         &self,
         command: &StaticCommand,
         availability: Availability,
-        #[cfg(not(target_family = "wasm"))] ctx: &AppContext,
+        ctx: &AppContext,
     ) -> bool {
         if command.name == commands::FORK.name
             && availability.contains(Availability::CLOUD_MODE_V2_COMPOSER)
@@ -238,7 +224,6 @@ impl GuiSlashCommandDataSource {
         }
         // /continue-locally only applies to cloud Oz conversations. Non-Oz cloud runs
         // (Claude, Gemini) are filtered out so the slash menu doesn't surface a no-op command.
-        #[cfg(not(target_family = "wasm"))]
         if command.name == commands::CONTINUE_LOCALLY.name
             && !self.active_conversation_is_cloud_oz(ctx)
         {
@@ -256,7 +241,6 @@ impl GuiSlashCommandDataSource {
                     .is_some_and(|model| model.as_ref(ctx).is_ambient_agent()))
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn active_conversation_id(&self, ctx: &AppContext) -> Option<AIConversationId> {
         self.agent_view_controller
             .as_ref(ctx)
@@ -278,7 +262,6 @@ impl GuiSlashCommandDataSource {
     /// tombstone gate (`conversation_ended_tombstone_view::render_action_buttons`).
     /// Only an explicit non-Oz harness (Claude, Gemini, OpenCode, Unknown) hides the
     /// command. Conversations without a `task_id` are local and never qualify.
-    #[cfg(not(target_family = "wasm"))]
     fn active_conversation_is_cloud_oz(&self, ctx: &AppContext) -> bool {
         let Some(conversation_id) = self.active_conversation_id(ctx) else {
             return false;

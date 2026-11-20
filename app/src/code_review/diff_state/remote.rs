@@ -872,7 +872,3 @@ impl RemoteDiffStateModel {
         )));
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "remote_tests.rs"]
-mod remote_tests;

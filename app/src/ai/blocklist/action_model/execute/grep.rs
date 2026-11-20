@@ -394,7 +394,6 @@ async fn run_grep(
         )
         .await
     } else {
-        #[cfg(not(target_family = "wasm"))]
         if session.is_local() {
             return run_ripgrep(&queries, absolute_path).await;
         }
@@ -421,7 +420,6 @@ async fn run_grep(
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 async fn run_ripgrep(queries: &[String], absolute_path: String) -> Result<GrepResult, GrepError> {
     let path = PathBuf::from(absolute_path);
     let result = warp_ripgrep::search::search(queries, &[path], false, false).await;
@@ -689,7 +687,3 @@ fn parse_grep_output(
 impl Entity for GrepExecutor {
     type Event = ();
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "grep_tests.rs"]
-mod tests;

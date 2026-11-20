@@ -1,13 +1,9 @@
 use std::collections::HashMap;
 
 use warpui::{Entity, SingletonEntity, WindowId};
-#[cfg(feature = "agent_runtime")]
-use warpui::{EntityId, ModelContext};
 
 use crate::PaneViewLocator;
 use crate::ai::execution_profiles::ExecutionProfileId;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::{ExecutionProfileEditorPane, PaneContent};
 
 /// Manages execution profile editor panes across different windows and profiles.
 ///
@@ -35,25 +31,6 @@ impl ExecutionProfileEditorManager {
             .get(&window_id)
             .and_then(|m| m.get(profile_id))
             .map(|d| d.locator)
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn register_pane(
-        &mut self,
-        pane: &ExecutionProfileEditorPane,
-        pane_group_id: EntityId,
-        window_id: WindowId,
-        profile_id: ExecutionProfileId,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        let locator = PaneViewLocator {
-            pane_group_id,
-            pane_id: pane.id(),
-        };
-        self.panes
-            .entry(window_id)
-            .or_default()
-            .insert(profile_id, ExecutionProfileEditorPaneData { locator });
     }
 
     pub fn deregister_pane(&mut self, window_id: &WindowId, profile_id: &ExecutionProfileId) {

@@ -31,8 +31,6 @@ use crate::notebooks::CloudNotebook;
 use crate::notebooks::manager::NotebookSource;
 use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
 use crate::server::ids::{ClientId, ServerId, SyncId};
-#[cfg(feature = "agent_runtime")]
-use crate::server::telemetry::SharingDialogSource;
 use crate::workflows::manager::WorkflowOpenSource;
 use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -287,16 +285,11 @@ impl DrivePanel {
             DriveIndexEvent::DuplicateObject(cloud_object_type_and_id) => {
                 self.duplicate_object(cloud_object_type_and_id, ctx);
             }
-            #[cfg(feature = "local_fs")]
             DriveIndexEvent::ExportObject(cloud_object_type_and_id) => {
                 let window_id = ctx.window_id();
                 super::export::ExportManager::handle(ctx).update(ctx, |export_manager, ctx| {
                     export_manager.export(window_id, &[*cloud_object_type_and_id], ctx);
                 });
-            }
-            #[cfg(not(feature = "local_fs"))]
-            DriveIndexEvent::ExportObject(_cloud_object_type_and_id) => {
-                // No-op when no local filesystem.
             }
             DriveIndexEvent::OpenTeamSettingsPage => {
                 ctx.emit(DrivePanelEvent::OpenTeamSettingsPage)
@@ -644,21 +637,6 @@ impl DrivePanel {
         })
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_object_sharing_settings(
-        &mut self,
-        object_id: CloudObjectTypeAndId,
-        invitee_email: Option<String>,
-        source: SharingDialogSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let warp_drive_item_id = WarpDriveItemId::Object(object_id);
-        self.index_view.update(ctx, |index, ctx| {
-            index.set_focused_item(warp_drive_item_id, true, ctx);
-            index.toggle_share_dialog(&warp_drive_item_id, invitee_email, source, ctx);
-        });
-    }
-
     pub fn has_warp_drive_initialized_sections(
         &self,
         app: &AppContext,
@@ -754,7 +732,3 @@ pub(crate) mod styles {
     /// Right padding between the search button and the close button.
     pub const SEARCH_BUTTON_PADDING_RIGHT: f32 = 4.;
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "panel_tests.rs"]
-mod tests;

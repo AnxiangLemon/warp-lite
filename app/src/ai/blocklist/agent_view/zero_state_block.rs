@@ -1328,7 +1328,3 @@ mod styles {
         appearance.monospace_font_size() + 6.
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "zero_state_block_tests.rs"]
-mod tests;

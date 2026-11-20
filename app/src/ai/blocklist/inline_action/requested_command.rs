@@ -2194,7 +2194,3 @@ pub fn format_command_text(text: &str) -> String {
         text.to_string()
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "requested_command_tests.rs"]
-mod tests;

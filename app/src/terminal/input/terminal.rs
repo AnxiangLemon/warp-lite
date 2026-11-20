@@ -1,26 +1,16 @@
 use warp_core::settings::Setting;
-#[cfg(feature = "agent_runtime")]
-use warpui::elements::Clipped;
 use warpui::elements::{
     Border, Container, DropTarget, Element, Flex, Hoverable, ParentElement, SavePosition, Stack,
 };
-#[cfg(feature = "agent_runtime")]
-use warpui::presenter::ChildView;
 use warpui::{AppContext, SingletonEntity};
 
-#[cfg(feature = "agent_runtime")]
-use super::common::should_show_terminal_input_message_bar;
 use super::common::{
     add_command_xray_overlay, add_input_suggestions_overlays,
     wrap_input_with_terminal_padding_and_focus_handler,
 };
-#[cfg(feature = "agent_runtime")]
-use super::common::{add_voltron_overlay, add_workflow_info_overlay};
 use super::{Input, InputAction, InputDropTargetData};
 use crate::appearance::Appearance;
 use crate::context_chips::spacing;
-#[cfg(feature = "agent_runtime")]
-use crate::features::FeatureFlag;
 use crate::settings::{AppEditorSettings, InputModeSettings};
 use crate::terminal::block_list_settings::BlockListSettings;
 use crate::terminal::block_list_viewport::InputMode;
@@ -74,24 +64,6 @@ impl Input {
                 .finish(),
         );
 
-        #[cfg(feature = "agent_runtime")]
-        if should_show_terminal_input_message_bar(&model, app) {
-            column.add_child(
-                Clipped::new(ChildView::new(&self.terminal_input_message_bar).finish()).finish(),
-            );
-        } else if !(matches!(input_mode, InputMode::PinnedToTop)
-            && self
-                .suggestions_mode_model
-                .as_ref(app)
-                .is_inline_menu_open())
-        {
-            column.add_child(
-                Container::new(Flex::row().finish())
-                    .with_margin_bottom(8.)
-                    .finish(),
-            );
-        }
-
         if matches!(input_mode, InputMode::PinnedToTop)
             && let Some(banner) = self.render_input_banner(appearance, app, input_mode, false)
         {
@@ -110,23 +82,7 @@ impl Input {
             false,
         ));
 
-        #[cfg(feature = "agent_runtime")]
-        if let Some(selected_workflow_state) = self.workflows_state.selected_workflow_state.as_ref()
-            && selected_workflow_state.should_show_more_info_view
-        {
-            add_workflow_info_overlay(
-                &mut stack,
-                selected_workflow_state,
-                self.size_info(app).pane_height_px().as_f32(),
-                menu_positioning,
-            );
-        }
-
         let is_focused = self.focus_handle.as_ref().is_none_or(|h| h.is_focused(app));
-        #[cfg(feature = "agent_runtime")]
-        if self.is_voltron_open && is_focused {
-            add_voltron_overlay(&mut stack, &self.voltron_view, menu_positioning);
-        }
 
         if is_focused {
             add_input_suggestions_overlays(self, &mut stack, appearance, menu_positioning, app);
@@ -171,150 +127,7 @@ impl Input {
             hoverable_input
         };
 
-        #[cfg(not(feature = "agent_runtime"))]
-        {
-            self.render_native_input_with_inline_history(input, app)
-        }
-        #[cfg(feature = "agent_runtime")]
-        {
-            let mut column = Flex::column();
-            let is_slash_commands = self.suggestions_mode_model.as_ref(app).is_slash_commands();
-            let is_conversation_menu = self
-                .suggestions_mode_model
-                .as_ref(app)
-                .is_conversation_menu();
-            let is_prompts_menu = self.suggestions_mode_model.as_ref(app).is_prompts_menu();
-            let is_skill_menu = self.suggestions_mode_model.as_ref(app).is_skill_menu();
-            let is_inline_history_menu = self
-                .suggestions_mode_model
-                .as_ref(app)
-                .is_inline_history_menu();
-            let is_repos_menu = self.suggestions_mode_model.as_ref(app).is_repos_menu();
-            let hide_menu = self
-                .inline_terminal_menu_positioner
-                .as_ref(app)
-                .should_hide_inline_menu_for_pane_size(app);
-            match input_mode {
-                InputMode::PinnedToBottom => {
-                    column.add_children(
-                        [
-                            if hide_menu {
-                                None
-                            } else if is_slash_commands {
-                                Some(ChildView::new(&self.inline_slash_commands_view).finish())
-                            } else if is_prompts_menu {
-                                Some(ChildView::new(&self.inline_prompts_menu_view).finish())
-                            } else if is_conversation_menu {
-                                Some(ChildView::new(&self.inline_conversation_menu_view).finish())
-                            } else if FeatureFlag::ListSkills.is_enabled() && is_skill_menu {
-                                Some(ChildView::new(&self.inline_skill_selector_view).finish())
-                            } else if is_inline_history_menu {
-                                Some(ChildView::new(&self.inline_history_menu_view).finish())
-                            } else if is_repos_menu {
-                                Some(ChildView::new(&self.inline_repos_menu_view).finish())
-                            } else {
-                                None
-                            },
-                            Some(ChildView::new(&self.agent_status_view).finish()),
-                            Some(input),
-                        ]
-                        .into_iter()
-                        .flatten(),
-                    );
-                }
-                InputMode::PinnedToTop => {
-                    column.add_children(
-                        [
-                            Some(input),
-                            Some(ChildView::new(&self.agent_status_view).finish()),
-                            if hide_menu {
-                                None
-                            } else if is_slash_commands {
-                                Some(ChildView::new(&self.inline_slash_commands_view).finish())
-                            } else if is_prompts_menu {
-                                Some(ChildView::new(&self.inline_prompts_menu_view).finish())
-                            } else if is_conversation_menu {
-                                Some(ChildView::new(&self.inline_conversation_menu_view).finish())
-                            } else if FeatureFlag::ListSkills.is_enabled() && is_skill_menu {
-                                Some(ChildView::new(&self.inline_skill_selector_view).finish())
-                            } else if is_inline_history_menu {
-                                Some(ChildView::new(&self.inline_history_menu_view).finish())
-                            } else if is_repos_menu {
-                                Some(ChildView::new(&self.inline_repos_menu_view).finish())
-                            } else {
-                                None
-                            },
-                        ]
-                        .into_iter()
-                        .flatten(),
-                    );
-                }
-                InputMode::Waterfall => {
-                    let should_render_below = self
-                        .inline_terminal_menu_positioner
-                        .as_ref(app)
-                        .should_render_inline_menu_below_input();
-
-                    if !hide_menu {
-                        if is_slash_commands && !should_render_below {
-                            column.add_child(
-                                ChildView::new(&self.inline_slash_commands_view).finish(),
-                            );
-                        } else if is_prompts_menu && !should_render_below {
-                            column
-                                .add_child(ChildView::new(&self.inline_prompts_menu_view).finish());
-                        } else if is_conversation_menu && !should_render_below {
-                            column.add_child(
-                                ChildView::new(&self.inline_conversation_menu_view).finish(),
-                            );
-                        } else if FeatureFlag::ListSkills.is_enabled()
-                            && is_skill_menu
-                            && !should_render_below
-                        {
-                            column.add_child(
-                                ChildView::new(&self.inline_skill_selector_view).finish(),
-                            );
-                        } else if is_inline_history_menu && !should_render_below {
-                            column
-                                .add_child(ChildView::new(&self.inline_history_menu_view).finish());
-                        } else if is_repos_menu && !should_render_below {
-                            column.add_child(ChildView::new(&self.inline_repos_menu_view).finish());
-                        }
-                    }
-
-                    column.add_children([ChildView::new(&self.agent_status_view).finish(), input]);
-
-                    if !hide_menu {
-                        if is_slash_commands && should_render_below {
-                            column.add_child(
-                                ChildView::new(&self.inline_slash_commands_view).finish(),
-                            );
-                        } else if is_prompts_menu && should_render_below {
-                            column
-                                .add_child(ChildView::new(&self.inline_prompts_menu_view).finish());
-                        } else if is_conversation_menu && should_render_below {
-                            column.add_child(
-                                ChildView::new(&self.inline_conversation_menu_view).finish(),
-                            );
-                        } else if FeatureFlag::ListSkills.is_enabled()
-                            && is_skill_menu
-                            && should_render_below
-                        {
-                            column.add_child(
-                                ChildView::new(&self.inline_skill_selector_view).finish(),
-                            );
-                        } else if is_inline_history_menu && should_render_below {
-                            column
-                                .add_child(ChildView::new(&self.inline_history_menu_view).finish());
-                        } else if is_repos_menu && should_render_below {
-                            column.add_child(ChildView::new(&self.inline_repos_menu_view).finish());
-                        }
-                    }
-                }
-            }
-
-            SavePosition::new(column.finish(), &self.save_position_id()).finish()
-        }
+        { self.render_native_input_with_inline_history(input, app) }
     }
 }
 

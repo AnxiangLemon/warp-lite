@@ -175,7 +175,7 @@ fn natural_language_detection_command_is_supported_in_tui() {
     assert!(!slash_command_is_submitted_as_prompt(command));
 }
 
-#[cfg(all(feature = "local_fs", windows))]
+#[cfg(windows)]
 mod windows {
     use std::sync::Arc;
 

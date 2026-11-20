@@ -12,8 +12,6 @@ use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
 use crate::code::view::CodeView;
 use crate::code_review::code_review_view::CodeReviewView;
 use crate::lite_i18n::choose;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::CodePane;
 use crate::pane_group::{PaneGroup, PaneId, TerminalPane};
 use crate::server::telemetry::CloseTarget;
 use crate::session_management::{RunningSessionSummary, SessionNavigationData};
@@ -111,31 +109,6 @@ impl QuitScope<'_> {
 
     /// All code editors in this scope.
     fn code_editors(&self, ctx: &AppContext) -> Vec<CodeEditorStatus> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            match self {
-                Self::Pane {
-                    pane_group,
-                    pane_id,
-                    ..
-                } => pane_group
-                    .downcast_pane_by_id::<CodePane>(*pane_id)
-                    .map(|code_pane| code_pane.editor_status(ctx))
-                    .into_iter()
-                    .collect(),
-                Self::Tabs(tabs) => tabs
-                    .iter()
-                    .filter_map(|tab| tab.upgrade(ctx))
-                    .flat_map(|pane_group| CodeEditorStatus::editors_in_tab(&pane_group, ctx))
-                    .collect_vec(),
-                Self::Window(window_id) => {
-                    CodeEditorStatus::editors_in_window(*window_id, ctx).collect_vec()
-                }
-                Self::App => CodeEditorStatus::all_editors(ctx).collect_vec(),
-                Self::EditorTab { editor_status, .. } => editor_status.clone(),
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             Vec::new()
@@ -175,46 +148,6 @@ impl QuitScope<'_> {
 
     /// All code editor views (code panes) in this scope, as handles for saving.
     fn code_view_handles(&self, ctx: &AppContext) -> Vec<ViewHandle<CodeView>> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            match self {
-                Self::Pane {
-                    pane_group,
-                    pane_id,
-                    ..
-                } => pane_group
-                    .code_pane_by_id(*pane_id)
-                    .map(|code_pane| code_pane.file_view(ctx))
-                    .into_iter()
-                    .collect(),
-                Self::Tabs(tabs) => tabs
-                    .iter()
-                    .filter_map(|tab| tab.upgrade(ctx))
-                    .flat_map(|pane_group| {
-                        pane_group
-                            .as_ref(ctx)
-                            .code_panes(ctx)
-                            .map(|(_, editor)| editor)
-                            .collect_vec()
-                    })
-                    .collect(),
-                Self::Window(window_id) => ctx
-                    .views_of_type::<CodeView>(*window_id)
-                    .into_iter()
-                    .flatten()
-                    .collect(),
-                Self::App => ctx
-                    .window_ids()
-                    .flat_map(|window_id| {
-                        ctx.views_of_type::<CodeView>(window_id)
-                            .into_iter()
-                            .flatten()
-                    })
-                    .collect(),
-                Self::EditorTab { .. } => Vec::new(),
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             Vec::new()
@@ -370,9 +303,7 @@ impl<'a> UnsavedStateSummary<'a> {
     }
 
     pub fn should_display_warning(&self, ctx: &AppContext) -> bool {
-        if cfg!(feature = "warp_lite") {
-            return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
-        }
+        return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
         *GeneralSettings::as_ref(ctx).show_warning_before_quitting
             && (self.total_long_running_commands > 0
                 || self.shared_sessions > 0
@@ -388,9 +319,7 @@ impl<'a> UnsavedStateSummary<'a> {
     /// things auto-save can't handle: running processes, shared sessions, or
     /// unsaved changes with no backing file (e.g. untitled buffers).
     pub fn save_unsaved_code_and_should_warn(&self, ctx: &mut AppContext) -> bool {
-        if cfg!(feature = "warp_lite") {
-            return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
-        }
+        return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
         if !*CodeSettings::as_ref(ctx).auto_save {
             return self.should_display_warning(ctx);
         }
@@ -421,7 +350,7 @@ impl<'a> UnsavedStateSummary<'a> {
 
     /// Builds warning text describing what unsaved data there is.
     pub fn warning_text(&self) -> String {
-        if cfg!(feature = "warp_lite") {
+        {
             let scope = match self.scope {
                 QuitScope::Tabs(ref tabs) if tabs.len() == 1 => "当前标签页",
                 QuitScope::Window(_) => "当前窗口",
@@ -637,26 +566,17 @@ impl<'a> QuitWarningDialog<'a> {
         let dialog = self.build();
         // We don't support showing a modal on all platforms.
         let mut shown = false;
-        if cfg!(all(not(target_family = "wasm"), target_os = "macos")) {
+        if cfg!(target_os = "macos") {
             ctx.show_native_platform_modal(dialog);
             shown = true;
-        } else if cfg!(all(
-            not(target_family = "wasm"),
-            any(target_os = "linux", target_os = "freebsd", windows)
-        )) {
+        } else if cfg!(any(target_os = "linux", target_os = "freebsd", windows)) {
             // Find a window to show the Warp-native modal in. If there is no active window, use
             // one of the windows with a running process.
             let window_id_to_focus = ctx
                 .windows()
                 .active_window()
                 .or_else(|| session_summary.windows_running().iter().next().copied())
-                .or_else(|| {
-                    if cfg!(feature = "warp_lite") {
-                        ctx.window_ids().next()
-                    } else {
-                        None
-                    }
-                });
+                .or_else(|| ctx.window_ids().next());
             if let Some(window_id_to_focus) = window_id_to_focus {
                 ctx.windows().show_window_and_focus_app(window_id_to_focus);
                 if let Some(workspace) = ctx
@@ -680,9 +600,7 @@ fn pluralize<'a>(count: usize, singular: &'a str, plural: &'a str) -> &'a str {
 
 /// Callback to disable the quit warning modal.
 fn on_disable_warning_modal(ctx: &mut AppContext) {
-    if cfg!(feature = "warp_lite") {
-        return;
-    }
+    return;
     GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
         report_if_error!(
             general_settings

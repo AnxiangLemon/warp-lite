@@ -819,7 +819,3 @@ async fn apply_v4a_update<F, Fut>(
         result.diffs.push(diffs);
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "diff_application_tests.rs"]
-mod tests;

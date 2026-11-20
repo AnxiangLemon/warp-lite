@@ -33,9 +33,8 @@ pub struct AppearanceManager {
     // as a setting. It is used when the user is actively choosing a theme.
     transient_theme: Option<WarpTheme>,
 
-    #[cfg(feature = "warp_lite")]
     lite_background: Option<crate::themes::theme::Image>,
-    #[cfg(all(feature = "warp_lite", feature = "integration_tests"))]
+    #[cfg(feature = "integration_tests")]
     pub lite_background_loaded: bool,
 
     #[cfg(target_os = "macos")]
@@ -44,7 +43,6 @@ pub struct AppearanceManager {
 
 impl AppearanceManager {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        #[cfg(feature = "warp_lite")]
         ctx.spawn(
             async { crate::themes::backgrounds::load_startup_background() },
             |manager, image, ctx| {
@@ -144,9 +142,8 @@ impl AppearanceManager {
 
         Self {
             transient_theme: None,
-            #[cfg(feature = "warp_lite")]
             lite_background: None,
-            #[cfg(all(feature = "warp_lite", feature = "integration_tests"))]
+            #[cfg(feature = "integration_tests")]
             lite_background_loaded: false,
             #[cfg(target_os = "macos")]
             app_icon_at_startup: *AppIconSettings::handle(ctx).as_ref(ctx).app_icon.value(),
@@ -161,15 +158,11 @@ impl AppearanceManager {
             Settings::theme_for_theme_kind(&theme_kind, ctx)
         };
 
-        #[cfg(feature = "warp_lite")]
         let new_theme = {
             let mut theme = new_theme;
             theme.set_background_image(self.lite_background.clone());
             theme
         };
-
-        #[cfg(target_family = "wasm")]
-        emit_theme_background_event(&new_theme);
 
         Appearance::handle(ctx).update(ctx, |appearance, ctx| {
             appearance.set_theme(new_theme, ctx);
@@ -338,7 +331,7 @@ fn load_default_monospace_font_family(ctx: &mut AppContext) -> anyhow::Result<Fa
 fn load_default_ui_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId> {
     warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
         #[cfg(windows)]
-        if cfg!(feature = "warp_lite") {
+        if true {
             // Windows UI shaping only searches loaded families; preload CJK coverage while keeping
             // the selected UI and terminal typefaces unchanged.
             for family_name in ["Microsoft YaHei UI", "Microsoft YaHei", "SimSun"] {
@@ -395,13 +388,6 @@ fn load_password_font_family(ctx: &mut AppContext) -> anyhow::Result<FamilyId> {
     })
 }
 
-#[cfg(target_family = "wasm")]
-/// On wasm we don't support loading fonts, so we just use the default.
-fn get_or_load_font_family(_font_name: &str, _ctx: &mut AppContext) -> Option<FamilyId> {
-    None
-}
-
-#[cfg(not(target_family = "wasm"))]
 /// If we're running on a native platform (where we support font loading),
 /// make sure we load the user's selected monospace font. We first check
 /// the font cache in case we are using a pre-bundled font like Hack.
@@ -463,14 +449,11 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
 
     let theme_kind = active_theme_kind(ThemeSettings::as_ref(ctx), ctx);
     let theme = Settings::theme_for_theme_kind(&theme_kind, ctx);
-    #[cfg(feature = "warp_lite")]
     let theme = {
         let mut theme = theme;
         theme.set_background_image(None);
         theme
     };
-    #[cfg(target_family = "wasm")]
-    emit_theme_background_event(&theme);
 
     Appearance::new(
         theme,
@@ -482,15 +465,6 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
         am_font_family_from_settings.unwrap_or(default_monospace_font_family),
         password_font_family,
     )
-}
-
-#[cfg(target_family = "wasm")]
-fn emit_theme_background_event(theme: &WarpTheme) {
-    let bg = theme.background().into_solid();
-    let color = format!("#{:02x}{:02x}{:02x}", bg.r, bg.g, bg.b);
-    crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::ThemeBackgroundChanged {
-        color,
-    });
 }
 
 pub fn register(app: &mut impl AddSingletonModel) {

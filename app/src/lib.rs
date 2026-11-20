@@ -24,8 +24,6 @@ mod completer;
 mod context_chips;
 #[cfg(enable_crash_recovery)]
 mod crash_recovery;
-#[cfg(feature = "crash_reporting")]
-mod crash_reporting;
 mod debug_dump;
 mod default_terminal;
 mod download_method;
@@ -35,17 +33,13 @@ mod dynamic_libraries;
 mod env_vars;
 mod experiments;
 mod external_secrets;
-#[cfg(target_family = "wasm")]
-mod font_fallback;
 mod global_resource_handles;
 mod gpu_state;
 mod input_classifier;
 mod interval_timer;
 mod linear;
-#[cfg(feature = "warp_lite")]
 mod lite_cli;
 mod lite_i18n;
-#[cfg(feature = "local_fs")]
 mod local_control;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod login_item;
@@ -57,8 +51,6 @@ mod notification;
 mod palette;
 mod persistence;
 mod platform;
-#[cfg(feature = "plugin_host")]
-mod plugin;
 mod prefix;
 #[cfg(target_os = "macos")]
 mod preview_config_migration;
@@ -86,14 +78,6 @@ mod test_util;
 mod throttle;
 mod tips;
 mod tracing;
-#[cfg(feature = "tui")]
-mod tui;
-#[cfg(feature = "tui")]
-pub mod tui_export;
-#[cfg(feature = "tui")]
-mod tui_onboarding_markers;
-#[cfg(all(feature = "tui", any(test, feature = "test-util")))]
-mod tui_test_support;
 mod ui_components;
 mod undo_close;
 mod uri;
@@ -104,8 +88,6 @@ mod vim_registers;
 mod voice;
 mod voltron;
 mod warp_managed_paths_watcher;
-#[cfg(target_family = "wasm")]
-mod wasm_nux_dialog;
 mod window_settings;
 mod word_block_editor;
 mod workspaces;
@@ -141,110 +123,48 @@ pub mod settings_view;
 pub mod tab_configs;
 pub mod terminal;
 pub mod themes;
-#[cfg(feature = "agent_runtime")]
-use ::ai::index::DEFAULT_SYNC_REQUESTS_PER_MIN;
-#[cfg(feature = "local_fs")]
 use ::ai::index::full_source_code_embedding::SnapshotStorage;
-#[cfg(feature = "agent_runtime")]
-use ::ai::index::full_source_code_embedding::SyncTask;
-#[cfg(feature = "agent_runtime")]
-use ::ai::index::full_source_code_embedding::manager::{
-    CodebaseIndexManager, CodebaseIndexManagerConfig,
-};
-#[cfg(feature = "agent_runtime")]
-use ::ai::project_context::model::ProjectContextModel;
 pub use ai::agent::todos::AIAgentTodoList;
 pub use ai::agent::{AIAgentActionResultType, FileEdit, TodoOperation};
-#[cfg(feature = "agent_runtime")]
-use ai::agent_conversations_model::AgentConversationsModel;
-#[cfg(feature = "agent_runtime")]
-use ai::agent_management::AgentNotificationsModel;
-#[cfg(feature = "agent_runtime")]
-use ai::ambient_agents::scheduled::ScheduledAgentManager;
 use ai::blocklist::BlocklistAIHistoryModel;
-#[cfg(feature = "agent_runtime")]
-use ai::blocklist::BlocklistAIPermissions;
-#[cfg(feature = "agent_runtime")]
-use ai::execution_profiles::editor::ExecutionProfileEditorManager;
 use ai::execution_profiles::profiles::AIExecutionProfilesModel;
-#[cfg(feature = "agent_runtime")]
-use ai::metadata_project_rules::read_project_rule_contents;
-#[cfg(feature = "agent_runtime")]
-use ai::persisted_workspace::PersistedWorkspace;
 use auth::auth_manager::AuthManager;
 use auth::auth_state::{AuthState, AuthStateProvider};
-#[cfg(feature = "agent_runtime")]
-use code::editor_management::CodeManager;
-#[cfg(feature = "agent_runtime")]
-use code::opened_files::OpenedFilesModel;
-#[cfg(feature = "agent_runtime")]
-use code_review::GlobalCodeReviewModel;
-#[cfg(not(feature = "warp_lite"))]
-use code_review::git_repo_model::GitRepoModels;
 use quit_warning::UnsavedStateSummary;
-#[cfg(all(feature = "local_fs", not(feature = "warp_lite")))]
-use repo_metadata::RepoMetadataModel;
-#[cfg(feature = "local_fs")]
-use repo_metadata::{repositories::DetectedRepositories, watcher::DirectoryWatcher};
-#[cfg(feature = "agent_runtime")]
-use server::network_log_pane_manager::NetworkLogPaneManager;
+use repo_metadata::repositories::DetectedRepositories;
+use repo_metadata::watcher::DirectoryWatcher;
 use server::telemetry::context_provider::AppTelemetryContextProvider;
-#[cfg(feature = "agent_runtime")]
-use server::voice_transcriber::ServerVoiceTranscriber;
-#[cfg(feature = "local_fs")]
 use settings::import::model::ImportedConfigModel;
 use settings_view::pane_manager::SettingsPaneManager;
 use terminal::general_settings::GeneralSettings;
 use terminal::keys_settings::KeysSettings;
-#[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
 use terminal::local_shell::LocalShellState;
 pub use util::bindings::cmd_or_ctrl_shift;
-#[cfg(feature = "agent_runtime")]
-use voice::transcriber::VoiceTranscriber;
 use warp_cli::agent::AgentCommand;
 use warp_cli::{CliCommand, GlobalOptions};
-#[cfg(feature = "local_fs")]
 use watcher::HomeDirectoryWatcher;
 
-#[cfg(feature = "agent_runtime")]
-use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::aws_credentials::AwsCredentialRefresher as _;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::geap_credentials::GeapCredentialRefresher as _;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::mcp::{FileBasedMCPManager, FileMCPWatcher};
 use crate::uri::web_intent_parser::maybe_rewrite_web_url_to_intent;
 use crate::view_components::DismissibleToast;
 pub mod workflows;
 pub mod workspace;
 
 use std::borrow::Cow;
-#[cfg(feature = "agent_runtime")]
-use std::collections::HashSet;
 use std::ops::Deref;
-#[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use ::settings::{Setting, ToggleableSetting};
-#[cfg(feature = "local_tty")]
-use anyhow::Context;
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use appearance::{Appearance, AppearanceManager};
 use channel::ChannelState;
 use interval_timer::IntervalTimer;
 use itertools::Itertools;
 #[cfg(feature = "integration_tests")]
 pub use persistence::testing as sqlite_testing;
-#[cfg(feature = "plugin_host")]
-pub use plugin::{PLUGIN_HOST_FLAG, run_plugin_host};
 use referral_theme_status::ReferralThemeStatus;
 use server::server_api::ServerApiProvider;
 use settings::{ExtraMetaKeys, PrivacySettings};
-#[cfg(feature = "local_fs")]
 use shellexpand::tilde;
 use terminal::input;
 use terminal::session_settings::SessionSettings;
@@ -258,12 +178,7 @@ pub use warp_core::send_telemetry_from_ctx;
 // Re-export the safe logging macros at the crate root level for backwards compatibility
 pub use warp_core::{safe_debug, safe_error, safe_info, safe_warn};
 use warp_errors::{report_error, report_if_error};
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use warp_files::FileModel;
 use warp_logging::{LogDestination, LogFrontend};
-#[cfg(feature = "agent_runtime")]
-use warp_managed_secrets::ManagedSecretManager;
 use warp_server_client::iap::{IapManager, IapManagerEvent, IapState, ManagedIapMint};
 use warp_server_client::network_logging::NetworkLogModel;
 use warpui::integration::TestDriver;
@@ -273,131 +188,63 @@ use warpui::platform::app::{ApproveTerminateResult, TerminationRequestSource};
 use warpui::windowing::state::ApplicationStage;
 use warpui::{App, AppContext, Event, SingletonEntity, WindowId};
 use window_settings::WindowSettings;
-#[cfg(feature = "agent_runtime")]
-use workflows::manager::WorkflowManager;
 use workspace::sync_inputs::SyncedInputState;
 
 use self::features::FeatureFlag;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::AIRequestUsageModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::conversation::AIConversationId;
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::github_auth_notifier::GitHubAuthNotifier;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::RecordingController;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::connected_self_hosted_workers::ConnectedSelfHostedWorkersModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::document::ai_document_model::AIDocumentModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::facts::manager::AIFactManager;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::llms::LLMPreferences;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::mcp::MCPGalleryManager;
 use crate::ai::mcp::TemplatableMCPServerManager;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::outline::RepoOutlines;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::restored_conversations::RestoredAgentConversations;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::skills::SkillManager;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::tui_api_keys::TuiApiKeyRefresher;
 use crate::antivirus::AntivirusInfo;
 use crate::app_state::AppState;
 use crate::autoupdate::{AutoupdateState, RelaunchModel};
 use crate::changelog_model::ChangelogModel;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::actions::ObjectAction;
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
-#[cfg(feature = "agent_runtime")]
-use crate::code::global_buffer_model::GlobalBufferModel;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code::language_server_shutdown_manager::LanguageServerShutdownManager;
 use crate::context_chips::prompt::Prompt;
 use crate::default_terminal::DefaultTerminal;
 use crate::drive::CloudObjectTypeAndId;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::export::ExportManager;
-#[cfg(feature = "agent_runtime")]
-use crate::env_vars::manager::EnvVarCollectionManager;
 use crate::experiments::ImprovedPaletteSearch;
 pub use crate::global_resource_handles::{GlobalResourceHandles, GlobalResourceHandlesProvider};
 use crate::gpu_state::GPUState;
 use crate::network::NetworkStatus;
-#[cfg(feature = "agent_runtime")]
-use crate::notebooks::CloudNotebook;
-#[cfg(feature = "agent_runtime")]
-use crate::notebooks::editor::keys::NotebookKeybindings;
-#[cfg(feature = "agent_runtime")]
-use crate::notebooks::manager::NotebookManager;
 use crate::notification::NotificationContext;
 use crate::palette::PaletteMode;
 use crate::persistence::PersistenceWriter;
-#[cfg(feature = "agent_runtime")]
-use crate::persistence::model::AgentConversationData;
 use crate::projects::ProjectManagementModel;
 use crate::root_view::{
     OpenFromRestoredArg, OpenPath, quake_mode_window_id, quake_mode_window_is_open,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::server::cloud_objects::listener::Listener;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
-#[cfg(not(target_family = "wasm"))]
 use crate::server::iap_identity_minter::ManagedSecretsIapMinter;
-#[cfg(feature = "agent_runtime")]
-use crate::server::sync_queue::QueueItem;
 use crate::server::sync_queue::SyncQueue;
 pub use crate::server::telemetry::{
     AgentModeEntrypoint, AgentModeEntrypointSelectionType, TelemetryEvent,
 };
 use crate::server::telemetry::{AppStartupInfo, CloseTarget, PaletteSource, TelemetryCollector};
 use crate::session_management::{RunningSessionSummary, SessionNavigationData};
-#[cfg(feature = "agent_runtime")]
-use crate::settings::AISettings;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::cloud_preferences_syncer::initialize_cloud_preferences_syncer;
 use crate::settings::manager::SettingsManager;
 use crate::settings::{AccessibilitySettings, ScrollSettings, SelectionSettings};
 use crate::settings_view::DisplayCount;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
 use crate::system::SystemStats;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::keys::TerminalKeybindings;
 use crate::terminal::resizable_data::ResizableData;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::view::inline_banner::ByoLlmAuthBannerSessionState;
 use crate::terminal::{AudibleBell, CustomSecretRegexUpdater, History};
-#[cfg(feature = "tui")]
-pub use crate::tui::{TuiLoginEvent, TuiLoginModel, TuiLoginPhase, log_out_tui};
 use crate::undo_close::UndoCloseStack;
 use crate::user_config::WarpConfig;
 use crate::util::bindings::is_binding_cross_platform;
 use crate::vim_registers::VimRegisters;
 use crate::warp_managed_paths_watcher::{WarpManagedPathsWatcher, ensure_warp_watch_roots_exist};
 use crate::workflows::aliases::WorkflowAliases;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::local_workflows::LocalWorkflows;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::OneTimeModalModel;
 use crate::workspace::{ActiveSession, PaneViewLocator, ToastStack, Workspace, WorkspaceAction};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 
 /// Our embedded application assets.
 pub static ASSETS: warp_assets::Assets = warp_assets::Assets;
@@ -427,7 +274,6 @@ fn determine_agent_source(
     }
 }
 
-#[cfg(feature = "local_fs")]
 fn daemon_codebase_index_snapshot_storage(launch_mode: &LaunchMode) -> Option<SnapshotStorage> {
     match launch_mode {
         LaunchMode::RemoteServerDaemon { identity_key } => {
@@ -473,7 +319,6 @@ pub(crate) enum LaunchMode {
 
     /// Remote server proxy — bridges SSH stdio to the daemon's Unix socket.
     /// This is a short-lived process that runs for the lifetime of an SSH session.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     RemoteServerProxy,
 
     /// Remote server daemon — long-lived headless process serving remote
@@ -487,11 +332,11 @@ pub(crate) enum LaunchMode {
 
     /// Run the headless TUI front-end or a one-shot command using its settings
     /// and secure-storage namespace.
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
+    #[allow(dead_code)]
     Tui { entrypoint: TuiEntryPoint },
 }
 
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+#[allow(dead_code)]
 enum TuiEntryPoint {
     /// Build the root TUI view, initialize login, and start the TUI driver.
     Interactive {
@@ -653,16 +498,13 @@ impl LaunchMode {
     /// (`crates/http_server`), which serves app-installation detection and profiling on a
     /// fixed port. Only non-headless GUI instances start it, since co-located headless
     /// processes (daemon, CLI, proxy, TUI) would otherwise contend for the fixed port.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn should_start_local_http_server(&self) -> bool {
-        !cfg!(feature = "warp_lite") && !self.is_headless()
+        !true && !self.is_headless()
     }
 
     /// Returns `true` if this process can build and sync codebase indices.
     fn supports_indexing(&self) -> bool {
-        if cfg!(feature = "warp_lite") {
-            return false;
-        }
+        return false;
 
         match self {
             LaunchMode::CommandLine { command, .. } => {
@@ -696,7 +538,7 @@ impl LaunchMode {
     }
 
     /// Whether Sentry / crash reporting should be initialized.
-    #[cfg_attr(not(feature = "crash_reporting"), allow(dead_code))]
+    #[allow(dead_code)]
     pub(crate) fn needs_crash_reporting(&self) -> bool {
         match self {
             LaunchMode::App { .. }
@@ -761,7 +603,7 @@ impl LaunchMode {
         }
     }
 
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub(crate) fn new_for_unit_test() -> Self {
         LaunchMode::Test {
             driver: Box::new(None),
@@ -803,111 +645,6 @@ fn apply_scroll_multiplier(event: &mut Event, app: &AppContext) {
     }
 }
 
-/// Runs the shared Warp executable as the app or as one of its command-line modes.
-///
-/// The bundled Warp Control wrapper injects `--warpctrl`, which is dispatched
-/// before the normal Warp/Oz parser. Oz subcommands are part of that normal
-/// parser and therefore do not require a separate mode flag.
-#[::tracing::instrument(skip_all, fields(tags.cloud_agent = true))]
-#[cfg(not(feature = "warp_lite"))]
-pub fn run() -> Result<()> {
-    // Perform any necessary platform-specific initialization.
-    platform::init();
-
-    // Ensure feature flags are initialized before parsing command-line arguments.
-    features::init_feature_flags();
-    if let Some(args) = warp_cli::local_control::ControlArgs::from_control_mode_env() {
-        #[cfg(windows)]
-        warp_util::windows::attach_to_parent_console();
-        warp_cli::local_control::run_and_exit(args);
-    }
-
-    // Parse command-line arguments.
-    let args = warp_cli::Args::from_env();
-
-    // Server URL overrides are only honored on internal dev channels. Release channels silently
-    // ignore `--server-root-url` / `--ws-server-url` / `--session-sharing-server-url` (and their
-    // `WARP_*` env-var equivalents) so shipped builds can't be redirected away from their
-    // baked-in server URLs. See `Channel::allows_server_url_overrides`.
-    if ChannelState::channel().allows_server_url_overrides() {
-        if let Some(url) = args.server_root_url()
-            && let Err(e) = ChannelState::override_server_root_url(url.to_owned())
-        {
-            eprintln!("Error: Invalid server root URL: {e:#}");
-        }
-
-        if let Some(url) = args.ws_server_url()
-            && let Err(e) = ChannelState::override_ws_server_url(url.to_owned())
-        {
-            eprintln!("Error: Invalid websocket server URL: {e:#}");
-        }
-
-        if let Some(url) = args.session_sharing_server_url()
-            && let Err(e) = ChannelState::override_session_sharing_server_url(url.to_owned())
-        {
-            eprintln!("Error: Invalid session sharing server URL: {e:#}");
-        }
-    }
-
-    if let Some(command) = args.command() {
-        #[cfg(windows)]
-        if command.prints_to_stdout() {
-            // We attach a console to ensure that all standard output gets printed correctly.
-            warp_util::windows::attach_to_parent_console();
-        }
-        match command {
-            warp_cli::Command::Worker(worker) => return run_worker_command(worker),
-            warp_cli::Command::Completions { shell } => {
-                return warp_cli::completions::generate_to_stdout(*shell);
-            }
-            warp_cli::Command::CommandLine(cmd) => {
-                let (is_sandboxed, computer_use_override) = match cmd.as_ref() {
-                    warp_cli::CliCommand::Agent(warp_cli::agent::AgentCommand::Run(run_args)) => (
-                        run_args.sandboxed,
-                        run_args.computer_use.computer_use_override(),
-                    ),
-                    _ => (false, None),
-                };
-
-                return run_internal(LaunchMode::CommandLine {
-                    command: cmd.as_ref().clone(),
-                    global_options: GlobalOptions {
-                        output_format: args.output_format(),
-                        api_key: args.api_key().cloned(),
-                    },
-                    debug: args.debug(),
-                    is_sandboxed,
-                    computer_use_override,
-                });
-            }
-            warp_cli::Command::DumpDebugInfo => {
-                return debug_dump::run();
-            }
-            #[cfg(not(target_family = "wasm"))]
-            warp_cli::Command::PrintTelemetryEvents => {
-                return TelemetryEvent::print_telemetry_events_json();
-            }
-        }
-    }
-
-    // If running as a standalone CLI binary or invoked as "oz", print help
-    // instead of launching the GUI app.
-    let is_cli_binary = cfg!(feature = "standalone")
-        || warp_cli::binary_name().is_some_and(|name| name.starts_with("oz"))
-        || std::env::var_os("WARP_CLI_MODE").is_some();
-    if is_cli_binary {
-        warp_cli::Args::clap_command().print_help()?;
-        return Ok(());
-    }
-
-    let api_key = args.api_key().cloned();
-    run_internal(LaunchMode::App {
-        args: args.into_app_args(),
-        api_key,
-    })
-}
-
-#[cfg(feature = "warp_lite")]
 pub fn run() -> Result<()> {
     platform::init();
     features::init_feature_flags();
@@ -917,7 +654,7 @@ pub fn run() -> Result<()> {
         warp_util::windows::attach_to_parent_console();
         return debug_dump::run();
     }
-    #[cfg(all(unix, feature = "local_tty"))]
+    #[cfg(unix)]
     if let Some(lite_cli::Worker::TerminalServer(worker)) = args.worker {
         terminal::local_tty::server::run_terminal_server(&worker);
         return Ok(());
@@ -928,80 +665,6 @@ pub fn run() -> Result<()> {
     })
 }
 
-/// Runs a parsed Warp worker command.
-#[cfg(any(not(feature = "warp_lite"), feature = "tui"))]
-fn run_worker_command(worker: &warp_cli::WorkerCommand) -> Result<()> {
-    match worker {
-        #[cfg(all(feature = "local_tty", unix))]
-        warp_cli::WorkerCommand::TerminalServer(args) => {
-            crate::terminal::local_tty::server::run_terminal_server(args);
-            Ok(())
-        }
-        #[cfg(feature = "plugin_host")]
-        warp_cli::WorkerCommand::PluginHost { .. } => crate::run_plugin_host(),
-        #[cfg(feature = "local_tty")]
-        warp_cli::WorkerCommand::MinidumpServer { socket_name } => {
-            cfg_if::cfg_if! {
-                if #[cfg(all(linux_or_windows, feature = "crash_reporting"))] {
-                    crate::crash_reporting::run_minidump_server(socket_name)
-                } else {
-                    let _ = socket_name;
-                    panic!("The minidump server is not supported on this platform");
-                }
-            }
-        }
-        #[cfg(not(target_family = "wasm"))]
-        warp_cli::WorkerCommand::RemoteServerProxy(args) => {
-            // Proxy is a thin byte bridge (stdin/stdout ↔ Unix socket).
-            // It only needs logging to stderr since stdout is the protocol
-            // channel. No crash reporting, no initialize_app.
-            let launch_mode = LaunchMode::RemoteServerProxy;
-            let mut tracing_initialization = tracing::init()?;
-            warp_logging::init(warp_logging::LogConfig {
-                frontend: launch_mode.log_frontend(),
-                log_destination: launch_mode.log_destination(),
-                ..Default::default()
-            })?;
-            tracing_initialization.log_initialization_warning();
-            crate::remote_server::run_proxy(args.identity_key.clone())
-        }
-        #[cfg(not(target_family = "wasm"))]
-        warp_cli::WorkerCommand::RemoteServerDaemon(args) => {
-            // Daemon handles its own full initialization (including
-            // initialize_app and crash reporting) inside run_daemon_app.
-            crate::remote_server::run_daemon(args.identity_key.clone())
-        }
-        #[cfg(not(target_family = "wasm"))]
-        warp_cli::WorkerCommand::RipgrepSearch {
-            parent,
-            ignore_case,
-            multiline,
-            pattern,
-            paths,
-        } => {
-            warp_ripgrep::search::run_search_subprocess(
-                std::slice::from_ref(pattern),
-                paths.clone(),
-                *ignore_case,
-                *multiline,
-                parent.pid,
-            )
-            .map_err(|err| anyhow!(err.to_string()))?;
-            Ok(())
-        }
-        #[cfg(not(any(
-            feature = "local_tty",
-            feature = "plugin_host",
-            not(target_family = "wasm")
-        )))]
-        worker => {
-            // On wasm, specifically, we should fail spectacularly if we get here.
-            #[cfg(target_family = "wasm")]
-            panic!("Worker process not supported on WASM: {worker:?}")
-        }
-    }
-}
-
 /// Runs an integration test using the provided test driver.
 pub fn run_integration_test(driver: TestDriver) -> Result<()> {
     let is_integration_test = std::env::var("WARP_INTEGRATION").is_ok();
@@ -1010,50 +673,6 @@ pub fn run_integration_test(driver: TestDriver) -> Result<()> {
         is_integration_test,
     };
     run_internal(launch)
-}
-
-/// Runs the headless TUI front-end (the `warp-tui` binary in the `warp_tui`
-/// crate). Bootstraps the real (headless) app and then runs `mount`, which
-/// builds the root TUI view and starts the non-blocking TUI driver.
-///
-/// `mount` is supplied by the `warp_tui` crate (which owns the concrete root
-/// view plus the window/driver bootstrap), so `warp` never has to depend on
-/// `warp_tui`.
-#[cfg(feature = "tui")]
-pub fn run_tui(api_key: Option<String>, mount: TuiMountFn) -> Result<()> {
-    run_internal(LaunchMode::Tui {
-        entrypoint: TuiEntryPoint::Interactive { mount, api_key },
-    })
-}
-
-/// Executes a CLI command after initializing TUI-scoped settings and secure storage.
-#[cfg(feature = "tui")]
-pub fn run_tui_cli_command(execute: Box<dyn FnOnce(&mut warpui::AppContext)>) -> Result<()> {
-    run_internal(LaunchMode::Tui {
-        entrypoint: TuiEntryPoint::CliCommand { execute },
-    })
-}
-
-/// Dispatches a worker command when the current executable was re-invoked for one.
-#[cfg(feature = "tui")]
-pub fn run_tui_worker_if_requested() -> Option<Result<()>> {
-    // Worker spawners always put the worker mode in argv[1]. Do not scan later
-    // arguments because a TUI prompt value may legitimately match a worker name.
-    let is_worker = std::env::args()
-        .nth(1)
-        .is_some_and(|arg| warp_cli::is_worker_invocation(&arg));
-    if !is_worker {
-        return None;
-    }
-
-    features::init_feature_flags();
-    let args = warp_cli::Args::from_env();
-    let Some(warp_cli::Command::Worker(worker)) = args.command() else {
-        return Some(Err(anyhow!(
-            "Recognized a Warp worker invocation, but failed to parse its worker command"
-        )));
-    };
-    Some(run_worker_command(worker))
 }
 
 /// The headless TUI front-end's mount callback, carried by [`LaunchMode::Tui`].
@@ -1081,15 +700,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // The `run` function already initializes feature flags, but ensure they're initialized here
     // for other entrypoints.
     features::init_feature_flags();
-
-    #[cfg(feature = "crash_reporting")]
-    if launch_mode.needs_crash_reporting() {
-        // Ensure that the main/root Sentry hub is initialized on the main
-        // thread.  PtySpawner creates a background thread to receive logs from
-        // the terminal server process, and we don't want it to be the host of
-        // the primary sentry::Hub.
-        sentry::Hub::main();
-    }
 
     let mut tracing_initialization = launch_mode
         .needs_profiling()
@@ -1149,76 +759,10 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // rlimits.
     resource_limits::adjust_resource_limits();
 
-    // For wasm builds we have this special case to parse out the intent
-    // from the url that is used to visite the app on web.
-    #[cfg(target_family = "wasm")]
-    {
-        use uri::web_intent_parser;
-        if let Some(intent) = web_intent_parser::parse_web_intent_from_current_url() {
-            launch_mode.add_url(intent);
-        }
-        web_intent_parser::set_context_flags_from_current_url();
-    }
-
     // Collect errors that occur in run_internal() before the Sentry client is initialized,
     // so they can be replayed to Sentry once it's ready.
-    #[cfg_attr(
-        not(all(
-            feature = "release_bundle",
-            any(windows, any(target_os = "linux", target_os = "freebsd"))
-        )),
-        expect(unused_mut)
-    )]
+    #[expect(unused_mut)]
     let mut pre_sentry_errors: Vec<anyhow::Error> = Vec::new();
-
-    #[cfg(all(
-        feature = "release_bundle",
-        any(target_os = "linux", target_os = "freebsd")
-    ))]
-    if let LaunchMode::App { .. } = launch_mode {
-        match app_services::linux::pass_startup_args_to_existing_instance(
-            launch_mode.args().as_ref(),
-        ) {
-            // If we were able to contact an existing application instance, quit -
-            // we only want to run a single instance of Warp at a time.
-            Ok(_) => std::process::exit(0),
-            // If Warp isn't already running, we're good to go.
-            Err(app_services::linux::StartupArgsForwardingError::NoExistingInstance) => {}
-            // If we just finished an auto-update, we should continue running.
-            Err(app_services::linux::StartupArgsForwardingError::IgnoredAfterAutoUpdate) => {}
-            // If we were unable to perform the forwarding for an unknown reason,
-            // it's better to run a second instance than potentially end up in a
-            // state where Warp refuses to run even a first instance.
-            Err(err) => {
-                let err = anyhow::Error::from(err).context("Failed to forward startup args");
-                report_error!(&err);
-                pre_sentry_errors.push(err);
-            }
-        }
-    }
-
-    #[cfg(all(feature = "release_bundle", windows))]
-    if let LaunchMode::App { .. } = launch_mode {
-        match app_services::windows::pass_startup_args_to_existing_instance(
-            launch_mode.args().as_ref(),
-        ) {
-            // If we were able to contact an existing application instance, quit -
-            // we only want to run a single instance of Warp at a time.
-            Ok(_) => std::process::exit(0),
-            // If Warp isn't already running, we're good to go.
-            Err(app_services::windows::StartupArgsForwardingError::NoExistingInstance) => {}
-            // If we just finished an auto-update, we should continue running.
-            Err(app_services::windows::StartupArgsForwardingError::IgnoredAfterAutoUpdate) => {}
-            // If we were unable to perform the forwarding for an unknown reason,
-            // it's better to run a second instance than potentially end up in a
-            // state where Warp refuses to run even a first instance.
-            Err(err) => {
-                let err = anyhow::Error::from(err).context("Failed to forward startup args");
-                report_error!(&err);
-                pre_sentry_errors.push(err);
-            }
-        }
-    }
 
     // Sets up a Job Object that we associate with the Warp process to handle
     // shared fate with its child processes. This should be called before we
@@ -1264,7 +808,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // files, modified signal handlers, etc.) to avoid unexpected effects on
     // spawned ptys.
     //
-    #[cfg(feature = "local_tty")]
     let pty_spawner =
         terminal::local_tty::spawner::PtySpawner::new().context("Failed to create pty spawner")?;
     timer.mark_interval_end("PTY_SPAWNER_READY");
@@ -1284,9 +827,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
                 if let Some(initialization) = tracing_initialization.as_mut() {
                     initialization.shutdown();
                 }
-
-                #[cfg(feature = "crash_reporting")]
-                crash_reporting::uninit_sentry();
             })),
             ..Default::default()
         }
@@ -1358,26 +898,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         use warpui::platform::windows::AppBuilderExt;
         app_builder.set_app_user_model_id(ChannelState::app_id().to_string());
 
-        #[cfg(not(feature = "warp_lite"))]
-        {
-            // Only use DXC for DirectX shader compilation if we're not running in a Parallels VM
-            // Parallels VMs can have issues with DXC shader compilation
-            let is_parallels_vm = crate::util::vm_detection::is_running_in_windows_parallels_vm();
-            if !is_parallels_vm {
-                log::info!("Using DXC for DirectX shader compilation");
-                use warpui::platform::windows::DXCPath;
-
-                app_builder.use_dxc_for_directx_shader_compilation(DXCPath {
-                    dxc_path: "dxcompiler.dll".to_string(),
-                    dxil_path: "dxil.dll".to_string(),
-                });
-            } else {
-                log::info!(
-                    "Skipping DXC for DirectX shader compilation; running in a Parallels VM"
-                );
-            }
-        }
-        #[cfg(feature = "warp_lite")]
         {
             app_builder.use_memory_efficient_gpu_allocations();
             log::info!("Using system FXC for DirectX shader compilation");
@@ -1400,7 +920,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
 
     app_builder.run(move |ctx| {
         timer.mark_interval_end("PLATFORM_CALLBACK_STARTED");
-        #[cfg(not(target_family = "wasm"))]
         // Rotate the log files in the background.
         ctx.background_executor()
             .spawn(warp_logging::rotate_log_files())
@@ -1413,11 +932,8 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
                 ctx,
             )
         });
-        #[cfg(feature = "crash_reporting")]
-        crate::crash_reporting::set_client_type_tag(launch_mode.execution_mode().client_id());
 
         // Add the terminal server singleton to the application.
-        #[cfg(feature = "local_tty")]
         ctx.add_singleton_model(move |_ctx| pty_spawner);
 
         // Register user preferences.  This must be done before initializing
@@ -1430,10 +946,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         #[cfg(enable_crash_recovery)]
         ctx.add_singleton_model(move |_ctx| crash_recovery);
 
-        #[cfg(feature = "plugin_host")]
-        ctx.add_singleton_model(move |ctx| {
-            plugin::PluginHost::new(ctx).expect("Could not instantiate PluginHost")
-        });
         let app_state = initialize_app(
             &launch_mode,
             timer,
@@ -1451,12 +963,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         // flow and mounts the TUI (via `crate::tui::init`) instead of the
         // GUI/CLI `launch()` path.
         match launch_mode {
-            #[cfg(feature = "tui")]
-            LaunchMode::Tui { entrypoint } => match entrypoint {
-                TuiEntryPoint::Interactive { mount, .. } => crate::tui::init(mount, ctx),
-                TuiEntryPoint::CliCommand { execute } => execute(ctx),
-            },
-            #[cfg(not(feature = "tui"))]
             LaunchMode::Tui { .. } => {
                 unreachable!("the `tui` launch mode requires the `tui` feature")
             }
@@ -1477,9 +983,7 @@ enum StartupUserAuthentication {
 
 impl StartupUserAuthentication {
     fn start(self, ctx: &mut AppContext) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
 
         AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| match self {
             Self::RefreshUser => auth_manager.refresh_user(ctx),
@@ -1576,7 +1080,7 @@ pub(crate) fn initialize_app(
     // Daemon auth arrives through the client handshake, so avoid platform keychains that may
     // require an interactive unlock prompt. Other headless modes still use secure storage for
     // persisted login and BYO provider credentials.
-    if cfg!(feature = "warp_lite") || matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
+    if true || matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
         warpui_extras::secure_storage::register_unavailable(ctx);
     } else {
         // Register an implementation of the secure storage service.
@@ -1613,7 +1117,7 @@ pub(crate) fn initialize_app(
         ctx.set_zoom_factor(WindowSettings::as_ref(ctx).zoom_level.as_zoom_factor());
     }
 
-    let (auth_state, pending_api_key) = if cfg!(feature = "warp_lite") {
+    let (auth_state, pending_api_key) = if true {
         let state = AuthState::initialize_for_credential_validation(ctx);
         state.set_user(None);
         state.set_credentials(None);
@@ -1640,10 +1144,7 @@ pub(crate) fn initialize_app(
     // Create a shared IAP state for staging builds. The same `Arc<IapState>`
     // is handed to both `ServerApi` (for sync reads on the request path) and
     // `IapManager` (which owns refresh logic on the main thread).
-    #[cfg(not(target_family = "wasm"))]
     let iap_state = ChannelState::iap_config().map(|cfg| Arc::new(IapState::new(&cfg)));
-    #[cfg(target_family = "wasm")]
-    let iap_state: Option<Arc<IapState>> = None;
 
     let server_api_provider = ctx.add_singleton_model({
         let auth_state = auth_state.clone();
@@ -1655,7 +1156,6 @@ pub(crate) fn initialize_app(
     // Parse the ambient-agent task id once. A set-but-unparseable OZ_RUN_ID is
     // treated as absent everywhere: it identifies no task and must not enable the
     // runner-context IAP WIF mint below.
-    #[cfg(not(target_family = "wasm"))]
     let ambient_agent_task_id: Option<AmbientAgentTaskId> = std::env::var(warp_cli::OZ_RUN_ID_ENV)
         .ok()
         .and_then(|run_id| match run_id.parse() {
@@ -1665,19 +1165,7 @@ pub(crate) fn initialize_app(
                 None
             }
         });
-    #[cfg(not(target_family = "wasm"))]
     server_api.set_ambient_agent_task_id(ambient_agent_task_id);
-    #[cfg(feature = "agent_runtime")]
-    let ai_client = server_api_provider.as_ref(ctx).get_ai_client();
-    #[cfg(not(target_family = "wasm"))]
-    // Refresh starts only after the authenticated server client exists; tracing initialization
-    // remains responsible for deciding whether this process opted in to cloud-agent export.
-    if !cfg!(feature = "warp_lite") {
-        tracing::start_auth_refresh(
-            server_api_provider.as_ref(ctx).get_managed_secrets_client(),
-            ctx,
-        );
-    }
 
     ctx.add_singleton_model(|_ctx| AuthStateProvider::new(auth_state.clone()));
 
@@ -1713,7 +1201,7 @@ pub(crate) fn initialize_app(
     };
     // Only read the subsets of persisted data this launch mode actually
     // consumes; loading everything is expensive on large databases.
-    let persisted_data_scope = if cfg!(feature = "warp_lite") {
+    let persisted_data_scope = if true {
         persistence::PersistedDataScope::TerminalOnly
     } else {
         match launch_mode {
@@ -1739,19 +1227,6 @@ pub(crate) fn initialize_app(
     let tips_handle = ctx.add_model(|_| user_defaults_on_startup.tips_data);
     let user_default_shell_unsupported_banner_model_handle =
         ctx.add_model(|_| user_defaults_on_startup.user_default_shell_unsupported_banner_state);
-    // Extract the full-file parse error (if any) before the settings_file_error
-    // value is moved below. Only FileParseFailed gates the broken-file guard
-    // in `initialize_cloud_preferences_syncer`; InvalidSettings means TOML
-    // parsed but individual values were wrong, which doesn't mean local
-    // state is unusable.
-    #[cfg(feature = "agent_runtime")]
-    let startup_toml_parse_error_for_syncer = user_defaults_on_startup
-        .settings_file_error
-        .as_ref()
-        .and_then(|err| match err {
-            settings::SettingsFileError::FileParseFailed(msg) => Some(msg.clone()),
-            settings::SettingsFileError::InvalidSettings(_) => None,
-        });
     let settings_file_error = user_defaults_on_startup.settings_file_error;
     ctx.add_singleton_model(move |_ctx| {
         GlobalResourceHandlesProvider::new(GlobalResourceHandles {
@@ -1831,7 +1306,6 @@ pub(crate) fn initialize_app(
             )
         });
 
-    #[cfg(not(feature = "agent_runtime"))]
     drop((
         ai_queries,
         nld_prompts,
@@ -1843,23 +1317,10 @@ pub(crate) fn initialize_app(
         mcp_servers_to_restore,
     ));
 
-    // The daemon's `PersistedDataScope::CodebaseIndicesOnly` read already
-    // skips everything except codebase index metadata.
-    #[cfg(feature = "agent_runtime")]
-    if matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
-        let codebase_index_count = persisted_workspaces.len();
-        log::debug!(
-            "[Remote codebase indexing] Restored daemon codebase index metadata: metadata_count={codebase_index_count}"
-        );
-    }
-
     // Initialize a global model to track server-side experiment state.
     // This depends on the [`GlobalResourceHandlesProvider`] and so it must
     // be initialized after it.
     ctx.add_singleton_model(|ctx| ServerExperiments::new_from_cache(experiments, ctx));
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| AIRequestUsageModel::new(ai_client, ctx));
 
     ctx.add_singleton_model(|ctx| {
         UserWorkspaces::new(
@@ -1871,89 +1332,14 @@ pub(crate) fn initialize_app(
         )
     });
 
-    // Initialize ApiKeyManager after UserWorkspaces so it can subscribe to workspace/settings changes
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        #[cfg_attr(target_family = "wasm", allow(unused_mut))]
-        let mut manager = ::ai::api_keys::ApiKeyManager::new(ctx);
-        #[cfg(not(target_family = "wasm"))]
-        if matches!(launch_mode, LaunchMode::Tui { .. }) {
-            manager.subscribe_to_tui_api_key_changes(ctx);
-        }
-        #[cfg(not(target_family = "wasm"))]
-        manager.subscribe_to_settings_changes(ctx);
-        // Gemini Enterprise (GEAP) credential refresh triggers: workspace
-        // settings saves / team changes and the member's enablement toggle.
-        #[cfg(not(target_family = "wasm"))]
-        if FeatureFlag::GeminiEnterprise.is_enabled() {
-            manager.subscribe_to_geap_settings_changes(ctx);
-        }
-        // The Grok subscription refresher (`ai::grok_subscription`) has no
-        // visibility into workspace policy, so wire the BYO API key policy in
-        // here. The initial value resumes proactive refresh of any tokens
-        // restored from secure storage; TeamsChanged keeps the policy aligned
-        // as team data loads or the workspace changes.
-        #[cfg(not(target_family = "wasm"))]
-        if FeatureFlag::SuperGrok.is_enabled() {
-            use crate::workspaces::user_workspaces::UserWorkspacesEvent;
-            ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |manager, _, event, ctx| {
-                if matches!(event, UserWorkspacesEvent::TeamsChanged) {
-                    let allowed = UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx);
-                    manager.set_grok_refresh_allowed(allowed, ctx);
-                }
-            });
-            let allowed = UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx);
-            manager.set_grok_refresh_allowed(allowed, ctx);
-        }
-        manager
-    });
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |_, event, ctx| {
-        if matches!(
-            event,
-            UserWorkspacesEvent::CurrentWorkspaceChanged
-                | UserWorkspacesEvent::AiOveragesUpdated
-                | UserWorkspacesEvent::PurchaseAddonCreditsSuccess
-        ) {
-            AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
-                usage_model.request_availability_refresh(ctx);
-            });
-        }
-    });
-    #[cfg(feature = "agent_runtime")]
-    ctx.subscribe_to_model(
-        &::ai::api_keys::ApiKeyManager::handle(ctx),
-        |_, event, ctx| {
-            let ::ai::api_keys::ApiKeyManagerEvent::KeysUpdated = event;
-            AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
-                usage_model.request_availability_refresh(ctx);
-            });
-        },
-    );
-
     ctx.add_singleton_model(AntivirusInfo::new);
 
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "crash_reporting")] {
-            let is_crash_reporting_enabled = crash_reporting::init(ctx);
-        } else {
-            let is_crash_reporting_enabled = false;
-        }
-    }
-    // Send buffered pre-init errors to Sentry now that the client is ready.
-    #[cfg(feature = "crash_reporting")]
-    for err in _pre_sentry_errors {
-        sentry::integrations::anyhow::capture_anyhow(&err);
-    }
+    let is_crash_reporting_enabled = false;
     timer.mark_interval_end("INIT_CRASH_REPORTING");
 
     if let LaunchMode::App { .. } = launch_mode {
         autoupdate::check_and_report_update_errors(ctx);
     }
-
-    #[cfg(feature = "cloud_services")]
-    ctx.set_fallback_font_source_provider(|url| ::asset_cache::url_source(url));
 
     ctx.set_default_binding_validator(is_binding_cross_platform);
 
@@ -1980,33 +1366,12 @@ pub(crate) fn initialize_app(
     App::record_last_active_timestamp();
 
     ctx.add_singleton_model(|_| SettingsPaneManager::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| AIFactManager::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| RecordingController::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| ExecutionProfileEditorManager::default());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| NetworkLogPaneManager::default());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| pricing::PricingInfoModel::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ai::pricing_promotion::PricingPromotionState::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        // Not using the *Provider types isn't ideal, but it's worth it for the ability to move managed secrets to a separate crate.
-        ManagedSecretManager::new(
-            server_api_provider.as_ref(ctx).get_managed_secrets_client(),
-            auth_state.clone(),
-        )
-    });
 
     #[cfg(target_os = "macos")]
     if !launch_mode.is_headless() {
         AppearanceManager::as_ref(ctx).set_app_icon(ctx);
     }
 
-    #[cfg(feature = "local_tty")]
     terminal::available_shells::register(ctx);
 
     // Add truly global actions that don't depend on the existence of any view here
@@ -2024,12 +1389,6 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_ctx| SyncedInputState::new());
 
     ctx.add_singleton_model(remote_server::manager::RemoteServerManager::new);
-    #[cfg(feature = "agent_runtime")]
-    #[cfg(not(target_family = "wasm"))]
-    ctx.add_singleton_model(remote_server::codebase_index_model::RemoteCodebaseIndexModel::new);
-    #[cfg(not(target_family = "wasm"))]
-    #[cfg(feature = "agent_runtime")]
-    remote_server::wire_auth_token_rotation(ctx);
 
     log::info!(
         "Starting warp with channel state {} and version {:?}",
@@ -2066,7 +1425,6 @@ pub(crate) fn initialize_app(
 
     let user_is_logged_in = auth_state.is_logged_in();
 
-    #[cfg(feature = "warp_lite")]
     ctx.on_first_frame_drawn(|ctx| {
         let timing_data = IntervalTimer::handle(ctx).update(ctx, |timer, _| {
             timer.mark_interval_end("FIRST_FRAME_DRAWN");
@@ -2118,7 +1476,7 @@ pub(crate) fn initialize_app(
                 crash_recovery.on_frame_drawn(window_id, ctx);
             });
         })
-    } else if !cfg!(feature = "warp_lite") {
+    } else if !true {
         // If the app was opened while logged out, record an event for measuring new users.
         // This is sent immediately in case they quit the app on the signup screen.
         send_telemetry_sync_from_app_ctx!(TelemetryEvent::LoggedOutStartup, ctx);
@@ -2128,22 +1486,8 @@ pub(crate) fn initialize_app(
         );
     }
 
-    #[cfg(not(target_family = "wasm"))]
     {
         ctx.add_singleton_model(DirectoryWatcher::new);
-        // Register the skill provider directories as force-included paths so
-        // the gitignore-pruning watch descend filter still watches gitignored
-        // skill directories (e.g. `.agents/skills`) for `Repository`
-        // subscribers (LSP, MCP). Registered before any repository begins
-        // watching so it gates descent on the very first registration.
-        #[cfg(feature = "agent_runtime")]
-        DirectoryWatcher::handle(ctx).update(ctx, |watcher, _| {
-            watcher.register_force_included_paths(
-                ::ai::skills::SKILL_PROVIDER_DEFINITIONS
-                    .iter()
-                    .map(|provider| provider.skills_path.clone()),
-            );
-        });
         ctx.add_singleton_model(|_| DetectedRepositories::default());
         if let Some(home_dir) = dirs::home_dir() {
             ctx.add_singleton_model(|ctx| HomeDirectoryWatcher::new(home_dir, ctx));
@@ -2152,69 +1496,15 @@ pub(crate) fn initialize_app(
         }
     }
 
-    #[cfg(feature = "local_fs")]
     {
         let imported_config_model = ctx.add_singleton_model(ImportedConfigModel::new);
 
-        if !cfg!(feature = "warp_lite")
-            && ChannelState::channel() != warp_core::channel::Channel::Integration
-        {
+        if !true && ChannelState::channel() != warp_core::channel::Channel::Integration {
             imported_config_model.update(ctx, |model, ctx| {
                 model.search_for_settings_to_import(ctx);
             });
         }
-
-        #[cfg(not(feature = "warp_lite"))]
-        let emit_incremental_updates = matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. });
-        #[cfg(not(feature = "warp_lite"))]
-        ctx.add_singleton_model(|ctx| {
-            let model = if emit_incremental_updates {
-                RepoMetadataModel::new_with_incremental_updates(ctx)
-            } else {
-                RepoMetadataModel::new(ctx)
-            };
-            #[cfg(feature = "agent_runtime")]
-            model.register_force_included_paths(
-                ::ai::skills::SKILL_PROVIDER_DEFINITIONS
-                    .iter()
-                    .map(|provider| provider.skills_path.clone()),
-                ctx,
-            );
-            #[cfg(feature = "agent_runtime")]
-            model.set_project_skill_provider_paths(
-                ::ai::skills::SKILL_PROVIDER_DEFINITIONS
-                    .iter()
-                    .map(|provider| provider.skills_path.clone()),
-                ctx,
-            );
-
-            // Subscribe to RemoteServerManager push events so that remote repo
-            // metadata snapshots and incremental updates populate the remote
-            // sub-model and trigger RepoMetadataEvent emissions.
-            {
-                use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-                let mgr = RemoteServerManager::handle(ctx);
-                ctx.subscribe_to_model(&mgr, |me, _, event, ctx| match event {
-                    RemoteServerManagerEvent::RepoMetadataSnapshot { host_id, update } => {
-                        me.insert_remote_snapshot(host_id.clone(), update, ctx);
-                    }
-                    RemoteServerManagerEvent::RepoMetadataUpdated { host_id, update }
-                    | RemoteServerManagerEvent::RepoMetadataDirectoryLoaded { host_id, update } => {
-                        me.apply_remote_incremental_update(host_id, update, ctx);
-                    }
-                    RemoteServerManagerEvent::HostDisconnected { host_id } => {
-                        me.remove_remote_repositories_for_host(host_id, ctx);
-                    }
-                    _ => {}
-                });
-            }
-
-            model
-        });
     }
-
-    #[cfg(not(feature = "warp_lite"))]
-    ctx.add_singleton_model(|_| GitRepoModels::new());
 
     ctx.add_singleton_model(|ctx| {
         ProjectManagementModel::new(persisted_projects, persistence_writer.sender(), ctx)
@@ -2224,84 +1514,36 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(CustomSecretRegexUpdater::new);
 
-    // Register the `TelemetryCollection` singleton model.
-    #[cfg(feature = "cloud_services")]
-    let server_api_clone = Some(server_api.clone());
-    #[cfg(not(feature = "cloud_services"))]
     let server_api_clone = None;
     ctx.add_singleton_model(|ctx| {
         let telemetry_collector = TelemetryCollector::new(server_api_clone);
-        #[cfg(feature = "cloud_services")]
-        if !cfg!(feature = "warp_lite") {
-            telemetry_collector.initialize_telemetry_collection(ctx);
-        }
-        #[cfg(not(feature = "cloud_services"))]
         let _ = ctx;
         telemetry_collector
     });
     timer.mark_interval_end("INITIALIZE_TELEMETRY_COLLECTION");
 
-    // Register initial keybindings prior to creating menus
-    #[cfg(feature = "agent_runtime")]
-    ai::init(ctx);
     app_services::init(ctx);
-    // // TODO: Temporarily disabling keybindings for WASM builds. Will be implemented in future WASM support.
-    #[cfg(not(target_family = "wasm"))]
-    #[cfg(feature = "agent_runtime")]
-    code::editor::find::view::init(ctx);
     workspace::init(ctx);
     pane_group::init(ctx);
     terminal::init(ctx);
     input::init(ctx);
     editor::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    onboarding::init(ctx);
     menu::init(ctx);
     tips::tip_view::init(ctx);
     launch_configs::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    workflows::init(ctx);
     themes::theme_chooser::init(ctx);
     themes::theme_creator_modal::init(ctx);
     themes::theme_deletion_modal::init(ctx);
     root_view::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    voltron::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    auth::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    reward_view::init(ctx);
     crate::view_components::find::init(ctx);
     prompt::editor_modal::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    ai::blocklist::agent_view::editor::init(ctx);
     undo_close::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    billing::shared_objects_creation_denied_modal::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    tab_configs::new_worktree_modal::init(ctx);
     tab_configs::params_modal::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    ai::blocklist::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    ai::blocklist::block::status_bar::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    drive::index::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    drive::sharing::dialog::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    ai_assistant::panel::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    settings_view::update_environment_form::init(ctx);
     env_vars::env_var_collection_block::init(ctx);
     context_chips::display_menu::init(ctx);
     context_chips::node_version_popup::init(ctx);
     env_vars::view::env_var_collection::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    ai::agent::todos::popup::init(ctx);
     terminal::view::init_environment::mode_selector::init(ctx);
-    #[cfg(feature = "agent_runtime")]
-    coding_entrypoints::project_buttons::init(ctx);
     if FeatureFlag::CodeReviewSaveChanges.is_enabled() {
         code_review::init(ctx);
     }
@@ -2314,60 +1556,13 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| GitHubAuthNotifier::new());
     ctx.add_singleton_model(|_| NetworkStatus::new());
     ctx.add_singleton_model(|_| SystemStats::new());
-    #[cfg(feature = "agent_runtime")]
-    workspace::auto_handoff::init(ctx);
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
     ctx.add_singleton_model(|_| search::command_palette::SelectedItems::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(search::files::model::FileSearchModel::new);
     ctx.add_singleton_model(|_| VimRegisters::new());
     ctx.add_singleton_model(UndoCloseStack::new);
     ctx.add_singleton_model(|_| ToastStack);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| GlobalCodeReviewModel);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(workspace::OneTimeModalModel::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(
-        workspace::bonus_grant_notification_model::BonusGrantNotificationModel::new,
-    );
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(FileModel::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(GlobalBufferModel::new);
     #[cfg(windows)]
     ctx.add_singleton_model(util::traffic_lights::windows::RendererState::new);
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| LanguageServerShutdownManager::new());
-
-    #[cfg(feature = "voice_input")]
-    ctx.add_singleton_model(voice_input::VoiceInput::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| {
-        VoiceTranscriber::new(Arc::new(ServerVoiceTranscriber::new(server_api.clone())))
-    });
-
-    #[cfg(feature = "agent_runtime")]
-    let notebooks = cloud_objects
-        .iter()
-        .filter_map(|object| {
-            let notebook: Option<&CloudNotebook> = object.into();
-            notebook
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-
-    #[cfg(feature = "cloud_services")]
-    let mut all_queue_items = {
-        let objects_with_pending_changes = cloud_objects
-            .iter()
-            .filter(|object| object.metadata().has_pending_content_changes())
-            .cloned()
-            .collect::<Vec<_>>();
-        QueueItem::from_cached_objects(objects_with_pending_changes.into_iter())
-    };
 
     let cloud_model = ctx.add_singleton_model(|_ctx| {
         CloudModel::new(
@@ -2376,120 +1571,11 @@ pub(crate) fn initialize_app(
             time_of_next_force_object_refresh,
         )
     });
-    #[cfg(not(feature = "cloud_services"))]
     drop(cloud_model);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ai::cloud_environments::CloudEnvironmentCatalog::new);
-
-    #[cfg(feature = "cloud_services")]
-    {
-        let unsynced_actions: Vec<(CloudObjectTypeAndId, ObjectAction)> = object_actions
-            .iter()
-            .filter(|action| action.is_pending())
-            .filter_map(|action| {
-                cloud_model.read(ctx, |model, _| {
-                    let object = model.get_by_uid(&action.uid);
-                    object.map(|o| (o.cloud_object_type_and_id(), action.clone()))
-                })
-            })
-            .collect();
-        all_queue_items.extend(QueueItem::from_unsynced_actions(
-            unsynced_actions.into_iter(),
-        ));
-    }
 
     ctx.add_singleton_model(|ctx| {
         let object_client = server_api_provider.as_ref(ctx).get_cloud_objects_client();
-        #[cfg(feature = "cloud_services")]
-        {
-            SyncQueue::new(all_queue_items, object_client, ctx)
-        }
-        #[cfg(not(feature = "cloud_services"))]
-        {
-            SyncQueue::new_offline(object_client)
-        }
-    });
-
-    // Seed the orchestration pin set from persisted conversation data
-    // before the conversations vec is consumed by the singletons below.
-    // Each conversation's `AgentConversationData.pinned` is the source of
-    // truth; the singleton mirrors them in memory for fast cross-pane lookups.
-    #[cfg(feature = "agent_runtime")]
-    let initial_pinned_conversations: HashSet<AIConversationId> = multi_agent_conversations
-        .iter()
-        .filter_map(|conv| {
-            let data =
-                serde_json::from_str::<AgentConversationData>(&conv.conversation.conversation_data)
-                    .ok()?;
-            if !data.pinned {
-                return None;
-            }
-            AIConversationId::try_from(conv.conversation.conversation_id.clone()).ok()
-        })
-        .collect();
-    #[cfg(feature = "agent_runtime")]
-    {
-        let conversations = &multi_agent_conversations;
-        ctx.add_singleton_model(move |_| {
-            // Only wire NLD prompt history when the feature is enabled; disabled
-            // (stable/preview) builds skip this so they don't retain the prompt snapshot.
-            let nld_prompts = if FeatureFlag::NldPromptHistoryMatch.is_enabled() {
-                nld_prompts
-            } else {
-                Vec::new()
-            };
-            BlocklistAIHistoryModel::new(ai_queries, nld_prompts, conversations)
-        });
-    }
-    // Per-conversation queued prompts. Registered after the history model
-    // since it subscribes to history events for cleanup.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ai::blocklist::QueuedQueryModel::new);
-    // Cross-pane UI state for the orchestration pill bar. Registered
-    // after the history model since it subscribes to history events.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(move |ctx| {
-        ai::blocklist::agent_view::orchestration_pill_bar_model::OrchestrationPillBarModel::new(
-            initial_pinned_conversations,
-            ctx,
-        )
-    });
-    // Conversations restore lazily from the local DB on demand; startup only
-    // loads metadata.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| RestoredAgentConversations::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| CLIAgentSessionsModel::new());
-    // ActiveAgentViewsModel is used to track active agent conversations and notify listeners when they change.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| ActiveAgentViewsModel::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(AgentNotificationsModel::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(BlocklistAIPermissions::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ai::blocklist::orchestration_events::OrchestrationEventService::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(
-        ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel::new,
-    );
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(
-        ai::blocklist::orchestration_event_streamer::OrchestrationEventStreamer::new,
-    );
-
-    #[cfg(feature = "agent_runtime")]
-    if launch_mode.supports_indexing() {
-        ctx.add_singleton_model(RepoOutlines::new);
-    } else {
-        ctx.add_singleton_model(|ctx| RepoOutlines::new_with_indexing_enabled(false, ctx));
-    }
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        warp_core::sync_queue::SyncQueue::<SyncTask>::new_with_rate_limit(
-            &ctx.background_executor(),
-            Some(DEFAULT_SYNC_REQUESTS_PER_MIN),
-        )
+        { SyncQueue::new_offline(object_client) }
     });
 
     ctx.add_singleton_model(|_| UserProfiles::new(restored_user_profiles));
@@ -2504,124 +1590,22 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|ctx| {
         let team_client = server_api_provider.as_ref(ctx).get_team_client();
-        #[cfg(feature = "cloud_services")]
-        {
-            TeamUpdateManager::new(team_client, persistence_writer.sender(), ctx)
-        }
-        #[cfg(not(feature = "cloud_services"))]
-        {
-            TeamUpdateManager::new_offline(team_client, persistence_writer.sender())
-        }
+        { TeamUpdateManager::new_offline(team_client, persistence_writer.sender()) }
     });
 
     ctx.add_singleton_model(|ctx| {
         let object_client = server_api_provider.as_ref(ctx).get_cloud_objects_client();
-        #[cfg(feature = "cloud_services")]
-        {
-            UpdateManager::new(persistence_writer.sender(), object_client, ctx)
-        }
-        #[cfg(not(feature = "cloud_services"))]
-        {
-            UpdateManager::new_offline(persistence_writer.sender(), object_client)
-        }
-    });
-
-    #[cfg(feature = "agent_runtime")]
-    let toml_file_path = settings::user_preferences_toml_file_path();
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(move |ctx| {
-        initialize_cloud_preferences_syncer(
-            toml_file_path,
-            startup_toml_parse_error_for_syncer.as_deref(),
-            ctx,
-        )
+        { UpdateManager::new_offline(persistence_writer.sender(), object_client) }
     });
 
     // LogManager must be registered before any subsystem (e.g. MCP, LSP) that creates file-based loggers.
     ctx.add_singleton_model(|_| simple_logger::manager::LogManager::new());
 
-    #[cfg(feature = "agent_runtime")]
-    let running_mcp_servers = app_state
-        .as_ref()
-        .filter(|_| !cfg!(feature = "warp_lite"))
-        .map(|app_state| app_state.running_mcp_servers.as_slice())
-        .unwrap_or(&[]);
-
-    // FileMCPWatcher must be registered before FileBasedMCPManager, which subscribes to it.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(FileMCPWatcher::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(FileBasedMCPManager::new);
-
-    // TemplatableMCPServerManager must be registered after UpdateManager and MCPServerManager so it can migrate legacy MCPs on start up
-    // It should also be registered after FileBasedMCPManager so it can receive file-based server updates.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        TemplatableMCPServerManager::new(
-            if cfg!(feature = "warp_lite") {
-                Default::default()
-            } else {
-                persisted_mcp_server_installations
-            },
-            if cfg!(feature = "warp_lite") {
-                Default::default()
-            } else {
-                mcp_servers_to_restore
-            },
-            running_mcp_servers,
-            ctx,
-        )
-    });
-
-    // MCPGalleryManager subscribes to UpdateManager so that it can be notified when gallery items are updated.
-    // The registration of this singleton must be after UpdateManager is registered.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(MCPGalleryManager::new);
-
-    // SkillManager is used to cache SKILL.md files for all active terminal views and their working directories
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(SkillManager::new);
-
-    // CloudViewModel subscribes to UpdateManager so that it can be notified when objects are
-    // created on the server.
-    #[cfg(feature = "cloud_services")]
-    ctx.add_singleton_model(CloudViewModel::new);
-    #[cfg(not(feature = "cloud_services"))]
     ctx.add_singleton_model(|_| CloudViewModel::new_offline());
 
-    // AIDocumentModel subscribes to UpdateManager so that it can be notified when notebooks are created on the server.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(AIDocumentModel::new);
-
-    // AgentConversationsModel subscribes to UpdateManager for RTC task updates.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(AgentConversationsModel::new);
-
-    // ByoLlmAuthBannerSessionState tracks dismissal of the BYO LLM auth banner (e.g., AWS Bedrock login).
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ByoLlmAuthBannerSessionState::new);
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ExportManager::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| NotebookManager::new(notebooks, ctx));
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| CodeManager::default());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|_| OpenedFilesModel::new());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(NotebookKeybindings::new);
     ctx.add_singleton_model(TerminalKeybindings::new);
     ctx.add_singleton_model(|_| ActiveSession::default());
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        Listener::new(
-            server_api_provider.as_ref(ctx).get_cloud_objects_client(),
-            ctx,
-        )
-    });
 
-    #[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
     {
         ctx.add_singleton_model(LocalShellState::new);
         ctx.add_singleton_model(system::SystemInfo::new);
@@ -2631,13 +1615,10 @@ pub(crate) fn initialize_app(
     // Identity Federation (impersonating the IAP access service account). Gated
     // on a valid ambient-agent task id so local staging clients — and any runner
     // with a stray or malformed OZ_RUN_ID — keep using the gcloud path.
-    #[cfg(not(target_family = "wasm"))]
     let managed_iap_mint = ambient_agent_task_id.is_some().then(|| {
         let client = server_api_provider.as_ref(ctx).get_managed_secrets_client();
         ManagedIapMint::new(Arc::new(ManagedSecretsIapMinter::new(client)))
     });
-    #[cfg(target_family = "wasm")]
-    let managed_iap_mint: Option<ManagedIapMint> = None;
 
     // `IapManager` drives IAP token refresh for staging builds.
     // Register it after `LocalShellState`: the Manager needs to know where the gcloud
@@ -2650,14 +1631,9 @@ pub(crate) fn initialize_app(
     // its refresh loop and `iap_state()` yields no proxy-auth header.
     ctx.add_singleton_model(move |ctx| {
         let path_resolver = Box::new(|_ctx: &mut AppContext| {
-            #[cfg(feature = "local_tty")]
             let path_future = LocalShellState::handle(_ctx).update(_ctx, |shell_state, ctx| {
                 shell_state.get_interactive_path_env_var(ctx)
             });
-
-            #[cfg(not(feature = "local_tty"))]
-            let path_future =
-                futures::FutureExt::boxed_local(futures::future::ready(None::<String>));
 
             path_future
         });
@@ -2713,146 +1689,14 @@ pub(crate) fn initialize_app(
     // Add a singleton model for resizable modals whose size should be persisted through restarts.
     ctx.add_singleton_model(|_| ResizableData::default());
 
-    // Add a singleton model to maintain state of shared session across all windows.
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(terminal::shared_session::manager::Manager::new);
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(
-        terminal::shared_session::permissions_manager::SessionPermissionsManager::new,
-    );
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(EnvVarCollectionManager::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(WorkflowManager::new);
-
-    #[cfg(feature = "agent_runtime")]
-    if FeatureFlag::ScheduledAmbientAgents.is_enabled() {
-        ctx.add_singleton_model(ScheduledAgentManager::new);
-    }
-
     AutoupdateState::register(ctx, server_api.clone());
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(LocalWorkflows::new);
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(LLMPreferences::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(HarnessAvailabilityModel::new);
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(ConnectedSelfHostedWorkersModel::new);
-
-    #[cfg(feature = "agent_runtime")]
-    let tip_model_handle = ctx.add_singleton_model(|ctx| {
-        ai::agent_tips::AITipModel::<ai::AgentTip>::new_for_agent_tips(ctx)
-    });
-    #[cfg(feature = "agent_runtime")]
-    {
-        // Rebuild the tip pool when AI settings change so tips whose applicability
-        // depends on AI settings appear/disappear without waiting for the next cooldown cycle.
-        let tip_model_handle_for_ai = tip_model_handle.clone();
-        ctx.subscribe_to_model(&AISettings::handle(ctx), move |_, _, ctx| {
-            tip_model_handle_for_ai.update(ctx, |model, ctx| {
-                model.revalidate_tips(ctx);
-            });
-        });
-        // Also revalidate when workspace/team data changes (e.g. voice toggled at
-        // the org level). Billing metadata — including `warp_ai_policy.is_voice_enabled`
-        // — lives inside the team data, so `TeamsChanged` covers all policy updates.
-        let tip_model_handle_for_teams = tip_model_handle.clone();
-        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |_, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
-                tip_model_handle_for_teams.update(ctx, |model, ctx| {
-                    model.revalidate_tips(ctx);
-                });
-            }
-        });
-        // Revalidate when any keybinding changes so tips with `<keybinding>`
-        // placeholders are hidden/shown when the referenced binding is cleared
-        // or reassigned.
-        ctx.subscribe_to_model(&KeybindingChangedNotifier::handle(ctx), move |_, _, ctx| {
-            tip_model_handle.update(ctx, |model, ctx| {
-                model.revalidate_tips(ctx);
-            });
-        });
-    }
 
     timer.mark_interval_end("SINGLETON_MODELS_REGISTERED");
 
     ctx.add_singleton_model(move |_| timer);
 
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| AIExecutionProfilesModel::new(launch_mode, ctx));
-
     ctx.add_singleton_model(DefaultTerminal::new);
 
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        let should_restore_indices = launch_mode.supports_indexing()
-            && (matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. })
-                || UserWorkspaces::as_ref(ctx).is_codebase_context_enabled(ctx));
-        let indices_to_restore = if should_restore_indices {
-            persisted_workspaces.clone()
-        } else {
-            vec![]
-        };
-
-        let codebase_limits = AIRequestUsageModel::as_ref(ctx).codebase_context_limits();
-        let mut codebase_index_config = CodebaseIndexManagerConfig::new(
-            indices_to_restore,
-            codebase_limits.max_indices_allowed,
-            codebase_limits.max_files_per_repo,
-            codebase_limits.embedding_generation_batch_size,
-            server_api_provider.as_ref(ctx).get(),
-            launch_mode.supports_indexing(),
-        );
-        if matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
-            codebase_index_config = codebase_index_config.defer_persisted_index_restore();
-        }
-        #[cfg(feature = "local_fs")]
-        if let Some(snapshot_storage) = daemon_codebase_index_snapshot_storage(launch_mode) {
-            return CodebaseIndexManager::new_with_snapshot_storage(
-                codebase_index_config,
-                Some(snapshot_storage),
-                ctx,
-            );
-        }
-
-        CodebaseIndexManager::new_with_config(codebase_index_config, ctx)
-    });
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        ProjectContextModel::new_from_persisted(
-            persisted_project_rules,
-            read_project_rule_contents,
-            ctx,
-        )
-    });
-
-    // Index global rules (e.g. ~/.agents/AGENTS.md) on a background task so
-    // they are available to subsequent agent queries.
-    #[cfg(feature = "agent_runtime")]
-    if !cfg!(feature = "warp_lite") {
-        ProjectContextModel::handle(ctx).update(ctx, |me, ctx| me.index_global_rules(ctx));
-    }
-    #[cfg(feature = "agent_runtime")]
-    #[cfg(all(not(target_family = "wasm"), feature = "local_fs"))]
-    {
-        ctx.add_singleton_model(ai::remote_agent_context::RemoteAgentContext::new);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    ctx.add_singleton_model(|ctx| {
-        PersistedWorkspace::new(
-            persisted_workspaces,
-            workspace_language_servers,
-            persistence_writer.sender(),
-            ctx,
-        )
-    });
     ctx.add_singleton_model(move |_| persistence_writer);
 
     ctx.add_singleton_model(|_| input_classifier::InputClassifierModel::default());
@@ -2865,7 +1709,6 @@ pub(crate) fn initialize_app(
         aliases.connect(ctx);
     });
 
-    #[cfg(not(target_family = "wasm"))]
     if launch_mode.should_start_local_http_server() {
         ctx.add_singleton_model(move |ctx| {
             let routers = vec![
@@ -2875,7 +1718,6 @@ pub(crate) fn initialize_app(
             http_server::HttpServer::new(routers, ctx)
         });
     }
-    #[cfg(feature = "local_fs")]
     if matches!(
         launch_mode,
         LaunchMode::App { .. } | LaunchMode::Test { .. }
@@ -2935,21 +1777,6 @@ pub(crate) fn app_callbacks(
             let active_window_id = ctx.windows().active_window();
             let update_quake_mode_arg = UpdateQuakeModeEventArg { active_window_id };
 
-            #[cfg(feature = "voice_input")]
-            {
-                if let voice_input::VoiceInputState::Listening { enabled_from, .. } =
-                    voice_input::VoiceInput::as_ref(ctx).state()
-                {
-                    // Abort the voice input if it's toggled from a key press, as we cannot listen to key events
-                    // if the user is focused on a different app - we could miss the release of the key.
-                    if matches!(
-                        *enabled_from,
-                        voice_input::VoiceInputToggledFrom::Key { .. }
-                    ) {
-                        ctx.dispatch_global_action("root_view:abort_voice_input", &());
-                    }
-                }
-            }
             ctx.dispatch_global_action("root_view:update_quake_mode_state", &update_quake_mode_arg);
 
             let auth_state = AuthStateProvider::as_ref(ctx).get();
@@ -2959,13 +1786,6 @@ pub(crate) fn app_callbacks(
             );
         })),
         on_will_terminate: Some(Box::new(move |ctx| {
-            #[cfg(feature = "agent_runtime")]
-            NotebookManager::handle(ctx).update(ctx, |manager, ctx| {
-                // Notebooks are only saved periodically, so ensure that any pending changes have
-                // been sent to the writer thread before terminating.
-                manager.close_notebooks(ctx);
-            });
-
             PersistenceWriter::handle(ctx).update(ctx, |writer, _ctx| {
                 writer.terminate();
             });
@@ -2979,23 +1799,16 @@ pub(crate) fn app_callbacks(
                 telemetry_collector.flush_telemetry_events_for_shutdown(ctx);
             });
 
-            // Shutdown all LSP servers gracefully before app termination
-            #[cfg(feature = "agent_runtime")]
-            lsp::LspManagerModel::handle(ctx).update(ctx, |manager, ctx| {
-                manager.terminate(ctx);
-            });
-
             // We want to tear down the terminal server before relaunching for
             // autoupdate, to ensure we're not running any extra Warp processes
             // when we bring up the new process.  Additionally, this must occur
             // after terminating the persistence writer, so we don't keep track
             // of the fact that the shell sessions terminated.
-            #[cfg(feature = "local_tty")]
             terminal::local_tty::spawner::PtySpawner::handle(ctx).update(ctx, |pty_spawner, _| {
                 pty_spawner.prepare_for_app_termination();
             });
 
-            #[cfg(all(feature = "local_tty", windows))]
+            #[cfg(windows)]
             terminal::local_tty::shutdown_all_pty_event_loops(ctx);
 
             // Tear down app services before spawning the new process, to
@@ -3015,11 +1828,6 @@ pub(crate) fn app_callbacks(
             if let Some(initialization) = tracing_initialization.as_mut() {
                 initialization.shutdown();
             }
-
-            // Tear down crash reporting as the last thing we do before the application
-            // terminates.
-            #[cfg(feature = "crash_reporting")]
-            crash_reporting::uninit_sentry();
         })),
         on_should_close_window: Some(Box::new(move |window_id, ctx| {
             let general_settings = GeneralSettings::as_ref(ctx);
@@ -3043,9 +1851,7 @@ pub(crate) fn app_callbacks(
                 ctx
             );
 
-            if (cfg!(feature = "warp_lite") || !is_integration_test)
-                && summary.save_unsaved_code_and_should_warn(ctx)
-            {
+            if (true || !is_integration_test) && summary.save_unsaved_code_and_should_warn(ctx) {
                 let shown = summary
                     .dialog()
                     .on_confirm(move |ctx| {
@@ -3059,7 +1865,7 @@ pub(crate) fn app_callbacks(
                         on_close_window_cancelled(window_id, true, ctx);
                     })
                     .show(ctx);
-                if shown || cfg!(feature = "warp_lite") {
+                if shown || true {
                     ApproveTerminateResult::Cancel
                 } else {
                     ApproveTerminateResult::Terminate
@@ -3102,16 +1908,14 @@ pub(crate) fn app_callbacks(
             }
 
             let summary = UnsavedStateSummary::for_app(ctx);
-            if (cfg!(feature = "warp_lite") || !is_integration_test)
-                && summary.save_unsaved_code_and_should_warn(ctx)
-            {
+            if (true || !is_integration_test) && summary.save_unsaved_code_and_should_warn(ctx) {
                 let shown = summary
                     .dialog()
                     .on_confirm(|ctx| ctx.terminate_app(TerminationMode::ForceTerminate, None))
                     .on_show_processes(|ctx| on_close_app_cancelled(true, ctx))
                     .on_cancel(|ctx| on_close_app_cancelled(false, ctx))
                     .show(ctx);
-                if shown || (cfg!(feature = "warp_lite") && ctx.window_ids().next().is_some()) {
+                if shown || (true && ctx.window_ids().next().is_some()) {
                     return ApproveTerminateResult::Cancel;
                 }
             }
@@ -3119,9 +1923,7 @@ pub(crate) fn app_callbacks(
             ApproveTerminateResult::Terminate
         })),
         on_disable_warning_modal: Some(Box::new(move |ctx| {
-            if cfg!(feature = "warp_lite") {
-                return;
-            }
+            return;
             GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
                 report_if_error!(
                     general_settings
@@ -3193,13 +1995,6 @@ pub(crate) fn app_callbacks(
                     "root_view:update_quake_mode_state",
                     &update_quake_mode_arg,
                 );
-            }
-
-            #[cfg(feature = "agent_runtime")]
-            if let Some(active_window_id) = active_window_id {
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.update_target_window_id(active_window_id, ctx);
-                });
             }
 
             ctx.dispatch_global_action("workspace:save_app", &());
@@ -3372,10 +2167,6 @@ fn launch(ctx: &mut warpui::AppContext, app_state: Option<AppState>, launch_mode
         timer.mark_interval_end("KEYBINDINGS_LOADED");
     });
 
-    // For now, we only specify application-level fallback fonts on web.
-    #[cfg(target_family = "wasm")]
-    ctx.set_fallback_font_fn(font_fallback::fallback_font_fn);
-
     match launch_mode {
         // The TUI front-end runs its own mount in the run closure and returns
         // before reaching launch().
@@ -3421,27 +2212,14 @@ fn launch(ctx: &mut warpui::AppContext, app_state: Option<AppState>, launch_mode
                 maybe_register_app_as_login_item(ctx);
             }
         }
-        #[cfg_attr(target_family = "wasm", allow(unused_variables))]
         LaunchMode::CommandLine {
             command,
             global_options,
             ..
         } => {
-            cfg_if::cfg_if! {
-                if #[cfg(target_family = "wasm")] {
-                    panic!("Cannot execute CLI command {command:?} on the web");
-                } else if #[cfg(feature = "agent_runtime")] {
-                    if let Err(err) = crate::ai::agent_sdk::run(ctx, command.clone(), global_options.clone()) {
-                        eprintln!("{err:#}");
-                        report_error!(err);
-                        std::process::exit(1);
-                    }
-                } else {
-                    let _ = (command, global_options);
-                    eprintln!("Agent commands are not included in this build");
-                    std::process::exit(1);
-                }
-            }
+            let _ = (command, global_options);
+            eprintln!("Agent commands are not included in this build");
+            std::process::exit(1);
         }
         // Proxy should never reach launch() — it's a thin byte bridge.
         LaunchMode::RemoteServerProxy => {

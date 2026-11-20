@@ -9,14 +9,6 @@ use lazy_static::lazy_static;
 use markdown_parser::markdown_parser::CODE_BLOCK_DEFAULT_MARKDOWN_LANG;
 use pathfinder_color::ColorU;
 use string_offset::{ByteOffset, CharOffset};
-#[cfg(feature = "rich_documents")]
-use syntect::easy::HighlightLines;
-#[cfg(feature = "rich_documents")]
-use syntect::highlighting::{self, Theme, ThemeSet};
-#[cfg(feature = "rich_documents")]
-use syntect::parsing::SyntaxSet;
-#[cfg(feature = "rich_documents")]
-use syntect::util::LinesWithEndings;
 use ui_components::lightbox::{LightboxImage, LightboxImageSource};
 use warp_completer::signatures::CommandRegistry;
 use warp_core::r#async::debounce;
@@ -30,8 +22,6 @@ use warp_editor::content::text::{
 };
 use warp_editor::editor::RunnableCommandModel;
 use warp_util::user_input::UserInput;
-#[cfg(feature = "rich_documents")]
-use warpui::AssetProvider as _;
 use warpui::r#async::SpawnedFutureHandle;
 use warpui::elements::{
     Align, Border, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisAlignment,
@@ -51,8 +41,6 @@ use super::keys::{NotebookKeybindings, custom_action_to_display};
 use super::model::ChildModelHandle;
 use super::view::EditorViewAction;
 use super::{NotebookWorkflow, rich_text_styles};
-#[cfg(feature = "rich_documents")]
-use crate::ASSETS;
 use crate::appearance::Appearance;
 use crate::completer::SessionAgnosticContext;
 use crate::drive::workflows::arguments::ArgumentsState;
@@ -120,12 +108,6 @@ impl CachedHighlightColors {
     }
 }
 
-#[cfg(feature = "rich_documents")]
-struct CodeHighlightResult {
-    origin_text: String,
-    colors: Vec<(Range<ByteOffset>, AnsiColorIdentifier)>,
-}
-
 enum CodeBlockDropdownIcon {
     Image(Icon),
     Tinted(Icon),
@@ -168,9 +150,6 @@ pub struct NotebookCommand {
     debounce_highlighting_tx: Sender<()>,
     syntax_highlighting_handle: Option<SpawnedFutureHandle>,
     cached_highlight_delta: Option<CachedHighlightColors>,
-
-    #[cfg(feature = "rich_documents")]
-    syntax_config: Option<(SyntaxSet, Theme)>,
 
     handle: WeakModelHandle<Self>,
 }
@@ -230,24 +209,6 @@ impl NotebookCommand {
             dropdown
         });
 
-        #[cfg(feature = "rich_documents")]
-        let syntax_config = {
-            let ps = SyntaxSet::load_defaults_newlines();
-            match ASSETS.get("bundled/syntax_theme/base16.tmTheme") {
-                Ok(asset) => {
-                    let mut cursor = std::io::Cursor::new(asset);
-                    match ThemeSet::load_from_reader(&mut cursor) {
-                        Ok(theme) => Some((ps, theme)),
-                        Err(e) => {
-                            log::debug!("Failed to load theme set from asset: {e}");
-                            None
-                        }
-                    }
-                }
-                _ => None,
-            }
-        };
-
         ctx.subscribe_to_model(&content, Self::on_buffer_content_updated);
 
         let (debounce_highlighting_tx, debounce_highlighting_rx) = async_channel::unbounded();
@@ -270,8 +231,6 @@ impl NotebookCommand {
             syntax_highlighting_handle: None,
             cached_highlight_delta: None,
             debounce_highlighting_tx,
-            #[cfg(feature = "rich_documents")]
-            syntax_config,
             handle: ctx.handle(),
         };
 
@@ -350,45 +309,9 @@ impl NotebookCommand {
             // Skip highlighting for default code.
             CodeBlockType::Code { lang } if lang == "text" => (),
             CodeBlockType::Code { lang } => {
-                #[cfg(feature = "rich_documents")]
-                {
-                    let Some((syntax_set, syntax_theme)) = self.syntax_config.clone() else {
-                        return;
-                    };
-
-                    self.syntax_highlighting_handle = Some(ctx.spawn(
-                        parse_code_into_style_ranges(buffer_text, lang, syntax_set, syntax_theme),
-                        |notebook_command, result, ctx| {
-                            notebook_command.update_buffer_with_parsed_code_syntax(result, ctx);
-                        },
-                    ));
-                }
-                #[cfg(not(feature = "rich_documents"))]
-                {
-                    drop((buffer_text, lang));
-                }
+                drop((buffer_text, lang));
             }
         }
-    }
-
-    #[cfg(feature = "rich_documents")]
-    fn update_buffer_with_parsed_code_syntax(
-        &mut self,
-        highlight_result: Option<CodeHighlightResult>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(highlight_result) = highlight_result else {
-            return;
-        };
-
-        self.maybe_apply_highlighting(
-            CachedHighlightKey {
-                buffer_content: highlight_result.origin_text,
-                style: self.code_block_type(ctx),
-            },
-            highlight_result.colors,
-            ctx,
-        );
     }
 
     fn update_buffer_with_parsed_tokens(
@@ -890,61 +813,6 @@ impl ChildModelHandle for ModelHandle<NotebookCommand> {
 
     fn clone_boxed(&self) -> Box<dyn ChildModelHandle> {
         Box::new(self.clone())
-    }
-}
-
-// Parse code into style ranges based on the current ANSI color and language.
-#[cfg(feature = "rich_documents")]
-async fn parse_code_into_style_ranges(
-    buffer_text: String,
-    language: String,
-    syntax_set: SyntaxSet,
-    theme: Theme,
-) -> Option<CodeHighlightResult> {
-    // Find the syntax corresponding to the input language.
-    let syntax = syntax_set.find_syntax_by_name(&language)?;
-
-    let mut h = HighlightLines::new(syntax, &theme);
-    let mut runs = Vec::new();
-
-    let mut byte_offset = 0;
-    for line in LinesWithEndings::from(&buffer_text) {
-        let ranges = h.highlight_line(line, &syntax_set).ok()?;
-
-        for (text_style, content) in ranges {
-            let text_color = text_style.foreground;
-            let text_len = content.len();
-
-            if let Some(ansi_color) = to_ansi_color(text_color) {
-                runs.push((
-                    ByteOffset::from(byte_offset)..ByteOffset::from(byte_offset + text_len),
-                    ansi_color,
-                ));
-            }
-
-            byte_offset += text_len;
-        }
-    }
-
-    Some(CodeHighlightResult {
-        origin_text: buffer_text,
-        colors: runs,
-    })
-}
-
-// We use base16 theme here so the colors could translate fully to terminal ANSI color.
-#[cfg(feature = "rich_documents")]
-pub fn to_ansi_color(color: highlighting::Color) -> Option<AnsiColorIdentifier> {
-    match color.r {
-        0x00 => Some(AnsiColorIdentifier::Black),
-        0x01 => Some(AnsiColorIdentifier::Red),
-        0x02 => Some(AnsiColorIdentifier::Green),
-        0x03 => Some(AnsiColorIdentifier::Yellow),
-        0x04 => Some(AnsiColorIdentifier::Blue),
-        0x05 => Some(AnsiColorIdentifier::Magenta),
-        0x06 => Some(AnsiColorIdentifier::Cyan),
-        0x07 => Some(AnsiColorIdentifier::White),
-        _ => None,
     }
 }
 

@@ -84,8 +84,6 @@ use crate::settings::{
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::throttle::throttle;
 use crate::ui_components::icons::{self, Icon};
-#[cfg(target_family = "wasm")]
-use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::bindings::{self, CustomAction};
 use crate::view_components::{DismissibleToast, ToastType};
 use crate::workflows::{WorkflowSource, WorkflowType};
@@ -94,10 +92,6 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{cmd_or_ctrl_shift, safe_info, send_telemetry_from_ctx};
 
 mod details_bar;
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "notebook_tests.rs"]
-mod tests;
 
 const EDIT_BUTTON_MARGIN: f32 = 6.;
 const HEADER_MARGIN: f32 = 15.;
@@ -1065,7 +1059,7 @@ impl NotebookView {
         )
     }
 
-    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+    #[allow(dead_code)]
     fn generic_telemetry_metadata(&self, ctx: &ViewContext<Self>) -> CloudObjectTelemetryMetadata {
         let notebook_data = self.active_notebook_data.as_ref(ctx);
         CloudObjectTelemetryMetadata {
@@ -1452,7 +1446,6 @@ impl NotebookView {
             );
         }
 
-        #[cfg(feature = "local_fs")]
         {
             menu_items.push(
                 MenuItemFields::new("Export")
@@ -2325,17 +2318,6 @@ impl TypedActionView for NotebookView {
                 cloud_object_type_and_id,
                 new_space,
             } => self.move_to_team_owner(*cloud_object_type_and_id, *new_space, ctx),
-            #[cfg(target_family = "wasm")]
-            NotebookAction::OpenLinkOnDesktop(url) => {
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::WebCloudObjectOpenedOnDesktop {
-                        object_metadata: self.generic_telemetry_metadata(ctx)
-                    },
-                    ctx
-                );
-                open_url_on_desktop(url);
-            }
-            #[cfg(not(target_family = "wasm"))]
             NotebookAction::OpenLinkOnDesktop(_) => {
                 // No-op when not on wasm
             }

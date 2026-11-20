@@ -17,25 +17,8 @@ pub struct DataSource {
 }
 
 impl DataSource {
-    #[cfg(all(not(target_family = "wasm"), feature = "full_text_search"))]
-    pub fn new(active_session_handle: ModelHandle<SessionSource>) -> Self {
-        if warp_core::features::FeatureFlag::UseTantivySearch.is_enabled() {
-            Self::new_full_text(active_session_handle)
-        } else {
-            Self::new_fuzzy(active_session_handle)
-        }
-    }
-
-    #[cfg(any(target_family = "wasm", not(feature = "full_text_search")))]
     pub fn new(active_session_handle: ModelHandle<SessionSource>) -> Self {
         Self::new_fuzzy(active_session_handle)
-    }
-
-    #[cfg(all(not(target_family = "wasm"), feature = "full_text_search"))]
-    fn new_full_text(active_session_handle: ModelHandle<SessionSource>) -> Self {
-        use crate::search::command_palette::navigation::search::FullTextSessionSearcher;
-        let searcher = Box::new(FullTextSessionSearcher::new(active_session_handle));
-        Self { searcher }
     }
 
     fn new_fuzzy(active_session_handle: ModelHandle<SessionSource>) -> Self {

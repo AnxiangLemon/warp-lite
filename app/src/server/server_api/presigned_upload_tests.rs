@@ -13,7 +13,6 @@ use crate::server::server_api::harness_support::{UploadField, UploadFieldValue};
 /// that exercise `FileUploadBody`, which hashes the file via `spawn_blocking`
 /// and therefore needs an actual Tokio reactor - `futures::executor::block_on`
 /// works for the other tests because they never touch Tokio's blocking pool.
-#[cfg(feature = "local_fs")]
 fn block_on_tokio<F: std::future::Future>(fut: F) -> F::Output {
     tokio::runtime::Runtime::new().unwrap().block_on(fut)
 }
@@ -35,7 +34,6 @@ fn vec_upload_body_hashes_its_buffer() {
     });
 }
 
-#[cfg(feature = "local_fs")]
 #[test]
 fn file_upload_body_hashes_without_buffering() {
     block_on_tokio(async {
@@ -76,7 +74,6 @@ fn upload_to_target_replays_headers_for_byte_uploads() {
     });
 }
 
-#[cfg(feature = "local_fs")]
 #[test]
 fn upload_file_to_target_replays_headers_sets_content_length_and_returns_checksum() {
     // mockito::Server spins its own Tokio runtime, so we build it here (on the
@@ -119,7 +116,6 @@ fn upload_file_to_target_replays_headers_sets_content_length_and_returns_checksu
     assert_eq!(checksum, encode_crc32c_base64(CRC32C.checksum(body)));
 }
 
-#[cfg(feature = "local_fs")]
 #[test]
 fn upload_file_to_target_returns_status_and_body_for_failed_uploads() {
     let tempdir = tempdir().unwrap();
@@ -257,7 +253,6 @@ fn multipart_post_requires_content_data_field() {
     });
 }
 
-#[cfg(feature = "local_fs")]
 #[test]
 fn upload_file_to_target_builds_multipart_post_and_returns_computed_crc32c() {
     let tempdir = tempdir().unwrap();

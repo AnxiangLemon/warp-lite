@@ -23,30 +23,23 @@
 use super::PendingAttachment;
 use crate::server::server_api::ai::AttachmentInput;
 
-#[cfg(feature = "local_fs")]
 mod pipeline;
-#[cfg(feature = "local_fs")]
 pub(crate) mod snapshot;
-#[cfg(feature = "local_fs")]
 pub(crate) mod touched_repos;
 
-#[cfg(feature = "local_fs")]
-#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
+#[allow(unused_imports)]
 pub use pipeline::{
     HandoffCommitFailure, HandoffCommitOutcome, HandoffCreated, HandoffPrepareError,
     HandoffPrepareInput, HandoffPresentationSnapshot, HandoffRestoration,
     HandoffTargetMaterialization, MaterializeHandoffTarget, PendingHandoff, execute_handoff,
     handoff_dispatch_error, prepare_handoff,
 };
-#[cfg(feature = "local_fs")]
-#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
+#[allow(unused_imports)]
 pub use snapshot::SnapshotUploadTarget;
-#[cfg(feature = "local_fs")]
-#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
+#[allow(unused_imports)]
 pub use touched_repos::suggest_handoff_environment;
 
 /// Prompt attachments represented for both cloud submission and local restoration.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Debug, Clone, Default)]
 pub struct HandoffLaunchAttachments {
     /// Serialized attachments sent in the cloud agent request.
@@ -58,7 +51,6 @@ pub struct HandoffLaunchAttachments {
 /// Carries the auto-submit payload for `& query` and `/handoff query`.
 /// `request_attachments` feed the spawn request while `display_attachments`
 /// are restored into the source input on failure.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Debug, Clone)]
 pub struct PendingCloudLaunch {
     /// Optional prompt submitted with the handoff.

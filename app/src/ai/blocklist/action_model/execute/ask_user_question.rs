@@ -114,7 +114,3 @@ impl Default for AskUserQuestionExecutor {
 impl Entity for AskUserQuestionExecutor {
     type Event = ();
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "ask_user_question_tests.rs"]
-mod tests;

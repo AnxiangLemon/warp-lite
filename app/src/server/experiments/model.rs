@@ -2,20 +2,12 @@
 
 use std::collections::HashSet;
 
-#[cfg(feature = "agent_runtime")]
-use anyhow::Context;
 use onboarding::ChooseHowToStartExperimentArm;
 #[cfg(test)]
 pub use tests::TestModel;
-#[cfg(feature = "agent_runtime")]
-use warp_errors::report_if_error;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::ServerExperiment;
-#[cfg(feature = "agent_runtime")]
-use crate::GlobalResourceHandlesProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::persistence::ModelEvent;
 
 /// A global model for maintaining server-side experiment state.
 pub struct ServerExperiments {
@@ -52,9 +44,6 @@ impl ServerExperiments {
             experiment.on_added_to(ctx);
         }
 
-        #[cfg(feature = "agent_runtime")]
-        self.cache_latest_state(incoming, ctx);
-        #[cfg(not(feature = "agent_runtime"))]
         {
             self.latest = incoming;
         }
@@ -81,31 +70,6 @@ impl ServerExperiments {
             (true, false) => ChooseHowToStartExperimentArm::Control,
             (false, true) => ChooseHowToStartExperimentArm::Experiment,
             _ => ChooseHowToStartExperimentArm::Unassigned,
-        }
-    }
-
-    /// Saves the latest experiment state in-memory and to the local cache.
-    #[cfg(feature = "agent_runtime")]
-    fn cache_latest_state(
-        &mut self,
-        latest: HashSet<ServerExperiment>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.latest = latest;
-
-        if let Some(model_event_sender) = GlobalResourceHandlesProvider::as_ref(ctx)
-            .get()
-            .model_event_sender
-            .as_ref()
-        {
-            let event = ModelEvent::SaveExperiments {
-                experiments: self.latest.iter().copied().collect(),
-            };
-            report_if_error!(
-                model_event_sender
-                    .send(event)
-                    .context("Unable to save experiments to sqlite")
-            );
         }
     }
 }

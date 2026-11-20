@@ -1036,23 +1036,19 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         commands.push(QUEUE.clone());
     }
 
-    if !cfg!(target_family = "wasm") {
-        commands.extend([
-            FORK.clone(),
-            FORK_AND_COMPACT.clone(),
-            CONTINUE_LOCALLY.clone(),
-        ]);
+    commands.extend([
+        FORK.clone(),
+        FORK_AND_COMPACT.clone(),
+        CONTINUE_LOCALLY.clone(),
+    ]);
 
-        if FeatureFlag::ForkFromCommand.is_enabled() {
-            commands.push(FORK_FROM);
-        }
+    if FeatureFlag::ForkFromCommand.is_enabled() {
+        commands.push(FORK_FROM);
     }
 
-    if !cfg!(target_family = "wasm") {
-        commands.extend([EDIT.clone(), EXPORT_TO_FILE.clone()]);
-    }
+    commands.extend([EDIT.clone(), EXPORT_TO_FILE.clone()]);
 
-    if FeatureFlag::ListSkills.is_enabled() && !cfg!(target_family = "wasm") {
+    if FeatureFlag::ListSkills.is_enabled() && !false {
         commands.push(EDIT_SKILL.clone());
         commands.push(INVOKE_SKILL.clone());
     }
@@ -1061,10 +1057,7 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         commands.push(CLOUD_AGENT.clone());
     }
 
-    if FeatureFlag::OzHandoff.is_enabled()
-        && FeatureFlag::HandoffLocalCloud.is_enabled()
-        && cfg!(all(feature = "local_fs", not(target_family = "wasm")))
-    {
+    if FeatureFlag::OzHandoff.is_enabled() && FeatureFlag::HandoffLocalCloud.is_enabled() && true {
         commands.push(MOVE_TO_CLOUD.clone());
     }
 
@@ -1077,13 +1070,13 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         commands.push(REWIND);
     }
 
-    if FeatureFlag::InlineRepoMenu.is_enabled() && !cfg!(target_family = "wasm") {
+    if FeatureFlag::InlineRepoMenu.is_enabled() && !false {
         commands.push(OPEN_REPO);
     }
 
     commands.push(ORCHESTRATE.clone());
 
-    if FeatureFlag::SettingsFile.is_enabled() && cfg!(feature = "local_fs") {
+    if FeatureFlag::SettingsFile.is_enabled() && true {
         commands.push(OPEN_SETTINGS_FILE);
     }
 

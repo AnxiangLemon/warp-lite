@@ -1,24 +1,10 @@
 use ai::agent::action_result::FetchConversationResult;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-#[cfg(feature = "agent_runtime")]
-use warp_errors::report_error;
-#[cfg(feature = "agent_runtime")]
-use warpui::SingletonEntity;
 use warpui::{Entity, ModelContext};
 
 use super::{ActionExecution, AnyActionExecution, ExecuteActionInput, PreprocessActionInput};
-#[cfg(feature = "agent_runtime")]
-use crate::BlocklistAIHistoryModel;
 use crate::ai::agent::AIAgentActionResultType;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::api::ServerConversationToken;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::conversation::AIConversation;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::{AIAgentActionType, conversation_yaml};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::history_model::CloudConversationData;
 
 pub struct FetchConversationExecutor;
 
@@ -32,10 +18,9 @@ impl FetchConversationExecutor {
         _input: ExecuteActionInput,
         _ctx: &mut ModelContext<Self>,
     ) -> bool {
-        cfg!(feature = "agent_runtime")
+        false
     }
 
-    #[cfg(not(feature = "agent_runtime"))]
     pub(super) fn execute(
         &mut self,
         input: ExecuteActionInput,
@@ -50,85 +35,12 @@ impl FetchConversationExecutor {
         .into()
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub(super) fn execute(
-        &mut self,
-        input: ExecuteActionInput,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Into<AnyActionExecution> + use<> {
-        let ExecuteActionInput { action, .. } = input;
-        let AIAgentActionType::FetchConversation { conversation_id } = &action.action else {
-            return ActionExecution::<Option<CloudConversationData>>::InvalidAction;
-        };
-
-        let conversation_id = conversation_id.clone();
-        let server_token = ServerConversationToken::new(conversation_id.clone());
-
-        let load_future = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-            history.load_conversation_by_server_token(&server_token, ctx)
-        });
-
-        ActionExecution::new_async(load_future, move |cloud_conversation, _ctx| {
-            // TODO(REMOTE-1203): FetchConversation can't materialize non-Oz conversation transcripts yet.
-            let conversation = cloud_conversation.and_then(|cc| match cc {
-                CloudConversationData::Oz(c) => Some(c),
-                CloudConversationData::CLIAgent(_) => {
-                    log::warn!("FetchConversation does not support CLI agent conversations");
-                    None
-                }
-            });
-            materialize_conversation(conversation.map(|c| *c), &conversation_id)
-        })
-    }
-
     pub(super) fn preprocess_action(
         &mut self,
         _input: PreprocessActionInput,
         _ctx: &mut ModelContext<Self>,
     ) -> BoxFuture<'static, ()> {
         futures::future::ready(()).boxed()
-    }
-}
-
-/// Materializes a loaded conversation's tasks into YAML files on disk.
-#[cfg(feature = "agent_runtime")]
-fn materialize_conversation(
-    conversation: Option<AIConversation>,
-    server_conversation_id: &str,
-) -> AIAgentActionResultType {
-    let Some(conversation) = conversation else {
-        log::warn!("FetchConversation: failed to load conversation {server_conversation_id}");
-        return AIAgentActionResultType::FetchConversation(FetchConversationResult::Error(
-            format!("Failed to load conversation {server_conversation_id}"),
-        ));
-    };
-
-    let tasks: Vec<warp_multi_agent_api::Task> = conversation
-        .all_tasks()
-        .filter_map(|task| task.source().cloned())
-        .collect();
-    log::info!(
-        "FetchConversation: materializing {} tasks for conversation {server_conversation_id}",
-        tasks.len(),
-    );
-    match conversation_yaml::materialize_tasks_to_yaml(&tasks) {
-        Ok(directory_path) => {
-            log::info!(
-                "FetchConversation: wrote YAML to {directory_path} \
-                 for conversation {server_conversation_id}"
-            );
-            AIAgentActionResultType::FetchConversation(FetchConversationResult::Success {
-                directory_path,
-            })
-        }
-        Err(e) => {
-            report_error!(
-                anyhow::anyhow!("{e}").context("FetchConversation: failed to materialize YAML")
-            );
-            AIAgentActionResultType::FetchConversation(FetchConversationResult::Error(format!(
-                "Failed to materialize conversation: {e}"
-            )))
-        }
     }
 }
 

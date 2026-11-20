@@ -24,11 +24,7 @@ pub struct AboutPageView {
 impl AboutPageView {
     pub fn new(_ctx: &mut ViewContext<AboutPageView>) -> Self {
         AboutPageView {
-            page: PageType::new_monolith(
-                AboutPageWidget::default(),
-                cfg!(feature = "warp_lite").then_some("关于"),
-                false,
-            ),
+            page: PageType::new_monolith(AboutPageWidget::default(), true.then_some("关于"), false),
         }
     }
 }
@@ -65,9 +61,7 @@ impl SettingsWidget for AboutPageWidget {
         appearance: &Appearance,
         _app: &AppContext,
     ) -> Box<dyn Element> {
-        if cfg!(feature = "warp_lite") {
-            return self.render_lite(appearance);
-        }
+        return self.render_lite(appearance);
         let theme = appearance.theme();
         let ui_builder = appearance.ui_builder();
 
@@ -77,7 +71,7 @@ impl SettingsWidget for AboutPageWidget {
             "bundled/svg/warp-logo-with-dark-title.svg"
         };
 
-        let version = if cfg!(feature = "warp_lite") {
+        let version = if true {
             concat!("Warp Lite ", env!("CARGO_PKG_VERSION"))
         } else {
             ChannelState::app_version().unwrap_or("v#.##.###")

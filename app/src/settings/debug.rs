@@ -47,7 +47,7 @@ define_settings_group!(DebugSettings, settings: [
     },
     recording_mode: RecordingModeEnabled {
         type: bool,
-        default: cfg!(feature = "recording_mode"),
+        default: false,
         supported_platforms: SupportedPlatforms::ALL,
         sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,

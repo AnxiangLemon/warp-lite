@@ -1,5 +1,3 @@
-#[cfg(not(feature = "warp_lite"))]
-use serde_json::Value;
 use warpui::{App, SingletonEntity};
 
 use super::Prompt;
@@ -15,58 +13,6 @@ fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-}
-
-#[test]
-// Legacy prompt configs do not have git diff stats, so it should be added after normalization.
-// `did_separate_git_diff_stats` is set to `false`.
-#[cfg(not(feature = "warp_lite"))]
-fn test_prompt_config_adds_git_diff_stats_for_legacy_config() {
-    let config = PromptConfiguration::from_chips(
-        [
-            ContextChipKind::WorkingDirectory,
-            ContextChipKind::ShellGitBranch,
-        ],
-        false,
-        WarpPromptSeparator::None,
-    );
-    let mut serialized = serde_json::to_value(config).expect("serialize prompt config");
-
-    let Value::Object(ref mut map) = serialized else {
-        panic!("expected object");
-    };
-    map.remove("did_separate_git_diff_stats");
-
-    let legacy_config: PromptConfiguration =
-        serde_json::from_value(serialized).expect("deserialize legacy config");
-    let normalized = legacy_config.normalize_custom_prompt_config();
-
-    assert_eq!(
-        normalized.chip_kinds(),
-        vec![
-            ContextChipKind::WorkingDirectory,
-            ContextChipKind::ShellGitBranch,
-            ContextChipKind::GitDiffStats,
-        ]
-    );
-}
-
-#[test]
-// Ensure that prompt configs don't re-insert git diff stats if they were explicitly removed.
-// `did_separate_git_diff_stats` is set to `true`.
-#[cfg(not(feature = "warp_lite"))]
-fn test_prompt_config_after_nomalization() {
-    let config = PromptConfiguration::from_chips(
-        [ContextChipKind::ShellGitBranch],
-        false,
-        WarpPromptSeparator::None,
-    );
-    let normalized = config.normalize_custom_prompt_config();
-
-    assert_eq!(
-        normalized.chip_kinds(),
-        vec![ContextChipKind::ShellGitBranch]
-    );
 }
 
 #[test]
@@ -120,7 +66,6 @@ fn test_prompt_settings() {
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn lite_prompt_omits_git_even_from_saved_custom_configuration() {
     let config = PromptConfiguration::from_chips(
         [
@@ -155,7 +100,6 @@ fn lite_prompt_omits_git_even_from_saved_custom_configuration() {
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn lite_default_prompt_keeps_local_terminal_context() {
     let chips = PromptConfiguration::default_prompt().chip_kinds();
     assert!(chips.contains(&ContextChipKind::WorkingDirectory));

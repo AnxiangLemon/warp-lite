@@ -49,12 +49,6 @@ use super::{
 };
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::channel::{Channel, ChannelState};
-#[cfg(feature = "agent_runtime")]
-use crate::context_chips::ChipAvailability;
-#[cfg(feature = "agent_runtime")]
-use crate::context_chips::prompt::Prompt;
-#[cfg(feature = "agent_runtime")]
-use crate::context_chips::prompt::PromptEvent;
 use crate::context_chips::renderer::{ChipDragState, Renderer as ContextChipRenderer};
 use crate::drive::settings::WarpDriveSettings;
 use crate::editor::{
@@ -92,10 +86,8 @@ use crate::ui_components::color_dot::{TAB_COLOR_OPTIONS, render_color_dot};
 use crate::ui_components::icons::Icon;
 use crate::user_config::WarpConfig;
 use crate::util::bindings;
-#[cfg(all(feature = "warp_lite", not(target_family = "wasm")))]
-use crate::view_components::FilterableDropdownEvent;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme};
-use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown};
+use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown, FilterableDropdownEvent};
 use crate::window_settings::{
     BackgroundBlurRadius, BackgroundBlurTexture, BackgroundOpacity, LeftPanelVisibilityAcrossTabs,
     OpenWindowsAtCustomSize, WindowSettings, WindowSettingsChangedEvent, ZoomLevel,
@@ -294,24 +286,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         )),
         context,
         flags::LEFT_PANEL_VISIBILITY_ACROSS_TABS_FLAG,
-    ));
-
-    toggle_binding_pairs.push(ToggleSettingActionPair::new(
-        "agent font matching terminal font",
-        builder(SettingsAction::AppearancePageToggle(
-            AppearancePageAction::ToggleMatchAIToTerminalFontFamily,
-        )),
-        context,
-        flags::MATCH_AI_FONT_TO_TERMINAL_FONT_FLAG,
-    ));
-
-    toggle_binding_pairs.push(ToggleSettingActionPair::new(
-        "notebook font size matching terminal font size",
-        builder(SettingsAction::AppearancePageToggle(
-            AppearancePageAction::ToggleMatchNotebookToMonospaceFontSize,
-        )),
-        context,
-        flags::MATCH_NOTEBOOK_FONT_SIZE_TO_TERMINAL_FONT_SIZE_FLAG,
     ));
 
     toggle_binding_pairs.push(
@@ -600,7 +574,6 @@ pub struct AppearanceSettingsPageView {
     zoom_level_dropdown: ViewHandle<Dropdown<AppearancePageAction>>,
     zoom_reset_button_mouse_state: MouseStateHandle,
     available_families: HashMap<String, (Option<FamilyId>, FontType)>,
-    #[cfg(all(feature = "warp_lite", not(target_family = "wasm")))]
     system_fonts_requested: bool,
     view_font_type: FontType,
     alt_screen_padding_editor: ViewHandle<EditorView>,
@@ -1007,11 +980,6 @@ impl AppearanceSettingsPageView {
             ctx.notify();
         });
 
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            ctx.subscribe_to_model(&Prompt::handle(ctx), Self::handle_prompt_update);
-        }
-
         let ligature_settings_handle = LigatureSettings::handle(ctx);
         ctx.subscribe_to_model(&ligature_settings_handle, |_, _, _, ctx| ctx.notify());
 
@@ -1104,14 +1072,6 @@ impl AppearanceSettingsPageView {
             me.handle_tab_settings_event(event, ctx)
         });
 
-        // we need to update the switch if the setting gets changed elsewhere, like command palette
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            ctx.subscribe_to_model(&AppEditorSettings::handle(ctx), |_, _, _, ctx| {
-                ctx.notify();
-            });
-        }
-
         let line_height_editor = Self::editor(
             |me, event, ctx| me.handle_line_editor_event(event, ctx),
             &format!("{line_height_ratio}"),
@@ -1157,14 +1117,13 @@ impl AppearanceSettingsPageView {
         // Don't load all available system fonts in integration tests; we don't
         // have any integration tests which interact with the font dropdown, and
         // loading them in the background slows down test execution.
-        if !cfg!(feature = "warp_lite") && ChannelState::channel() != Channel::Integration {
+        if !true && ChannelState::channel() != Channel::Integration {
             // There's no such thing as a "system font" on the web, so the
             // `all_system_fonts` API doesn't exist.
-            #[cfg(not(target_family = "wasm"))]
             {
-                let all_system_fonts =
-                    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, ctx| {
-                        font_cache.all_system_fonts(!cfg!(feature = "warp_lite"), ctx)
+                let all_system_fonts = warpui::fonts::Cache::handle(ctx)
+                    .update(ctx, |font_cache, ctx| {
+                        font_cache.all_system_fonts(!true, ctx)
                     });
                 ctx.spawn(all_system_fonts, Self::set_system_fonts);
             }
@@ -1192,7 +1151,6 @@ impl AppearanceSettingsPageView {
             dropdown
         });
 
-        #[cfg(all(feature = "warp_lite", not(target_family = "wasm")))]
         for dropdown in [&font_family_dropdown, &ai_font_family_dropdown] {
             ctx.subscribe_to_view(dropdown, |me, _, event, ctx| {
                 if matches!(event, FilterableDropdownEvent::ToggleExpanded) {
@@ -1389,10 +1347,6 @@ impl AppearanceSettingsPageView {
         let input_type = InputSettings::as_ref(ctx).input_type(ctx);
         let input_type_radio_state = RadioButtonStateHandle::default();
         input_type_radio_state.set_selected_idx(input_type as usize);
-        #[cfg(feature = "agent_runtime")]
-        let header_toolbar_inline_editor = (!cfg!(feature = "warp_lite"))
-            .then(|| ctx.add_typed_action_view(HeaderToolbarInlineEditor::new));
-        #[cfg(not(feature = "agent_runtime"))]
         let header_toolbar_inline_editor = None;
 
         ctx.subscribe_to_model(&GPUSettings::handle(ctx), |me, _, _, ctx| {
@@ -1431,7 +1385,6 @@ impl AppearanceSettingsPageView {
             zoom_level_dropdown: Self::build_zoom_level_dropdown(ctx),
             zoom_reset_button_mouse_state: MouseStateHandle::default(),
             available_families: Default::default(),
-            #[cfg(all(feature = "warp_lite", not(target_family = "wasm")))]
             system_fonts_requested: false,
             view_font_type: Default::default(),
             color_picker_dot_states: (0..directory_tab_colors(ctx).len())
@@ -1447,15 +1400,13 @@ impl AppearanceSettingsPageView {
             context_chips,
             ps1_grid_info: None,
         };
-        if cfg!(feature = "warp_lite") {
-            view.update_font_dropdown(ctx);
-        }
+        view.update_font_dropdown(ctx);
         view.refresh_rendering_dropdowns(ctx);
         view
     }
 
     fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
-        if cfg!(feature = "warp_lite") || !cfg!(feature = "agent_runtime") {
+        if true || !false {
             return Self::build_lite_page();
         }
         let mut categories = vec![Category::new(
@@ -1525,17 +1476,12 @@ impl AppearanceSettingsPageView {
         // of the corresponding tab (not on transient login/AI state), so the
         // section stays stable regardless of when the page is built.
         let mut tools_panel_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-        if cfg!(feature = "local_fs") {
-            tools_panel_widgets.push(Box::new(ToolsPanelProjectExplorerWidget::default()));
-        }
-        if !cfg!(feature = "warp_lite") && FeatureFlag::AgentViewConversationListView.is_enabled() {
+        tools_panel_widgets.push(Box::new(ToolsPanelProjectExplorerWidget::default()));
+        if !true && FeatureFlag::AgentViewConversationListView.is_enabled() {
             tools_panel_widgets.push(Box::new(ToolsPanelConversationHistoryWidget::default()));
         }
-        if cfg!(feature = "local_fs") && FeatureFlag::GlobalSearch.is_enabled() {
+        if true && FeatureFlag::GlobalSearch.is_enabled() {
             tools_panel_widgets.push(Box::new(ToolsPanelGlobalSearchWidget::default()));
-        }
-        if !cfg!(feature = "warp_lite") {
-            tools_panel_widgets.push(Box::new(ToolsPanelWarpDriveWidget::default()));
         }
         if !tools_panel_widgets.is_empty() {
             categories.push(Category::new("Tools panel", tools_panel_widgets));
@@ -1572,10 +1518,6 @@ impl AppearanceSettingsPageView {
         let font_settings = FontSettings::as_ref(ctx);
         let mut text_settings_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(TerminalFontWidget::default())];
-        if !cfg!(feature = "warp_lite") {
-            text_settings_widgets.push(Box::new(AIFontWidget::default()));
-            text_settings_widgets.push(Box::new(NotebookFontSizeWidget::default()));
-        }
         if font_settings
             .use_thin_strokes
             .is_supported_on_current_platform()
@@ -1610,7 +1552,7 @@ impl AppearanceSettingsPageView {
         let tab_settings = TabSettings::as_ref(ctx);
         let mut tab_settings_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(TabIndicatorWidget::default())];
-        if !cfg!(feature = "warp_lite") && !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
+        if !true && !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
             tab_settings_widgets.push(Box::new(CodeReviewButtonWidget::default()));
         }
         if FeatureFlag::FullScreenZenMode.is_enabled()
@@ -1633,11 +1575,6 @@ impl AppearanceSettingsPageView {
             tab_settings_widgets.push(Box::new(
                 HideTitleBarSearchBarInVerticalTabsWidget::default(),
             ));
-            if !cfg!(feature = "warp_lite") {
-                tab_settings_widgets.push(Box::new(
-                    UseLatestUserPromptAsConversationTitleInTabNamesWidget::default(),
-                ));
-            }
             if FeatureFlag::ConfigurableToolbar.is_enabled() {
                 tab_settings_widgets.push(Box::new(EditToolbarWidget));
             }
@@ -1768,36 +1705,9 @@ impl AppearanceSettingsPageView {
         ctx.notify();
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn get_context_chip_renderers(app: &AppContext) -> Vec<ContextChipRenderer> {
-        if cfg!(feature = "warp_lite") {
-            return Vec::new();
-        }
-        let appearance = Appearance::as_ref(app);
-        let prompt = Prompt::as_ref(app);
-        prompt
-            .chip_kinds()
-            .into_iter()
-            .filter_map(|kind| {
-                ContextChipRenderer::default_from_kind(kind, ChipAvailability::Enabled, appearance)
-            })
-            .collect()
-    }
-
-    #[cfg(not(feature = "agent_runtime"))]
     fn get_context_chip_renderers(app: &AppContext) -> Vec<ContextChipRenderer> {
         let _ = app;
         Vec::new()
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_prompt_update(
-        &mut self,
-        _prompt: ModelHandle<Prompt>,
-        _event: &PromptEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.context_chips = Self::get_context_chip_renderers(ctx);
     }
 
     fn default_font_item<V>(
@@ -2339,7 +2249,6 @@ impl AppearanceSettingsPageView {
         ctx.notify();
     }
 
-    #[cfg(all(feature = "warp_lite", not(target_family = "wasm")))]
     fn request_system_fonts(&mut self, ctx: &mut ViewContext<Self>) {
         if self.system_fonts_requested || ChannelState::channel() == Channel::Integration {
             return;
@@ -2351,7 +2260,6 @@ impl AppearanceSettingsPageView {
         ctx.spawn(fonts, Self::set_system_fonts);
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn set_system_fonts(
         &mut self,
         available_families: Vec<(Option<FamilyId>, FontInfo)>,
@@ -3122,11 +3030,7 @@ impl SettingsWidget for ThemeSelectWidget {
     type View = AppearanceSettingsPageView;
 
     fn search_terms(&self) -> &str {
-        if cfg!(feature = "warp_lite") {
-            "sync with os theme themes color colors customize"
-        } else {
-            "sync with os theme themes background backgrounds color colors customize"
-        }
+        "sync with os theme themes color colors customize"
     }
 
     fn render(
@@ -3192,23 +3096,9 @@ impl SettingsWidget for ThemeSelectWidget {
                     .finish(),
                 None,
             ));
-        if !cfg!(feature = "warp_lite") {
-            content.add_child(
-                appearance
-                    .ui_builder()
-                    .span(super::lite_i18n::label(
-                        "Automatically switch between light and dark themes when your system does.",
-                    ))
-                    .with_style(
-                        UiComponentStyles::default().set_margin(Coords::default().bottom(10.)),
-                    )
-                    .build()
-                    .finish(),
-            );
-        }
         content.add_child(
             Container::new(theme_picker)
-                .with_margin_top(if cfg!(feature = "warp_lite") { 12. } else { 0. })
+                .with_margin_top(if true { 12. } else { 0. })
                 .with_margin_bottom(25.)
                 .finish(),
         );
@@ -5852,6 +5742,6 @@ impl From<ViewHandle<AppearanceSettingsPageView>> for SettingsPageViewHandle {
     }
 }
 
-#[cfg(all(test, feature = "warp_lite"))]
+#[cfg(test)]
 #[path = "appearance_page_tests.rs"]
 mod tests;

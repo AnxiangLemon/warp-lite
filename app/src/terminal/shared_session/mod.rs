@@ -1,68 +1,20 @@
-#[cfg(feature = "agent_runtime")]
-use byte_unit::Byte;
-#[cfg(feature = "agent_runtime")]
-use instant::Duration;
 use serde::{Deserialize, Serialize};
 use session_sharing_protocol::common::{Role, SessionId};
-#[cfg(feature = "agent_runtime")]
-use session_sharing_protocol::common::{Scrollback, ScrollbackBlock};
 use session_sharing_protocol::sharer::SessionSourceType;
 use warpui::id;
 use warpui::keymap::ContextPredicate;
-#[cfg(feature = "agent_runtime")]
-use warpui::{AppContext, WindowId};
 
 use super::GridType;
-#[cfg(feature = "agent_runtime")]
-use super::TerminalModel;
-#[cfg(feature = "agent_runtime")]
-use super::model::block::SerializedBlock;
 use super::model::terminal_model::BlockIndex;
 use crate::channel::{Channel, ChannelState};
 use crate::editor::{InteractionState, ReplicaId};
 use crate::features::FeatureFlag;
 
-#[cfg(feature = "agent_runtime")]
-pub mod ai_agent;
-#[cfg(feature = "agent_runtime")]
-pub mod manager;
-#[cfg(feature = "agent_runtime")]
-pub mod network;
-#[cfg(feature = "agent_runtime")]
-pub mod participant_avatar_view;
-#[cfg(feature = "agent_runtime")]
-pub mod permissions_manager;
-#[cfg(feature = "agent_runtime")]
-pub mod presence_manager;
 pub mod render_util;
-#[cfg(feature = "agent_runtime")]
-pub mod replay_agent_conversations;
-#[cfg(feature = "agent_runtime")]
-pub mod role_change_modal;
-#[cfg(feature = "agent_runtime")]
-mod selections;
 pub mod settings;
-#[cfg(feature = "agent_runtime")]
-pub mod share_modal;
-#[cfg(feature = "agent_runtime")]
-pub(super) mod shared_handlers;
-#[cfg(feature = "agent_runtime")]
-pub mod sharer;
-#[cfg(feature = "agent_runtime")]
-pub mod viewer;
-
-#[cfg(all(test, feature = "agent_runtime"))]
-pub use tests::MAX_BYTES_SHAREABLE;
 
 /// The toast copy when copying a shared session link.
 pub const COPY_LINK_TEXT: &str = "Sharing link copied";
-
-/// Throttle period for selection updates. We throttle instead of debounce because we want
-/// to send selections even when it updates fast, so it appears live.
-/// Our throttle implementation throttles on the trailing edge (does not drop messages at the end, so the
-/// most up to date will always be sent after some delay)
-#[cfg(feature = "agent_runtime")]
-const SELECTION_THROTTLE_PERIOD: Duration = Duration::from_millis(20);
 
 /// `SessionSourceType` paired with the orchestrator `task_id` that rides
 /// on the `source_task_id` sidecar.
@@ -249,80 +201,6 @@ pub enum SharedSessionScrollbackType {
     All,
 }
 
-#[cfg(feature = "agent_runtime")]
-impl SharedSessionScrollbackType {
-    /// Returns the set of scrollback that adheres to the scrollback type.
-    /// Note that some blocks might not actually be included in the scrollback
-    /// even if they were specified as part of the scrollback type.
-    /// For example, if the [`Self::All]` variant is used, restored blocks
-    /// _won't_ be included in scrollback, and neither will hidden active blocks.
-    fn to_scrollback(self, model: &TerminalModel) -> Scrollback {
-        let first_block_index = self.first_block_index(model);
-        let blocks = model
-            .block_list()
-            .blocks()
-            .iter()
-            .skip(first_block_index.into())
-            .filter(|block| {
-                block.is_scrollback_block_for_shared_session(model.block_list().transcript_scope())
-            })
-            .filter_map(|block| {
-                let serialized_block: SerializedBlock = block.into();
-                let bytes = serde_json::to_vec(&serialized_block);
-                bytes.ok().map(|raw| ScrollbackBlock { raw })
-            })
-            .collect();
-
-        let is_alt_screen_active = model.is_alt_screen_active();
-
-        Scrollback {
-            blocks,
-            is_alt_screen_active,
-        }
-    }
-
-    /// Returns the first block index that will be used for scrollback.
-    pub fn first_block_index(self, model: &TerminalModel) -> BlockIndex {
-        match self {
-            Self::None => model.block_list().active_block_index(),
-            Self::FromBlock { block_index } => model
-                .block_list()
-                .blocks()
-                .iter()
-                .skip(block_index.into())
-                .find(|block| {
-                    block.is_scrollback_block_for_shared_session(
-                        model.block_list().transcript_scope(),
-                    )
-                })
-                .map_or(model.block_list().active_block_index(), |block| {
-                    block.index()
-                }),
-            Self::All => Self::FromBlock {
-                block_index: BlockIndex::zero(),
-            }
-            .first_block_index(model),
-        }
-    }
-}
-
-#[cfg(all(not(test), feature = "agent_runtime"))]
-pub fn max_session_size(window_id: WindowId, app: &AppContext) -> Byte {
-    use warpui::SingletonEntity;
-
-    use crate::workspaces::user_workspaces::UserWorkspaces;
-    UserWorkspaces::as_ref(app)
-        .team_for_window(window_id)
-        .and_then(|team| team.billing_metadata.tier.session_sharing_policy)
-        .map(|policy| Byte::from_u64(policy.max_session_size))
-        .unwrap_or(Byte::from_u64_with_unit(100, byte_unit::Unit::MB).unwrap())
-}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-pub fn max_session_size(_window_id: WindowId, _app: &AppContext) -> Byte {
-    Byte::from_u64(MAX_BYTES_SHAREABLE as u64)
-}
-
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]
 pub enum SharedSessionActionSource {
     /// From right-click menu in blocklist
@@ -363,7 +241,7 @@ pub fn join_native_intent(session_id: &SessionId) -> String {
 pub fn join_link(session_id: &SessionId) -> String {
     // For non-bundled builds against the staging server, use the native app intent
     // because the staging web URL won't resolve to a local build.
-    let use_web_url = !ChannelState::uses_staging_server() || cfg!(feature = "release_bundle");
+    let use_web_url = !ChannelState::uses_staging_server() || false;
 
     let mut link = if use_web_url {
         format!("{}/session/{}", ChannelState::server_root_url(), session_id,)
@@ -391,36 +269,6 @@ pub fn connect_endpoint(path: String) -> Option<String> {
         }
     }
     Some(format!("{base}{path}"))
-}
-
-/// The event number for events sent to the server. The newtype
-/// ensures that events are incremented correctly.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-#[cfg(feature = "agent_runtime")]
-struct EventNumber(usize);
-
-#[cfg(feature = "agent_runtime")]
-impl EventNumber {
-    fn new() -> Self {
-        Self(0)
-    }
-
-    /// Returns the current event number and increments
-    /// it for the next usage. The event number returned
-    /// is the event number that should be used for the next
-    /// event to send to the server.
-    pub fn advance(&mut self) -> usize {
-        let next = self.0;
-        self.0 += 1;
-        next
-    }
-}
-
-#[cfg(feature = "agent_runtime")]
-impl From<EventNumber> for usize {
-    fn from(value: EventNumber) -> Self {
-        value.0
-    }
 }
 
 impl From<GridType> for session_sharing_protocol::common::GridType {
@@ -468,19 +316,3 @@ impl From<&Role> for InteractionState {
         }
     }
 }
-
-/// Decode scrollback blocks from their JSON wire format into [`SerializedBlock`]s.
-///
-/// Blocks that fail to deserialize are silently dropped.
-#[cfg(feature = "agent_runtime")]
-pub(crate) fn decode_scrollback(scrollback: &Scrollback) -> Vec<SerializedBlock> {
-    scrollback
-        .blocks
-        .iter()
-        .filter_map(|block| serde_json::from_slice(&block.raw).ok())
-        .collect()
-}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "mod_tests.rs"]
-mod tests;

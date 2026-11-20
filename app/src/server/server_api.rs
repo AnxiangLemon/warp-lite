@@ -1,7 +1,6 @@
 pub mod ai;
 pub mod auth;
 pub mod block;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod download;
 pub mod factory;
 pub mod harness_support;
@@ -12,8 +11,6 @@ pub mod object;
 pub(crate) mod presigned_upload;
 pub mod referral;
 pub mod team;
-#[cfg(feature = "tui")]
-pub mod tui_onboarding;
 pub mod workspace;
 
 use std::ops::Deref;
@@ -37,8 +34,6 @@ use referral::ReferralsClient;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use team::TeamClient;
-#[cfg(feature = "tui")]
-use tui_onboarding::TuiOnboardingClient;
 use url::Url;
 use warp_core::context_flag::ContextFlag;
 use warp_core::telemetry::TelemetryEvent;
@@ -67,8 +62,6 @@ use crate::auth::auth_manager::AuthManager;
 use crate::auth::auth_state::AuthState;
 use crate::server::telemetry::TelemetryApi;
 use crate::settings::PrivacySettingsSnapshot;
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view;
 
 pub const FETCH_CHANNEL_VERSIONS_TIMEOUT: std::time::Duration = Duration::from_secs(60);
 #[derive(Serialize)]
@@ -252,7 +245,6 @@ impl AIApiError {
             return AIApiError::Transport(err);
         }
         if err.is_decode() {
-            #[cfg(not(target_family = "wasm"))]
             {
                 use std::error::Error as _;
                 let mut source = err.source();
@@ -313,11 +305,6 @@ impl AIApiError {
             reqwest_eventsource::Error::Transport(err) => Self::from_transport_error(err),
             err => AIApiError::Stream {
                 stream_type,
-                // On WASM, `reqwest_eventsource::Error` doesn't implement `Into<anyhow::Error>` or
-                // `Send` because it may contain a `wasm_bindgen` JS value.
-                #[cfg(target_family = "wasm")]
-                source: anyhow!("{err:#?}"),
-                #[cfg(not(target_family = "wasm"))]
                 source: anyhow!(err),
             },
         }
@@ -409,22 +396,14 @@ impl ServerApi {
         iap_state: Option<Arc<IapState>>,
         ctx: &mut ModelContext<ServerApiProvider>,
     ) -> Self {
-        #[cfg(feature = "cloud_services")]
-        let mut client = http_client::Client::new();
-        #[cfg(not(feature = "cloud_services"))]
         let mut client = http_client::Client::new_offline();
         let iap_token_provider = iap_state.map(|state| {
             client.set_iap_token_provider(state.clone());
             state as Arc<dyn http_client::iap::IapTokenProvider>
         });
         let telemetry_api = TelemetryApi::new();
-        #[cfg(feature = "cloud_services")]
-        let mut telemetry_api = telemetry_api;
         if ContextFlag::NetworkLogConsole.is_enabled() {
             NetworkLogModel::handle(ctx).update(ctx, |model, model_ctx| {
-                #[cfg(feature = "cloud_services")]
-                model.install_on_clients([&mut client, &mut telemetry_api.client], model_ctx);
-                #[cfg(not(feature = "cloud_services"))]
                 model.install_on_clients([&mut client], model_ctx);
             });
         }
@@ -446,12 +425,7 @@ impl ServerApi {
         iap_token_provider: Option<Arc<dyn http_client::iap::IapTokenProvider>>,
         telemetry_api: TelemetryApi,
     ) -> Self {
-        let graphql_routing = GraphqlRoutingConfig {
-            #[cfg(feature = "agent_mode_evals")]
-            path_prefix: Some("/agent-mode-evals".to_string()),
-            #[cfg(not(feature = "agent_mode_evals"))]
-            path_prefix: None,
-        };
+        let graphql_routing = GraphqlRoutingConfig { path_prefix: None };
         let authenticated_graphql = AuthenticatedGraphqlConfig::default();
         let base_client = Arc::new(BaseClient::new(
             client,
@@ -470,32 +444,13 @@ impl ServerApi {
         }
     }
 
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     fn new_for_test() -> Self {
         let (tx, _) = async_channel::unbounded();
         let auth_state = Arc::new(AuthState::new_for_test());
         let client = Arc::new(http_client::Client::new_for_test());
 
         Self::new_with_parts(client, auth_state, tx, None, None, TelemetryApi::new())
-    }
-
-    #[cfg(all(test, feature = "skip_login"))]
-    fn new_for_test_with_bearer_token(
-        bearer_token: Option<String>,
-        event_sender: async_channel::Sender<AuthEvent>,
-    ) -> Self {
-        let auth_state = Arc::new(AuthState::new_logged_out_for_test());
-        if let Some(bearer_token) = bearer_token {
-            auth_state.set_remote_server_bearer_token(bearer_token);
-        }
-        Self::new_with_parts(
-            Arc::new(http_client::Client::new_for_test()),
-            auth_state,
-            event_sender,
-            None,
-            None,
-            TelemetryApi::new(),
-        )
     }
 
     /// Sets the ambient agent task ID to be sent with all subsequent requests.
@@ -1050,19 +1005,10 @@ impl ServerApi {
     ) -> Result<generate_am_query_suggestions::GenerateAMQuerySuggestionsResponse, AIApiError> {
         let auth_token = self.get_or_refresh_access_token().await?;
 
-        cfg_if::cfg_if! {
-            if #[cfg(feature = "agent_mode_evals")] {
-                let url = format!(
-                    "{}/agent-mode-evals/generate_am_query_suggestions",
-                    ChannelState::server_root_url()
-                );
-            } else {
-                let url = format!(
-                    "{}/ai/generate_am_query_suggestions",
-                    ChannelState::server_root_url()
-                );
-            }
-        }
+        let url = format!(
+            "{}/ai/generate_am_query_suggestions",
+            ChannelState::server_root_url()
+        );
 
         let request_builder = self.base_client.http_client().post(url);
         let response = if let Some(token) = auth_token.as_bearer_token() {
@@ -1273,7 +1219,6 @@ pub struct ServerApiProvider {
 
 impl ServerApiProvider {
     /// Constructs a new ServerApiProvider.
-    #[cfg_attr(target_family = "wasm", allow(unused_variables))]
     pub fn new(
         auth_state: Arc<AuthState>,
         agent_source: Option<ai::AgentSource>,
@@ -1339,13 +1284,10 @@ impl ServerApiProvider {
         ServerExperiments::handle(ctx).update(ctx, |state, ctx| {
             state.apply_latest_state(experiments, ctx);
         });
-
-        #[cfg(feature = "agent_runtime")]
-        settings_view::handle_experiment_change(ctx);
     }
 
     /// Constructs a new SeverApiProvider for tests.
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub fn new_for_test() -> Self {
         let server_api = Arc::new(ServerApi::new_for_test());
         let auth_client = Arc::new(AuthClientImpl::new(server_api.base_client.clone()));
@@ -1380,10 +1322,6 @@ impl ServerApiProvider {
     pub fn get_team_client(&self) -> Arc<dyn TeamClient> {
         self.server_api.clone()
     }
-    #[cfg(feature = "tui")]
-    pub fn get_tui_onboarding_client(&self) -> Arc<dyn TuiOnboardingClient> {
-        self.server_api.clone()
-    }
 
     pub fn get_ai_client(&self) -> Arc<dyn AIClient> {
         self.server_api.clone()
@@ -1401,7 +1339,6 @@ impl ServerApiProvider {
         self.server_api.clone()
     }
 
-    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     pub fn get_managed_mcp_client(&self) -> Arc<dyn ManagedMcpClient> {
         self.server_api.clone()
     }
@@ -1416,7 +1353,6 @@ impl ServerApiProvider {
         self.server_api.owned_http_client()
     }
 
-    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     pub fn get_harness_support_client(&self) -> Arc<dyn harness_support::HarnessSupportClient> {
         self.server_api.clone()
     }

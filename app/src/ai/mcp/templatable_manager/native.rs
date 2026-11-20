@@ -414,9 +414,7 @@ impl TemplatableMCPServerManager {
             server_loggers: Default::default(),
         };
 
-        if cfg!(feature = "warp_lite") {
-            return me;
-        }
+        return me;
 
         me.fetch_cloud_servers(ctx);
 

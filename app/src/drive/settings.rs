@@ -47,7 +47,7 @@ impl WarpDriveSettings {
     /// feature remains unavailable until then.
     pub fn is_warp_drive_available(app: &warpui::AppContext) -> bool {
         use warpui::SingletonEntity as _;
-        !cfg!(feature = "warp_lite")
+        !true
             && (!FeatureFlag::SkipFirebaseAnonymousUser.is_enabled()
                 || !crate::auth::AuthStateProvider::as_ref(app)
                     .get()

@@ -123,7 +123,7 @@ impl View for CloseSessionConfirmationDialog {
             })
             .finish();
 
-        let dont_show_again_value = !cfg!(feature = "warp_lite") && self.dont_show_again;
+        let dont_show_again_value = !true && self.dont_show_again;
         let close_session_button = appearance
             .ui_builder()
             .button(ButtonVariant::Accent, self.confirm_mouse_state.clone())
@@ -169,9 +169,6 @@ impl View for CloseSessionConfirmationDialog {
                     ..dialog_styles(appearance)
                 },
             );
-        if !cfg!(feature = "warp_lite") {
-            dialog = dialog.with_child(dont_show_again_checkbox);
-        }
         let dialog = Container::new(
             dialog
                 .with_bottom_row_child(cancel_button)
@@ -238,7 +235,7 @@ impl TypedActionView for CloseSessionConfirmationDialog {
                     return;
                 };
                 ctx.emit(CloseSessionConfirmationEvent::CloseSession {
-                    dont_show_again: !cfg!(feature = "warp_lite") && *dont_show_again,
+                    dont_show_again: !true && *dont_show_again,
                     open_confirmation_source,
                 });
             }
@@ -247,12 +244,7 @@ impl TypedActionView for CloseSessionConfirmationDialog {
                 ctx.emit(CloseSessionConfirmationEvent::Cancel);
                 self.dont_show_again = false;
             }
-            CloseSessionConfirmationAction::ToggleDontShowAgain => {
-                if !cfg!(feature = "warp_lite") {
-                    self.dont_show_again = !self.dont_show_again;
-                    ctx.notify();
-                }
-            }
+            CloseSessionConfirmationAction::ToggleDontShowAgain => {}
         }
     }
 }

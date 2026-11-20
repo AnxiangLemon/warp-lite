@@ -5,8 +5,6 @@ use std::time::Duration;
 
 use ::settings::{Setting, ToggleableSetting};
 use lazy_static::lazy_static;
-#[cfg(feature = "agent_runtime")]
-use strum::IntoEnumIterator;
 use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
 use warp_core::semantic_selection::{
@@ -35,14 +33,12 @@ use {
 };
 
 use super::keybindings::KeyBindingModifyingState;
-#[cfg(feature = "local_tty")]
-use super::settings_page::render_sub_sub_header;
 use super::settings_page::{
     AdditionalInfo, CONTENT_FONT_SIZE, Category, HEADER_PADDING, LocalOnlyIconState, MatchData,
     PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
     TOGGLE_BUTTON_RIGHT_PADDING, ToggleState, add_setting, build_reset_button,
     build_toggle_element, render_body_item, render_body_item_label, render_dropdown_item,
-    render_dropdown_item_label, render_local_only_icon,
+    render_dropdown_item_label, render_local_only_icon, render_sub_sub_header,
 };
 use super::{
     DisplayCount, SettingsAction, SettingsSection, ToggleSettingActionPair, features, flags,
@@ -61,8 +57,6 @@ use crate::search::command_search::settings::{
     CommandSearchSettings, ShowGlobalWorkflowsInUniversalSearch,
 };
 use crate::server::telemetry::TelemetryEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::AISettingsChangedEvent;
 use crate::settings::ai::AISettings;
 use crate::settings::native_preference::{NativePreferenceSettings, UserNativePreference};
 use crate::settings::{
@@ -90,13 +84,10 @@ use crate::terminal::input::OPEN_COMPLETIONS_KEYBINDING_NAME;
 use crate::terminal::keys_settings::{
     ActivationHotkeyEnabled, CtrlTabBehaviorSetting, KeysSettings, KeysSettingsChangedEvent,
 };
-#[cfg(feature = "local_tty")]
-use crate::terminal::session_settings::StartupShellOverride;
-#[cfg(feature = "local_tty")]
-use crate::terminal::session_settings::WorkingDirectoryConfig;
 use crate::terminal::session_settings::{
     Notifications, NotificationsMode, NotificationsSettings, SessionSettings,
-    SessionSettingsChangedEvent, ShouldConfirmCloseSession,
+    SessionSettingsChangedEvent, ShouldConfirmCloseSession, StartupShellOverride,
+    WorkingDirectoryConfig,
 };
 use crate::terminal::settings::{
     AsyncFindEnabled, MaximumGridSize, Osc52ClipboardAccess, Osc52ClipboardAccessSetting,
@@ -104,8 +95,6 @@ use crate::terminal::settings::{
 };
 use crate::terminal::{BlockListSettings, PreserveInputFocusOnBlockSelection, SnackbarEnabled};
 use crate::undo_close::UndoCloseSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::util::bindings::{
     keybinding_name_to_display_string, reset_keybinding_to_default, set_custom_keybinding,
 };
@@ -340,21 +329,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     );
     toggle_binding_pairs.push(
         ToggleSettingActionPair::new(
-            "agent task completion notifications",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleAgentTaskCompletedNotifications,
-            )),
-            &(context.to_owned() & id!(flags::NOTIFICATIONS_CONTEXT_FLAG)),
-            flags::AGENT_TASK_COMPLETED_NOTIFICATIONS_FLAG,
-        )
-        .is_supported_on_current_platform(
-            SessionSettings::as_ref(app)
-                .notifications
-                .is_supported_on_current_platform(),
-        ),
-    );
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
             "needs-attention notifications",
             builder(SettingsAction::FeaturesPageToggle(
                 FeaturesPageAction::ToggleNeedsAttentionNotifications,
@@ -384,17 +358,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
                 .is_supported_on_current_platform(),
         ),
     );
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
-            "in-app agent notifications",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleAgentInAppNotifications,
-            )),
-            context,
-            flags::AGENT_IN_APP_NOTIFICATIONS_FLAG,
-        )
-        .with_enabled(|| FeatureFlag::HOANotifications.is_enabled()),
-    );
 
     toggle_binding_pairs.push(
         ToggleSettingActionPair::new(
@@ -405,7 +368,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             context,
             flags::QUIT_WARNING_MODAL,
         )
-        .with_enabled(|| !cfg!(feature = "warp_lite"))
+        .with_enabled(|| !true)
         .is_supported_on_current_platform(
             GeneralSettings::as_ref(app)
                 .show_warning_before_quitting
@@ -652,21 +615,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             ),
         );
     }
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
-            "global workflows in Command Search",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleGlobalWorkflowsInUniversalSearch,
-            )),
-            context,
-            flags::GLOBAL_WORKFLOWS_IN_COMMAND_SEARCH_FLAG,
-        )
-        .is_supported_on_current_platform(
-            CommandSearchSettings::as_ref(app)
-                .show_global_workflows_in_universal_search
-                .is_supported_on_current_platform(),
-        ),
-    );
 
     if GPUState::as_ref(app).is_low_power_gpu_available() {
         toggle_binding_pairs.push(
@@ -865,7 +813,7 @@ fn max_max_grid_size() -> usize {
 }
 
 fn block_maximum_rows_description() -> String {
-    if cfg!(feature = "warp_lite") || !cfg!(feature = "agent_runtime") {
+    if true || !false {
         let max_rows = if ChannelState::enable_debug_features() {
             "1000 万"
         } else {
@@ -1410,9 +1358,7 @@ pub struct FeaturesPageView {
     notifications_long_running_threshold_editor: ViewHandle<EditorView>,
     notification_toast_duration_editor: ViewHandle<EditorView>,
 
-    #[cfg(feature = "local_tty")]
     working_directory_view: ViewHandle<features::WorkingDirectoryView>,
-    #[cfg(feature = "local_tty")]
     startup_shell_view: ViewHandle<features::StartupShellView>,
     undo_close_view: ViewHandle<features::UndoCloseView>,
 
@@ -1422,7 +1368,6 @@ pub struct FeaturesPageView {
     mouse_scroll_input_editor: ViewHandle<EditorView>,
     valid_mouse_scroll_multiplier: bool,
 
-    #[cfg(feature = "local_fs")]
     external_editor_view: Option<ViewHandle<features::ExternalEditorView>>,
     word_boundary_editor: ViewHandle<EditorView>,
 
@@ -1901,17 +1846,7 @@ impl TypedActionView for FeaturesPageView {
                     report_if_error!(settings.link_tooltip.toggle_and_save_value(ctx));
                 });
             }
-            ToggleShowWarningBeforeQuitting => {
-                if !cfg!(feature = "warp_lite") {
-                    GeneralSettings::handle(ctx).update(ctx, |warning_settings, ctx| {
-                        report_if_error!(
-                            warning_settings
-                                .show_warning_before_quitting
-                                .toggle_and_save_value(ctx)
-                        );
-                    });
-                }
-            }
+            ToggleShowWarningBeforeQuitting => {}
             ToggleSmartSelection => {
                 SemanticSelection::handle(ctx).update(ctx, |selection, ctx| {
                     report_if_error!(selection.smart_select_enabled.toggle_and_save_value(ctx));
@@ -2230,21 +2165,6 @@ impl FeaturesPageView {
             Self::on_display_count_model_changed,
         );
 
-        // Listen for model changes on all the settings that are used in this view.
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            ctx.subscribe_to_model(&AppEditorSettings::handle(ctx), |me, _, _, ctx| {
-                Self::update_code_editor_line_number_mode_dropdown(
-                    me.code_editor_line_number_mode_dropdown
-                        .as_ref()
-                        .expect("agent settings dropdown is initialized")
-                        .clone(),
-                    ctx,
-                );
-                ctx.notify();
-            });
-        }
-
         ctx.subscribe_to_model(&SelectionSettings::handle(ctx), |_, _, _, ctx| ctx.notify());
         ctx.subscribe_to_model(&AltScreenReporting::handle(ctx), |_, _, _, ctx| {
             ctx.notify()
@@ -2324,22 +2244,17 @@ impl FeaturesPageView {
                         });
                 }
                 SessionSettingsChangedEvent::NewSessionShellOverride { .. } => {
-                    #[cfg(feature = "local_tty")]
-                    {
-                        use super::features::startup_shell::NewSessionShellAction;
-                        use crate::terminal::session_settings::StartupShell;
-                        me.startup_shell_view.update(ctx, |_, ctx| {
-                            if matches!(
-                                *SessionSettings::as_ref(ctx).startup_shell_override.value(),
-                                StartupShell::Custom(_),
-                            ) {
-                                ctx.dispatch_typed_action(
-                                    &NewSessionShellAction::ShowCustomPathInput,
-                                );
-                            }
-                            ctx.notify();
-                        });
-                    }
+                    use super::features::startup_shell::NewSessionShellAction;
+                    use crate::terminal::session_settings::StartupShell;
+                    me.startup_shell_view.update(ctx, |_, ctx| {
+                        if matches!(
+                            *SessionSettings::as_ref(ctx).startup_shell_override.value(),
+                            StartupShell::Custom(_),
+                        ) {
+                            ctx.dispatch_typed_action(&NewSessionShellAction::ShowCustomPathInput);
+                        }
+                        ctx.notify();
+                    });
                 }
                 _ => {}
             }
@@ -2374,26 +2289,6 @@ impl FeaturesPageView {
         ctx.subscribe_to_model(&DefaultTerminal::handle(ctx), |_, _, _, ctx| {
             ctx.notify();
         });
-
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            ctx.subscribe_to_model(&AISettings::handle(ctx), |me, _, event, ctx| {
-                if matches!(
-                    event,
-                    AISettingsChangedEvent::IsAnyAIEnabled { .. }
-                        | AISettingsChangedEvent::DefaultSessionMode { .. }
-                ) {
-                    Self::update_default_session_mode_dropdown(
-                        me.default_session_mode_dropdown
-                            .as_ref()
-                            .expect("agent settings dropdown is initialized")
-                            .clone(),
-                        ctx,
-                    );
-                    ctx.notify();
-                }
-            });
-        }
 
         let pin_position_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = Dropdown::new(ctx);
@@ -2461,37 +2356,8 @@ impl FeaturesPageView {
             ctx.notify();
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let default_session_mode_dropdown = if !cfg!(feature = "warp_lite") {
-            let dropdown = ctx.add_typed_action_view(FilterableDropdown::new);
-            Self::update_default_session_mode_dropdown(dropdown.clone(), ctx);
-            Some(dropdown)
-        } else {
-            None
-        };
-        #[cfg(not(feature = "agent_runtime"))]
         let default_session_mode_dropdown = None;
 
-        #[cfg(feature = "agent_runtime")]
-        if !cfg!(feature = "warp_lite") {
-            ctx.subscribe_to_model(&WarpConfig::handle(ctx), |me, _, event, ctx| {
-                if matches!(event, WarpConfigUpdateEvent::TabConfigs) {
-                    Self::update_default_session_mode_dropdown(
-                        me.default_session_mode_dropdown
-                            .as_ref()
-                            .expect("agent settings dropdown is initialized")
-                            .clone(),
-                        ctx,
-                    );
-                    ctx.notify();
-                }
-            });
-        }
-
-        #[cfg(all(feature = "local_fs", feature = "agent_runtime"))]
-        let external_editor_view = (!cfg!(feature = "warp_lite"))
-            .then(|| ctx.add_typed_action_view(features::ExternalEditorView::new));
-        #[cfg(all(feature = "local_fs", not(feature = "agent_runtime")))]
         let external_editor_view = None;
 
         let global_hotkey_mode =
@@ -2508,15 +2374,6 @@ impl FeaturesPageView {
         let ctrl_tab_behavior_dropdown = ctx.add_typed_action_view(Dropdown::new);
         Self::update_ctrl_tab_behavior_dropdown(ctrl_tab_behavior_dropdown.clone(), ctx);
 
-        #[cfg(feature = "agent_runtime")]
-        let code_editor_line_number_mode_dropdown = if !cfg!(feature = "warp_lite") {
-            let dropdown = ctx.add_typed_action_view(Dropdown::new);
-            Self::update_code_editor_line_number_mode_dropdown(dropdown.clone(), ctx);
-            Some(dropdown)
-        } else {
-            None
-        };
-        #[cfg(not(feature = "agent_runtime"))]
         let code_editor_line_number_mode_dropdown = None;
 
         ctx.subscribe_to_model(&KeysSettings::handle(ctx), |me, _, event, ctx| {
@@ -2531,10 +2388,8 @@ impl FeaturesPageView {
 
         let graphics_backend_dropdown = ctx.add_typed_action_view(Dropdown::new);
 
-        #[cfg(feature = "local_tty")]
         let working_directory_view = ctx.add_typed_action_view(features::WorkingDirectoryView::new);
 
-        #[cfg(feature = "local_tty")]
         let startup_shell_view = ctx.add_typed_action_view(features::StartupShellView::new);
 
         let undo_close_view = ctx.add_typed_action_view(features::UndoCloseView::new);
@@ -2738,16 +2593,13 @@ impl FeaturesPageView {
             notifications_long_running_threshold_editor,
             notification_toast_duration_editor,
 
-            #[cfg(feature = "local_tty")]
             working_directory_view,
-            #[cfg(feature = "local_tty")]
             startup_shell_view,
             undo_close_view,
 
             max_block_size_input_editor: block_size_editor,
             valid_max_block_size: true,
 
-            #[cfg(feature = "local_fs")]
             external_editor_view,
             word_boundary_editor,
             global_hotkey_dropdown,
@@ -2774,23 +2626,17 @@ impl FeaturesPageView {
 
         features_page_view.refresh_tab_behavior_state(ctx);
         features_page_view.refresh_tab_behavior_dropdown(ctx);
-        if !cfg!(feature = "warp_lite") {
-            features_page_view.refresh_preferred_graphics_backend_dropdown(ctx);
-        }
         features_page_view
     }
 
     fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
-        if cfg!(feature = "warp_lite") || !cfg!(feature = "agent_runtime") {
+        if true || !false {
             return Self::build_lite_page(ctx);
         }
         let mut general_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-        if !cfg!(feature = "warp_lite") {
-            general_widgets.push(Box::new(DefaultSessionModeWidget::default()));
-        }
 
         let native_preference_settings = NativePreferenceSettings::as_ref(ctx);
-        if !cfg!(feature = "warp_lite")
+        if !true
             && native_preference_settings
                 .user_native_redirect_preference
                 .is_supported_on_current_platform()
@@ -2809,7 +2655,6 @@ impl FeaturesPageView {
         general_widgets.push(Box::new(SnackbarHeaderWidget::default()));
         general_widgets.push(Box::new(LinkTooltipWidget::default()));
 
-        #[cfg(feature = "local_fs")]
         {
             if !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
                 let external_editor_settings =
@@ -2845,7 +2690,7 @@ impl FeaturesPageView {
         }
 
         let changelog_settings = ChangelogSettings::as_ref(ctx);
-        if !cfg!(feature = "warp_lite")
+        if !true
             && changelog_settings
                 .show_changelog_after_update
                 .is_supported_on_current_platform()
@@ -2861,7 +2706,7 @@ impl FeaturesPageView {
             general_widgets.push(Box::new(MouseScrollMultiplierWidget::default()));
         }
 
-        if !cfg!(feature = "warp_lite")
+        if !true
             && FeatureFlag::AutoOpenCodeReviewPane.is_enabled()
             && !FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
         {
@@ -2888,7 +2733,6 @@ impl FeaturesPageView {
 
         let session_settings = SessionSettings::as_ref(ctx);
 
-        #[cfg(feature = "local_tty")]
         {
             if session_settings
                 .startup_shell_override
@@ -2946,7 +2790,7 @@ impl FeaturesPageView {
 
         let mut text_editing_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(AutocompleteSymbolsWidget::default())];
-        if !cfg!(feature = "warp_lite")
+        if !true
             && app_editor_settings
                 .code_editor_line_number_mode
                 .is_supported_on_current_platform()
@@ -3011,7 +2855,7 @@ impl FeaturesPageView {
             editor_widgets.push(Box::new(AutosuggestionIgnoreButtonWidget::default()));
         }
 
-        if !cfg!(feature = "warp_lite")
+        if !true
             && input_settings
                 .at_context_menu_in_terminal_mode
                 .is_supported_on_current_platform()
@@ -3019,7 +2863,7 @@ impl FeaturesPageView {
             editor_widgets.push(Box::new(AtContextMenuInTerminalModeWidget::default()));
         }
 
-        if !cfg!(feature = "warp_lite")
+        if !true
             && FeatureFlag::AgentView.is_enabled()
             && input_settings
                 .enable_slash_commands_in_terminal
@@ -3028,7 +2872,7 @@ impl FeaturesPageView {
             editor_widgets.push(Box::new(SlashCommandsInTerminalModeWidget::default()));
         }
 
-        if !cfg!(feature = "warp_lite")
+        if !true
             && input_settings
                 .outline_codebase_symbols_for_at_context_menu
                 .is_supported_on_current_platform()
@@ -3039,7 +2883,7 @@ impl FeaturesPageView {
             ));
         }
 
-        if !cfg!(feature = "warp_lite") && FeatureFlag::AgentView.is_enabled() {
+        if !true && FeatureFlag::AgentView.is_enabled() {
             editor_widgets.push(Box::new(ShowTerminalInputMessageLineWidget::default()));
         }
 
@@ -3083,7 +2927,7 @@ impl FeaturesPageView {
             terminal_widgets.push(Box::new(AudibleBellWidget::default()));
         }
 
-        if !cfg!(feature = "warp_lite") && FeatureFlag::AgentView.is_enabled() {
+        if !true && FeatureFlag::AgentView.is_enabled() {
             terminal_widgets.push(Box::new(ShowTerminalZeroStateBlockWidget::default()));
         }
 
@@ -3134,15 +2978,6 @@ impl FeaturesPageView {
             Category::new("Notifications", notifications_widgets),
             Category::new("System", system_widgets),
         ];
-        if !cfg!(feature = "warp_lite") {
-            categories.insert(
-                categories.len() - 1,
-                Category::new(
-                    "Workflows",
-                    vec![Box::new(WorkflowsInCommandSearch::default())],
-                ),
-            );
-        }
 
         PageType::new_categorized(categories, None)
     }
@@ -3150,7 +2985,6 @@ impl FeaturesPageView {
     fn build_lite_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
         let mut session: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(SessionRestorationWidget::default())];
-        #[cfg(feature = "local_tty")]
         {
             session.push(Box::new(StartupShellWidget::default()));
             session.push(Box::new(WorkingDirectoryWidget::default()));
@@ -3194,6 +3028,13 @@ impl FeaturesPageView {
             terminal.push(Box::new(AudibleBellWidget::default()));
         }
 
+        if SessionSettings::as_ref(ctx)
+            .notifications
+            .is_supported_on_current_platform()
+        {
+            terminal.push(Box::new(DesktopNotificationsWidget::default()));
+        }
+
         let categories = vec![
             Category::new("会话与历史", session),
             Category::new("命令输入与切换", input),
@@ -3201,42 +3042,6 @@ impl FeaturesPageView {
             Category::new("滚动与提示", terminal),
         ];
         PageType::new_categorized(categories, Some("终端"))
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn update_code_editor_line_number_mode_dropdown(
-        dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        dropdown.update(ctx, |dropdown, ctx| {
-            let values = [
-                CodeEditorLineNumberMode::Absolute,
-                CodeEditorLineNumberMode::Relative,
-            ];
-
-            let current_value = *AppEditorSettings::as_ref(ctx)
-                .code_editor_line_number_mode
-                .value();
-
-            let selected_index = values
-                .iter()
-                .position(|val| *val == current_value)
-                .unwrap_or(0);
-
-            dropdown.set_items(
-                values
-                    .into_iter()
-                    .map(|val| {
-                        DropdownItem::new(
-                            val.dropdown_item_label(),
-                            FeaturesPageAction::SetCodeEditorLineNumberMode(val),
-                        )
-                    })
-                    .collect(),
-                ctx,
-            );
-            dropdown.set_selected_by_index(selected_index, ctx);
-        });
     }
 
     fn update_ctrl_tab_behavior_dropdown(
@@ -3652,9 +3457,7 @@ impl FeaturesPageView {
         &mut self,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         self.graphics_backend_dropdown.update(ctx, |dropdown, ctx| {
             if let Some(window) = ctx.windows().platform_window(ctx.window_id()) {
                 let mut items = vec![DropdownItem::new(
@@ -3815,75 +3618,6 @@ impl FeaturesPageView {
             );
             dropdown.set_selected_by_index(selected_index, ctx);
         });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn update_default_session_mode_dropdown(
-        dropdown: ViewHandle<FilterableDropdown<FeaturesPageAction>>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        dropdown.update(
-            ctx,
-            |dropdown: &mut FilterableDropdown<FeaturesPageAction>, ctx| {
-                let is_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
-
-                if is_ai_enabled {
-                    dropdown.set_enabled(ctx);
-                } else {
-                    dropdown.set_disabled(ctx);
-                }
-
-                let ai_settings = AISettings::as_ref(ctx);
-                let current_mode = ai_settings.default_session_mode(ctx);
-                let current_tab_config_path = ai_settings.default_tab_config_path().to_string();
-
-                // Build items: built-in modes (skip TabConfig since configs are listed individually,
-                // and skip DockerSandbox when its feature flag is disabled).
-                let docker_sandbox_enabled = FeatureFlag::LocalDockerSandbox.is_enabled();
-                let mut items: Vec<DropdownItem<FeaturesPageAction>> = DefaultSessionMode::iter()
-                    .filter(|val| *val != DefaultSessionMode::TabConfig)
-                    .filter(|val| {
-                        *val != DefaultSessionMode::DockerSandbox || docker_sandbox_enabled
-                    })
-                    .map(|val| {
-                        DropdownItem::new(
-                            val.display_name(),
-                            FeaturesPageAction::SetDefaultSessionMode(val),
-                        )
-                    })
-                    .collect();
-
-                // Append each loaded tab config
-                let tab_configs = WarpConfig::as_ref(ctx).tab_configs().to_vec();
-                for config in &tab_configs {
-                    if let Some(path) = &config.source_path {
-                        items.push(DropdownItem::new(
-                            config.name.clone(),
-                            FeaturesPageAction::SetDefaultTabConfig(
-                                path.to_string_lossy().into_owned(),
-                            ),
-                        ));
-                    }
-                }
-
-                dropdown.set_items(items, ctx);
-
-                // Select the currently active item.
-                let selected_name = match current_mode {
-                    DefaultSessionMode::TabConfig => tab_configs
-                        .iter()
-                        .find(|c| {
-                            c.source_path
-                                .as_ref()
-                                .is_some_and(|p| p.to_string_lossy() == current_tab_config_path)
-                        })
-                        .map(|c| c.name.clone())
-                        .unwrap_or_else(|| DefaultSessionMode::Terminal.display_name().to_string()),
-                    other => other.display_name().to_string(),
-                };
-                dropdown.set_selected_by_name(&selected_name, ctx);
-            },
-        );
     }
 
     fn set_default_session_mode(
@@ -4204,7 +3938,7 @@ impl FeaturesPageView {
                 Container::new(
                     Align::new(
                         Text::new_inline(
-                            "When a command takes longer than",
+                            super::lite_i18n::text("When a command takes longer than"),
                             appearance.ui_font_family(),
                             font_size,
                         )
@@ -4240,7 +3974,7 @@ impl FeaturesPageView {
                 Container::new(
                     Align::new(
                         Text::new_inline(
-                            "seconds to complete",
+                            super::lite_i18n::text("seconds to complete"),
                             appearance.ui_font_family(),
                             font_size,
                         )
@@ -4262,7 +3996,7 @@ impl FeaturesPageView {
         mouse_state: Arc<Mutex<MouseState>>,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let text = text.to_string();
+        let text = super::lite_i18n::text(text).to_string();
         let font_size = appearance.ui_font_size() - 2.;
         let font_color = if is_enabled {
             appearance.theme().active_ui_text_color()
@@ -4934,11 +4668,9 @@ impl SettingsWidget for LinkTooltipWidget {
     }
 }
 
-#[cfg(feature = "local_fs")]
 #[derive(Default)]
 struct ExternalEditorWidget {}
 
-#[cfg(feature = "local_fs")]
 impl SettingsWidget for ExternalEditorWidget {
     type View = FeaturesPageView;
 
@@ -5451,24 +5183,17 @@ impl SettingsWidget for DesktopNotificationsWidget {
             NotificationsMode::Enabled
         ) {
             let toggles = vec![
-                view.render_notification_toggle(
-                    session_settings
-                        .notifications
-                        .is_agent_task_completed_enabled,
-                    "Notify when an agent completes a task",
-                    FeaturesPageAction::ToggleAgentTaskCompletedNotifications,
-                    view.button_mouse_states
-                        .agent_task_completed_notifications_checkbox
-                        .clone(),
-                    appearance,
-                ),
                 view.render_long_running_notifications_setting(
                     &session_settings.notifications,
                     appearance,
                 ),
                 view.render_notification_toggle(
                     session_settings.notifications.is_needs_attention_enabled,
-                    "Notify when a command or agent needs your attention to continue",
+                    if true {
+                        "Notify when a command is waiting for a password"
+                    } else {
+                        "Notify when a command or agent needs your attention to continue"
+                    },
                     FeaturesPageAction::ToggleNeedsAttentionNotifications,
                     view.button_mouse_states
                         .agent_needs_attention_notifications_checkbox
@@ -5491,7 +5216,7 @@ impl SettingsWidget for DesktopNotificationsWidget {
             column.add_child(render_group(toggles, appearance));
         }
 
-        if FeatureFlag::HOANotifications.is_enabled() {
+        if false && FeatureFlag::HOANotifications.is_enabled() {
             let ai_settings = AISettings::as_ref(app);
             let show_agent_notifications = *ai_settings.show_agent_notifications;
             column.add_child(render_body_item::<FeaturesPageAction>(
@@ -5577,11 +5302,9 @@ impl SettingsWidget for DesktopNotificationsWidget {
     }
 }
 
-#[cfg(feature = "local_tty")]
 #[derive(Default)]
 struct StartupShellWidget {}
 
-#[cfg(feature = "local_tty")]
 impl SettingsWidget for StartupShellWidget {
     type View = FeaturesPageView;
 
@@ -5616,11 +5339,9 @@ impl SettingsWidget for StartupShellWidget {
     }
 }
 
-#[cfg(feature = "local_tty")]
 #[derive(Default)]
 struct WorkingDirectoryWidget {}
 
-#[cfg(feature = "local_tty")]
 impl SettingsWidget for WorkingDirectoryWidget {
     type View = FeaturesPageView;
 
@@ -6805,9 +6526,7 @@ impl TabKeyBehaviorWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        if cfg!(feature = "warp_lite") {
-            return Empty::new().finish();
-        }
+        return Empty::new().finish();
         let input_settings = InputSettings::as_ref(app);
         let other_keybinding_info = match *view.tab_behavior {
             TabBehavior::Completions if view.autosuggestions_keystroke.is_empty() => {
@@ -6903,9 +6622,7 @@ impl SettingsWidget for TabKeyBehaviorWidget {
                     .build()
                     .finish(),
             );
-        if !cfg!(feature = "warp_lite")
-            && *CloudPreferencesSettings::as_ref(app).settings_sync_enabled
-        {
+        if !true && *CloudPreferencesSettings::as_ref(app).settings_sync_enabled {
             tab_key_span.add_child(render_local_only_icon(
                 appearance,
                 view.button_mouse_states

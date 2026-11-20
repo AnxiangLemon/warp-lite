@@ -177,7 +177,7 @@ pub fn render_settings_error_alert(
     // drift out of sync.
     let (heading, description) = error.heading_and_description();
     let heading = super::lite_i18n::label(heading);
-    let description = if cfg!(feature = "warp_lite") {
+    let description = if true {
         "请打开设置文件，修正格式或配置值。当前使用默认设置。".to_owned()
     } else {
         description

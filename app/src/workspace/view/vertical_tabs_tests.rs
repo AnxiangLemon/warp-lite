@@ -1230,7 +1230,6 @@ fn summary_search_fragments_include_hidden_overflow_values() {
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn lite_sidebar_uses_directory_and_command_instead_of_saved_git_branch_options() {
     use crate::workspace::tab_settings::{VerticalTabsCompactSubtitle, VerticalTabsPrimaryInfo};
     assert_eq!(

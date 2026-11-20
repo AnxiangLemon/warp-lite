@@ -8,8 +8,6 @@ use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
-#[cfg(feature = "agent_runtime")]
-use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 use warpui::elements::{
@@ -27,30 +25,14 @@ use warpui::{
     ViewContext, ViewHandle, WeakViewHandle,
 };
 
-#[cfg(feature = "agent_runtime")]
-use super::ai_queries::AIQueriesDataSource;
-#[cfg(feature = "agent_runtime")]
-use super::env_var_collections::EnvVarCollectionDataSource;
 use super::history::history_data_source_for_session;
-#[cfg(feature = "agent_runtime")]
-use super::notebooks::notebooks_data_source;
-#[cfg(feature = "agent_runtime")]
-use super::warp_ai::WarpAIDataSource;
-#[cfg(feature = "agent_runtime")]
-use super::workflows::{WorkflowsDataSource, cloud_workflows_data_source};
 use super::zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView};
 use crate::ai_assistant::GenerateCommandsFromNaturalLanguageError;
-#[cfg(feature = "agent_runtime")]
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::appearance::Appearance;
 use crate::auth::auth_manager::AuthManager;
 use crate::auth::auth_state::AuthState;
 use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::auth::{AuthStateProvider, UserUid};
-#[cfg(feature = "agent_runtime")]
-use crate::completer::SessionContext;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::settings::WarpDriveSettings;
 use crate::search::QueryFilter;
 use crate::search::command_search::searcher::{CommandSearchItemAction, CommandSearchMixer};
 use crate::search::mixer::AddAsyncSourceOptions;
@@ -58,11 +40,7 @@ use crate::search::result_renderer::{QueryResultRenderer, QueryResultRendererSty
 use crate::search::search_bar::{SearchBar, SearchBarEvent, SearchBarState, SearchResultOrdering};
 use crate::send_telemetry_from_ctx;
 use crate::server::ids::ServerId;
-#[cfg(feature = "agent_runtime")]
-use crate::server::server_api::ai::AIClient;
 use crate::server::telemetry::TelemetryEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::AISettings;
 use crate::terminal::input::MenuPositioning;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::resizable_data::{DEFAULT_UNIVERSAL_SEARCH_WIDTH, ModalType, ResizableData};
@@ -136,8 +114,6 @@ pub struct CommandSearchView {
     handle: WeakViewHandle<Self>,
     menu_positioning: MenuPositioning,
     auth_state: Arc<AuthState>,
-    #[cfg(feature = "agent_runtime")]
-    ai_client: Arc<dyn AIClient>,
     state: CommandSearchViewState,
     visible_results_range_sender: Sender<Range<usize>>,
     resizable_state_handle: ResizableStateHandle,
@@ -148,10 +124,7 @@ pub struct CommandSearchView {
 }
 
 impl CommandSearchView {
-    pub fn new(
-        #[cfg(feature = "agent_runtime")] ai_client: Arc<dyn AIClient>,
-        ctx: &mut ViewContext<Self>,
-    ) -> Self {
+    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         let search_bar_state =
             ctx.add_model(|_| SearchBarState::new(SearchResultOrdering::BottomUp));
 
@@ -215,8 +188,6 @@ impl CommandSearchView {
 
         Self {
             auth_state: AuthStateProvider::as_ref(ctx).get().clone(),
-            #[cfg(feature = "agent_runtime")]
-            ai_client,
             zero_state_handle,
             menu_positioning: Default::default(),
             handle: ctx.handle(),
@@ -235,91 +206,9 @@ impl CommandSearchView {
     }
 
     /// Resets the mixer with the relevant data sources for Command Search registered.
-    fn reset_command_search_mixer(
-        &mut self,
-        session_id: SessionId,
-        #[cfg(feature = "agent_runtime")] session_context: Option<SessionContext>,
-        #[cfg(feature = "agent_runtime")] ai_execution_context: Option<WarpAiExecutionContext>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        #[cfg(feature = "agent_runtime")]
-        let window_id = ctx.window_id();
+    fn reset_command_search_mixer(&mut self, session_id: SessionId, ctx: &mut ViewContext<Self>) {
         self.mixer.update(ctx, |mixer, ctx| {
             mixer.reset(ctx);
-
-            // Add data sources in lowest->highest priority order.  If results from two
-            // data sources produce the same ranking score, the data source added first
-            // will show up higher in the list (i.e.: further away from the input).
-            #[cfg(feature = "agent_runtime")]
-            if AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
-                mixer.add_sync_source(
-                    WarpAIDataSource::new(self.ai_client.clone(), None),
-                    HashSet::from([QueryFilter::NaturalLanguage]),
-                );
-                mixer.add_async_source(
-                    WarpAIDataSource::new(self.ai_client.clone(), ai_execution_context),
-                    HashSet::from([QueryFilter::NaturalLanguage]),
-                    AddAsyncSourceOptions {
-                        debounce_interval: Some(Duration::from_millis(50)),
-                        run_in_zero_state: false,
-                        run_when_unfiltered: false,
-                    },
-                    ctx,
-                );
-            }
-
-            #[cfg(feature = "agent_runtime")]
-            if WarpDriveSettings::is_warp_drive_enabled(ctx) {
-                mixer.add_sync_source(
-                    WorkflowsDataSource::new(session_context.as_ref(), ctx),
-                    HashSet::from([QueryFilter::Workflows]),
-                );
-
-                let mut workflows_filters = HashSet::from([QueryFilter::Workflows]);
-                if AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
-                    workflows_filters.insert(QueryFilter::AgentModeWorkflows);
-                }
-
-                mixer.add_async_source(
-                    cloud_workflows_data_source(window_id),
-                    workflows_filters,
-                    AddAsyncSourceOptions {
-                        debounce_interval: Some(Duration::from_millis(50)),
-                        run_in_zero_state: true,
-                        run_when_unfiltered: true,
-                    },
-                    ctx,
-                );
-
-                mixer.add_async_source(
-                    notebooks_data_source(),
-                    HashSet::from([QueryFilter::Notebooks]),
-                    AddAsyncSourceOptions {
-                        debounce_interval: Some(Duration::from_millis(50)),
-                        run_in_zero_state: true,
-                        run_when_unfiltered: true,
-                    },
-                    ctx,
-                );
-
-                // EnvVarCollectionDataSource stays synchronous because each match target is
-                // structurally short (title, variable name, description). The per-item fuzzy
-                // match cost is negligible, so offloading to an async task would add complexity
-                // without meaningful performance benefit.
-                mixer.add_sync_source(
-                    EnvVarCollectionDataSource::new(),
-                    HashSet::from([QueryFilter::EnvironmentVariables]),
-                );
-            }
-
-            #[cfg(feature = "agent_runtime")]
-            if FeatureFlag::AgentMode.is_enabled() && AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-            {
-                mixer.add_sync_source(
-                    AIQueriesDataSource::new(),
-                    HashSet::from([QueryFilter::PromptHistory]),
-                );
-            }
 
             if History::as_ref(ctx).is_queryable(&session_id) {
                 let source = History::handle(ctx).read(ctx, |history_model, app| {
@@ -373,16 +262,11 @@ impl CommandSearchView {
     pub fn reset_state(
         &mut self,
         session_id: SessionId,
-        #[cfg(feature = "agent_runtime")] session_context: Option<SessionContext>,
         initial_query: String,
         query_filter: Option<QueryFilter>,
         menu_positioning: MenuPositioning,
-        #[cfg(feature = "agent_runtime")] ai_execution_context: Option<WarpAiExecutionContext>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        self.reset_command_search_mixer(session_id, session_context, ai_execution_context, ctx);
-        #[cfg(not(feature = "agent_runtime"))]
         self.reset_command_search_mixer(session_id, ctx);
         let ordering = match menu_positioning {
             MenuPositioning::AboveInputBox => SearchResultOrdering::BottomUp,

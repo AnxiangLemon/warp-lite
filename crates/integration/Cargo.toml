@@ -67,4 +67,4 @@ nix = { workspace = true, features = ["user", "signal"] }
 warp_lite = ["warp/warp_lite"]
 run_on_linux = []
 drag_tabs_to_windows = ["warp/drag_tabs_to_windows"]
-default = ["run_on_linux", "warp/default"]
+default = ["run_on_linux", "warp_lite"]

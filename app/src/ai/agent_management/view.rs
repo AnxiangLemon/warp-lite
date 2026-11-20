@@ -1873,7 +1873,7 @@ impl AgentManagementView {
 
             header_row.add_child(Expanded::new(1., Empty::new().finish()).finish());
 
-            if !has_tasks && !cfg!(target_family = "wasm") {
+            if !has_tasks && !false {
                 let button = if use_expanded {
                     self.new_agent_button.expanded_button()
                 } else {
@@ -1949,9 +1949,7 @@ impl AgentManagementView {
             header_top.add_child(Expanded::new(1., Empty::new().finish()).finish());
             header_top.add_child(ChildView::new(setup_guide_button).finish());
 
-            if !cfg!(target_family = "wasm") {
-                header_top.add_child(ChildView::new(new_agent_button).finish());
-            }
+            header_top.add_child(ChildView::new(new_agent_button).finish());
 
             let mut filters_wrap = Wrap::row()
                 .with_spacing(4.)

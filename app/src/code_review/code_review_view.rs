@@ -8,7 +8,6 @@ use std::time::Duration;
 use ai::project_context::model::ProjectContextModel;
 use indexmap::IndexMap;
 use itertools::Itertools;
-#[cfg(feature = "local_fs")]
 use num_traits::SaturatingSub;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
@@ -23,9 +22,7 @@ use warp_core::{SessionId, safe_error, safe_info};
 use warp_editor::content::buffer::{AutoScrollBehavior, InitialBufferState, SelectionOffsets};
 use warp_editor::model::CoreEditorModel;
 use warp_editor::render::element::VerticalExpansionBehavior;
-#[cfg(not(target_family = "wasm"))]
-use warp_editor::render::model::AutoScrollMode;
-use warp_editor::render::model::LineCount;
+use warp_editor::render::model::{AutoScrollMode, LineCount};
 use warp_util::content_version::ContentVersion;
 use warp_util::path::LineAndColumnArg;
 use warp_util::standardized_path::StandardizedPath;
@@ -60,17 +57,8 @@ use super::comments::{AttachedReviewComment, CommentOrigin, attach_pending_impor
 use super::diff_size_limits::DiffSize;
 use super::git_dialog::{GitDialog, GitDialogEvent, GitDialogKind};
 use super::{GlobalCodeReviewEvent, GlobalCodeReviewModel};
-#[cfg(feature = "local_fs")]
-use crate::TelemetryEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::AIAgentAttachment;
 use crate::ai::agent::{AgentReviewCommentBatch, CurrentHead, DiffBase, DiffSetHunk};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::appearance::Appearance;
-use crate::code::ShowCommentEditorProvider;
-#[cfg(not(target_family = "wasm"))]
-use crate::code::ShowFindReferencesCard;
 use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::editor::comment_editor::DEFAULT_COMMENT_MAX_WIDTH;
 use crate::code::editor::line::EditorLineLocation;
@@ -86,17 +74,12 @@ use crate::code::local_code_editor::{
     LocalCodeEditorEvent, LocalCodeEditorView, render_unsaved_circle_with_tooltip,
 };
 use crate::code::view::PendingSaveIntent;
+use crate::code::{ShowCommentEditorProvider, ShowFindReferencesCard};
 use crate::code_review::DiffSetScope;
 use crate::code_review::comments::{
     AttachedReviewCommentTarget, CommentId, ReviewCommentBatch, ReviewCommentBatchEvent,
 };
 use crate::code_review::context::convert_file_diffs_to_diffset_hunks;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::context::create_attachment_reference_and_key;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::context::register_diffset_attachment;
 use crate::code_review::diff_selector::{DiffSelector, DiffSelectorEvent, DiffTarget};
 use crate::code_review::diff_state::{
     DiffHunk, DiffLineType, DiffMode, DiffState, DiffStateModel, DiffStateModelEvent, DiffStats,
@@ -107,11 +90,6 @@ use crate::code_review::find_model::CodeReviewFindModel;
 use crate::code_review::git_repo_model::{GitRepoModels, GitRepoStatusEvent, GitRepoStatusModel};
 use crate::code_review::github_repo_model::{GitHubRepoEvent, GitHubRepoModel};
 use crate::code_review::hidden_lines::calculate_hidden_lines;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::telemetry_event::DiffSetContextScope;
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::telemetry_event::{AddToContextOrigin, CodeReviewContextDestination};
 use crate::code_review::telemetry_event::{
     CodeReviewTelemetryEvent, GitButtonKind, PaneStateChange,
 };
@@ -122,18 +100,10 @@ use crate::pane_group::PaneId;
 use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent};
 use crate::pane_group::pane::{BackingView, PaneEvent, view};
 use crate::quit_warning::UnsavedStateSummary;
-use crate::send_telemetry_from_ctx;
-#[cfg(feature = "local_fs")]
 use crate::server::telemetry::CodePanelsFileOpenEntrypoint;
 use crate::settings::{AISettings, CodeSettings};
 use crate::settings_view::SettingsSection;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent::{
-    build_selection_line_range_prompt, build_selection_substring_prompt,
-};
 use crate::terminal::input::MenuPositioning;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::view::CliAgentRouting;
 use crate::terminal::view::{InitProjectModel, TerminalAction, TerminalView};
 use crate::themes::theme::WarpTheme;
 use crate::ui_components::blended_colors::{neutral_2, neutral_3};
@@ -144,13 +114,9 @@ use crate::ui_components::render_file_search_row::{FileSearchRowOptions, render_
 use crate::util::bindings::{
     CustomAction, custom_tag_to_keystroke, keybinding_name_to_display_string,
 };
-#[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
 use crate::util::git::{BranchEntry, PrInfo};
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::resolve_file_target_with_editor_choice;
+use crate::util::openable_file_type::{FileTarget, resolve_file_target_with_editor_choice};
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, DangerPrimaryTheme, KeystrokeSource,
@@ -159,6 +125,7 @@ use crate::view_components::action_button::{
 use crate::view_components::find::{Event as FindViewEvent, Find, FindEvent, FindWithinBlockState};
 use crate::workspace::view::right_panel::{ReviewDestination, ReviewSubmissionResult};
 use crate::workspace::{ToastStack, Workspace, WorkspaceAction};
+use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 pub struct CodeReviewHeaderFields {
     pub is_in_split_pane: bool,
@@ -303,20 +270,11 @@ fn file_nav_button_tooltip(is_sidebar_expanded: bool, app: &AppContext) -> Strin
 /// Returns true if the file status changed between Deleted and non-Deleted states,
 /// which requires rebuilding the editor state because we can't use global buffer
 /// for files that don't exist on the file system.
-#[cfg(not(target_family = "wasm"))]
 fn file_status_changed_deleted_state(
     current_status: &GitFileStatus,
     new_status: &GitFileStatus,
 ) -> bool {
     matches!(current_status, GitFileStatus::Deleted) != matches!(new_status, GitFileStatus::Deleted)
-}
-
-#[cfg(target_family = "wasm")]
-fn file_status_changed_deleted_state(
-    _current_status: &GitFileStatus,
-    _new_status: &GitFileStatus,
-) -> bool {
-    false
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -432,7 +390,6 @@ impl Default for UiStateHandles {
     }
 }
 
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 struct GitSessionState {
     enablement: CodingPanelEnablementState,
 }
@@ -440,7 +397,6 @@ struct GitSessionState {
 #[derive(Clone, Debug)]
 pub enum CodeReviewViewEvent {
     Pane(PaneEvent),
-    #[cfg(feature = "local_fs")]
     OpenFileWithTarget {
         path: PathBuf,
         target: FileTarget,
@@ -459,7 +415,6 @@ pub enum CodeReviewViewEvent {
         line_and_column: Option<LineAndColumnArg>,
     },
     /// Request to open LSP logs for the given log file path.
-    #[cfg(not(target_family = "wasm"))]
     OpenLspLogs {
         log_path: PathBuf,
     },
@@ -523,7 +478,6 @@ pub struct DiscardDialogState {
     file_list_scroll_state: ClippedScrollStateHandle,
 }
 
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 struct PendingPreciseScroll {
     editor_index: usize,
     /// Starting character offset of the target range to scroll to.
@@ -661,7 +615,6 @@ pub struct CodeReviewView {
     active_comment_model: Option<ModelHandle<ReviewCommentBatch>>,
 
     init_project_button: ViewHandle<ActionButton>,
-    #[cfg(not(target_family = "wasm"))]
     open_repository_button: ViewHandle<ActionButton>,
 
     ui_state_handles: UiStateHandles,
@@ -746,7 +699,6 @@ impl CodeReviewView {
 
             // Subscribe to PersistedWorkspace events to refresh the footer
             // UI after LSP installation succeeds or fails.
-            #[cfg(feature = "local_fs")]
             {
                 use crate::ai::persisted_workspace::{PersistedWorkspace, PersistedWorkspaceEvent};
 
@@ -852,7 +804,6 @@ impl CodeReviewView {
                 });
             }
             CodeFooterViewEvent::OpenLogs { path } => {
-                #[cfg(not(target_family = "wasm"))]
                 {
                     // Look up the LSP server for this path and emit the log path
                     let lsp_manager = lsp::LspManagerModel::handle(ctx);
@@ -877,7 +828,6 @@ impl CodeReviewView {
 
     /// Enables an LSP server for the workspace. Uses the provided server_type if given,
     /// otherwise derives it from the path.
-    #[cfg(feature = "local_fs")]
     fn handle_enable_lsp(
         path: &Path,
         server_type: Option<lsp::supported_servers::LSPServerType>,
@@ -922,7 +872,6 @@ impl CodeReviewView {
     }
 
     /// Installs and enables an LSP server for the workspace.
-    #[cfg(feature = "local_fs")]
     fn handle_install_and_enable_lsp(
         path: &Path,
         server_type: Option<lsp::supported_servers::LSPServerType>,
@@ -962,22 +911,6 @@ impl CodeReviewView {
                 ctx,
             );
         });
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_enable_lsp(
-        _path: &Path,
-        _server_type: Option<lsp::supported_servers::LSPServerType>,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_install_and_enable_lsp(
-        _path: &Path,
-        _server_type: Option<lsp::supported_servers::LSPServerType>,
-        _ctx: &mut ViewContext<Self>,
-    ) {
     }
 
     fn set_active_repo_comment_model(
@@ -1064,7 +997,6 @@ impl CodeReviewView {
     fn create_list_state(ctx: &mut ViewContext<Self>) -> ListState<RelocatableScrollContext> {
         let view_handle: WeakViewHandle<Self> = ctx.handle();
         let render_handle = view_handle.clone();
-        #[cfg(not(target_family = "wasm"))]
         let adjustment_handle = view_handle;
 
         let (list_state, scroll_rx) = ListState::new_with_scroll_preservation(
@@ -1076,12 +1008,9 @@ impl CodeReviewView {
                     .as_ref(app)
                     .render_diff_at_index(index, scroll_offset, app)
             },
-            #[cfg(not(target_family = "wasm"))]
             move |index, captured_context, app| {
                 Self::adjust_scroll_offset(&adjustment_handle, index, captured_context, app)
             },
-            #[cfg(target_family = "wasm")]
-            move |_index, _captured_context, _app| None,
         );
 
         Self::setup_scroll_tracking(scroll_rx, ctx);
@@ -1312,7 +1241,6 @@ impl CodeReviewView {
                 })
         });
 
-        #[cfg(not(target_family = "wasm"))]
         let open_repository_button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new("Open repository", NakedTheme)
                 .with_size(ButtonSize::Small)
@@ -1362,7 +1290,6 @@ impl CodeReviewView {
             pending_jump_to_comment: None,
             active_comment_model: None,
             init_project_button,
-            #[cfg(not(target_family = "wasm"))]
             open_repository_button,
             is_open: false,
             code_review_footer: None,
@@ -1623,9 +1550,7 @@ impl CodeReviewView {
                     model.update_query(query.clone(), self.editor_handles(), model_ctx);
                 });
             }
-            #[cfg_attr(target_family = "wasm", allow(unused_variables))]
             FindViewEvent::NextMatch { direction } => {
-                #[cfg(not(target_family = "wasm"))]
                 self.find_model.update(ctx, |model, model_ctx| {
                     model.focus_next_find_match(*direction, self.editor_handles(), model_ctx);
                 });
@@ -1682,7 +1607,6 @@ impl CodeReviewView {
         }
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn update_search_decorations(&mut self, ctx: &mut ViewContext<Self>) {
         let CodeReviewViewState::Loaded(state) = self.state() else {
             return;
@@ -1709,11 +1633,6 @@ impl CodeReviewView {
                 });
             });
         }
-    }
-
-    #[cfg(target_family = "wasm")]
-    fn update_search_decorations(&mut self, _ctx: &mut ViewContext<Self>) {
-        unreachable!("Code review is not available on wasm")
     }
 
     fn open_review_comment_composer(
@@ -2032,7 +1951,6 @@ impl CodeReviewView {
                 buffer,
             });
 
-            #[cfg(not(target_family = "wasm"))]
             {
                 let CodeReviewViewState::Loaded(state) = self.state() else {
                     return;
@@ -2100,18 +2018,6 @@ impl CodeReviewView {
         }
     }
 
-    #[cfg(target_family = "wasm")]
-    fn get_match_character_bounds(
-        &self,
-        _editor_index: usize,
-        _start_offset: CharOffset,
-        _end_offset: CharOffset,
-        _ctx: &ViewContext<Self>,
-    ) -> Option<(Pixels, Pixels)> {
-        unreachable!("get_match_character_bounds should not run on wasm");
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     fn get_match_character_bounds(
         &self,
         editor_index: usize,
@@ -2185,18 +2091,6 @@ impl CodeReviewView {
         }
     }
 
-    #[cfg(target_family = "wasm")]
-    fn horizontally_scroll_to_match(
-        &self,
-        _editor_index: usize,
-        _start_offset: CharOffset,
-        _end_offset: CharOffset,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-        unreachable!("horizontally_scroll_to_match should not run on wasm");
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     fn horizontally_scroll_to_match(
         &self,
         editor_index: usize,
@@ -2293,7 +2187,6 @@ impl CodeReviewView {
         );
 
         // Clear finder match decorations
-        #[cfg(not(target_family = "wasm"))]
         if let CodeReviewViewState::Loaded(state) = self.state() {
             for file_state in state.file_states.values() {
                 if let Some(editor_state) = &file_state.editor_state {
@@ -2611,17 +2504,12 @@ impl CodeReviewView {
                 // (it sets language by extension and skips local-only
                 // wiring like LSP for remote files), so we always go
                 // through the global-buffer path when we have a repo.
-                #[cfg(not(target_family = "wasm"))]
                 {
                     if self.repo_path().is_some() {
                         self.create_code_review_model_with_global_buffer(file, ctx)
                     } else {
                         self.create_code_review_model(file, ctx)
                     }
-                }
-                #[cfg(target_family = "wasm")]
-                {
-                    self.create_code_review_model(file, ctx)
                 }
             };
             let is_expanded = self.should_auto_expand_file(&file.file_diff);
@@ -2880,7 +2768,6 @@ impl CodeReviewView {
         Some(&mut self.active_repo.as_mut()?.state)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn session_env(&self, app: &AppContext) -> Option<GitSessionState> {
         let terminal_view = self.focused_terminal(app)?;
         terminal_view.read(app, |terminal, ctx| {
@@ -2905,16 +2792,6 @@ impl CodeReviewView {
         })
     }
 
-    #[cfg(target_family = "wasm")]
-    fn render_no_repo_for_env(
-        &self,
-        _app: &AppContext,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        Self::render_wsl_state(appearance, None)
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     fn render_no_repo_for_env(
         &self,
         app: &AppContext,
@@ -3001,7 +2878,6 @@ impl CodeReviewView {
         diff_deltas
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn create_code_review_model_with_global_buffer(
         &self,
         file: &FileDiffAndContent,
@@ -3221,26 +3097,10 @@ impl CodeReviewView {
                 self.mark_editor_loaded_for_file(file_location, ctx);
                 ctx.notify();
             }
-            #[cfg(feature = "agent_runtime")]
-            LocalCodeEditorEvent::SelectionAddedAsContext {
-                relative_file_path,
-                line_range,
-                selected_text,
-            } => {
-                self.insert_selection_as_context(
-                    relative_file_path.clone(),
-                    line_range.start.as_usize(),
-                    line_range.end.as_usize(),
-                    selected_text.clone(),
-                    ctx,
-                );
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             LocalCodeEditorEvent::SelectionAddedAsContext { .. } => {
                 self.show_context_unavailable(ctx)
             }
             LocalCodeEditorEvent::DiscardUnsavedChanges { path: _path } => {
-                #[cfg(feature = "local_fs")]
                 GlobalBufferModel::handle(ctx).update(ctx, |global_buffer, ctx| {
                     global_buffer.discard_unsaved_changes(_path, ctx);
                 });
@@ -3308,7 +3168,6 @@ impl CodeReviewView {
                     ctx.notify();
                 }
             }
-            #[cfg(not(target_family = "wasm"))]
             LocalCodeEditorEvent::GotoDefinition {
                 path,
                 line,
@@ -3333,7 +3192,6 @@ impl CodeReviewView {
                     ctx,
                 );
             }
-            #[cfg(not(target_family = "wasm"))]
             LocalCodeEditorEvent::OpenLspLogs { log_path } => {
                 ctx.emit(CodeReviewViewEvent::OpenLspLogs {
                     log_path: log_path.clone(),
@@ -3466,7 +3324,6 @@ impl CodeReviewView {
                     // Reset editor state with incoming content.
                     local_editor.reset_with_state(state, ctx);
                 }
-                #[cfg(not(target_family = "wasm"))]
                 if !is_deleted_file {
                     // We only want to recompute diff is the file is loaded. If not, we can rely on the file load event
                     // for diff computation.
@@ -5313,7 +5170,6 @@ impl CodeReviewView {
         format!("diff_removed_{}", ctx.view_id())
     }
 
-    #[cfg(feature = "local_fs")]
     fn attach_diff_not_allowed_toast_id(&self, ctx: &mut ViewContext<Self>) -> String {
         format!("attach_diff_not_allowed_{}", ctx.view_id())
     }
@@ -5658,11 +5514,6 @@ impl CodeReviewView {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            #[cfg(feature = "agent_runtime")]
-            CodeEditorEvent::DiffHunkContextAdded { line_range } => {
-                self.insert_diff_hunk_as_context(file_path, line_range.clone(), ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             CodeEditorEvent::DiffHunkContextAdded { .. } => self.show_context_unavailable(ctx),
             CodeEditorEvent::DiffReverted => {
                 send_telemetry_from_ctx!(
@@ -5737,7 +5588,6 @@ impl CodeReviewView {
         }
     }
 
-    #[cfg(not(feature = "agent_runtime"))]
     fn show_context_unavailable(&self, ctx: &mut ViewContext<Self>) {
         let window_id = self.window_id;
         ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
@@ -5753,80 +5603,6 @@ impl CodeReviewView {
                 ctx,
             );
         });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn insert_selection_as_context(
-        &mut self,
-        file_path: String,
-        start_line: usize,
-        end_line: usize,
-        selected_text: String,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(terminal_view) = self.attach_target_terminal(ctx) {
-            // If a CLI agent is active, send appropriate content to the PTY.
-            let prompt = if start_line == end_line {
-                // Single-line: send the literal text with file/line context.
-                build_selection_substring_prompt(&file_path, start_line, &selected_text)
-            } else {
-                // Multi-line: send a line-range reference with format note.
-                build_selection_line_range_prompt(&file_path, start_line, end_line)
-            };
-            if let Some(routing) = terminal_view.update(ctx, |tv, ctx| {
-                tv.try_send_text_to_cli_agent_or_rich_input(prompt, ctx)
-            }) {
-                let destination = match routing {
-                    CliAgentRouting::RichInput => CodeReviewContextDestination::RichInput,
-                    CliAgentRouting::Pty => CodeReviewContextDestination::Pty,
-                };
-                send_telemetry_from_ctx!(
-                    CodeReviewTelemetryEvent::AddToContext {
-                        is_local: self.repo_is_local(),
-                        origin: AddToContextOrigin::SelectedText,
-                        destination,
-                        diff_set_scope: None,
-                    },
-                    ctx
-                );
-                return;
-            }
-
-            let is_long_running =
-                terminal_view.read(ctx, |terminal_view, _| terminal_view.is_long_running());
-
-            if is_long_running {
-                let toast_id = self.attach_context_not_allowed_toast_id(ctx);
-                crate::workspace::ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = crate::view_components::DismissibleToast::default(
-                        "Cannot attach context when terminal is running".to_string(),
-                    )
-                    .with_object_id(toast_id);
-                    toast_stack.add_ephemeral_toast(toast, self.window_id, ctx);
-                });
-                return;
-            }
-
-            // Otherwise insert the location snippet into the input buffer (original behavior).
-            let location = format!("{file_path}:{start_line}-{end_line} ");
-            send_telemetry_from_ctx!(
-                CodeReviewTelemetryEvent::AddToContext {
-                    is_local: self.repo_is_local(),
-                    origin: AddToContextOrigin::SelectedText,
-                    destination: CodeReviewContextDestination::AgentInput,
-                    diff_set_scope: None,
-                },
-                ctx
-            );
-            #[cfg(feature = "agent_runtime")]
-            terminal_view.update(ctx, |terminal_view, ctx| {
-                terminal_view.input().update(ctx, |input, ctx| {
-                    input.append_to_buffer(&location, ctx);
-                    // Ensure agent mode for AI features
-                    input.ensure_agent_mode_for_ai_features(true, None, ctx);
-                });
-            });
-        }
     }
 
     fn maybe_undo_revert(&mut self, ctx: &mut ViewContext<Self>) {
@@ -5850,171 +5626,6 @@ impl CodeReviewView {
 
     pub fn has_unsaved_changes(&self, ctx: &AppContext) -> bool {
         !self.get_unsaved_file_paths(ctx).is_empty()
-    }
-
-    /// Insert diff set as context in the terminal input (either all files or a specific file)
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn insert_diff_as_context(&mut self, scope: DiffSetScope, ctx: &mut ViewContext<Self>) {
-        if let Some(terminal_view) = self.attach_target_terminal(ctx) {
-            let active_cli_agent = terminal_view.read(ctx, |tv, ctx| tv.active_cli_agent(ctx));
-
-            let diff_set_scope = match &scope {
-                DiffSetScope::All => DiffSetContextScope::All,
-                DiffSetScope::File(_) => DiffSetContextScope::File,
-            };
-            // CLI agent path: write per-file hunk ranges to the PTY (or rich input if open).
-            if active_cli_agent.is_some() {
-                if let CodeReviewViewState::Loaded(state) = self.state() {
-                    let files_to_process = match &scope {
-                        DiffSetScope::All => state
-                            .file_states
-                            .values()
-                            .map(|fs| &fs.file_diff)
-                            .collect_vec(),
-                        DiffSetScope::File(target_path) => state
-                            .file_states
-                            .values()
-                            .filter(|fs| fs.file_diff.file_path == *target_path)
-                            .map(|fs| &fs.file_diff)
-                            .collect_vec(),
-                    };
-                    let file_diffs =
-                        convert_file_diffs_to_diffset_hunks(files_to_process.into_iter());
-                    let routing = terminal_view.update(ctx, |tv, ctx| {
-                        tv.send_diff_context_to_cli_agent_or_rich_input(&file_diffs, ctx)
-                    });
-                    let destination = match routing {
-                        Some(CliAgentRouting::RichInput) => CodeReviewContextDestination::RichInput,
-                        _ => CodeReviewContextDestination::Pty,
-                    };
-                    send_telemetry_from_ctx!(
-                        CodeReviewTelemetryEvent::AddToContext {
-                            is_local: self.repo_is_local(),
-                            origin: AddToContextOrigin::CodeReviewHeader,
-                            destination,
-                            diff_set_scope: Some(diff_set_scope),
-                        },
-                        ctx
-                    );
-                }
-                return;
-            }
-
-            let is_input_box_visible = terminal_view.read(ctx, |terminal_view, _| {
-                terminal_view.is_input_box_visible(&terminal_view.model.lock(), ctx)
-            });
-
-            if !is_input_box_visible {
-                let toast_id = self.attach_diff_not_allowed_toast_id(ctx);
-                ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::default(
-                        "Cannot attach diff while input is not available".to_string(),
-                    )
-                    .with_object_id(toast_id);
-                    toast_stack.add_ephemeral_toast(toast, self.window_id, ctx);
-                });
-                return;
-            }
-
-            if let CodeReviewViewState::Loaded(state) = self.state() {
-                // Filter files based on scope
-                let files_to_process = match &scope {
-                    DiffSetScope::All => state
-                        .file_states
-                        .values()
-                        .map(|fs| &fs.file_diff)
-                        .collect_vec(),
-                    DiffSetScope::File(target_path) => state
-                        .file_states
-                        .get(target_path)
-                        .into_iter()
-                        .map(|fs| &fs.file_diff)
-                        .collect_vec(),
-                };
-
-                if files_to_process.is_empty() {
-                    if let DiffSetScope::File(path) = &scope {
-                        log::warn!("Could not find file state for path: {path}");
-                    }
-                    return;
-                }
-
-                // Use the shared function to convert diff data with relative paths
-                let file_diffs = convert_file_diffs_to_diffset_hunks(files_to_process.into_iter());
-
-                let base = match self.get_diff_base(ctx) {
-                    Ok(base) => base,
-                    Err(err) => {
-                        report_error!(err.context(
-                            "CodeReviewView could not find diff base when attaching diff as context"
-                        ));
-                        return;
-                    }
-                };
-
-                // Create attachment reference and key based on scope
-                let main_branch_name = self.diff_state_model.as_ref(ctx).get_main_branch_name(ctx);
-                let (attachment_reference, attachment_key) = create_attachment_reference_and_key(
-                    &scope,
-                    &self.diff_state_model.as_ref(ctx).diff_mode(ctx),
-                    main_branch_name.as_deref(),
-                );
-
-                // Insert the reference into the terminal input
-                #[cfg(feature = "agent_runtime")]
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    terminal_view.input().update(ctx, |input, ctx| {
-                        input.append_to_buffer(&format!("{attachment_reference} "), ctx);
-                        input.ensure_agent_mode_for_ai_features(true, None, ctx);
-                    });
-                });
-
-                send_telemetry_from_ctx!(
-                    CodeReviewTelemetryEvent::AddToContext {
-                        is_local: self.repo_is_local(),
-                        origin: AddToContextOrigin::CodeReviewHeader,
-                        destination: CodeReviewContextDestination::AgentAttachment,
-                        diff_set_scope: Some(diff_set_scope),
-                    },
-                    ctx
-                );
-
-                // Register the DiffSet attachment in the terminal view's AI context model.
-                let current = self.get_current_head(ctx);
-                #[cfg(feature = "agent_runtime")]
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    register_diffset_attachment(
-                        terminal_view.ai_context_model(),
-                        attachment_key,
-                        file_diffs,
-                        current,
-                        base,
-                        ctx,
-                    );
-
-                    // Enter agent view if enabled and not already active
-                    if FeatureFlag::AgentView.is_enabled()
-                        && !terminal_view
-                            .agent_view_controller()
-                            .as_ref(ctx)
-                            .is_active()
-                    {
-                        terminal_view.enter_agent_view_for_new_conversation(
-                            None,
-                            AgentViewEntryOrigin::CodeReviewContext,
-                            ctx,
-                        );
-                    }
-                });
-            }
-        }
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    #[cfg(feature = "agent_runtime")]
-    fn insert_diff_as_context(&mut self, _scope: DiffSetScope, _ctx: &mut ViewContext<Self>) {
-        report_error!("insert_diff_as_context is not supported without the local_fs feature");
     }
 
     fn get_current_head(&self, ctx: &ViewContext<Self>) -> Option<CurrentHead> {
@@ -6058,175 +5669,6 @@ impl CodeReviewView {
         });
         self.update_diff_selector_selection(ctx);
         self.invalidate_all(None, None, ctx);
-    }
-
-    /// Insert diff hunk as an inline attachment in the terminal input
-    #[cfg(feature = "agent_runtime")]
-    fn insert_diff_hunk_as_context(
-        &mut self,
-        file_path: String,
-        line_range: Range<warp_editor::render::model::LineCount>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let Some(repo_path) = self.repo_path().map(LocalOrRemotePath::path_component) else {
-            return;
-        };
-        // Try to get the terminal view and insert the context
-        if let Some(terminal_view) = self.attach_target_terminal(ctx) {
-            let is_long_running =
-                terminal_view.read(ctx, |terminal_view, _| terminal_view.is_long_running());
-            let active_cli_agent = terminal_view.read(ctx, |tv, ctx| tv.active_cli_agent(ctx));
-
-            // Case 1: CLI agent — send location + change stats to PTY or rich input
-            if active_cli_agent.is_some() {
-                if let Some((_, lines_added, lines_removed)) =
-                    self.extract_diff_hunk_data(&file_path, &line_range)
-                {
-                    // Use repo-relative path strings so the prompt avoids machine-specific paths.
-                    let start_line = line_range.start.as_usize() + 1;
-                    let end_line = line_range.end.as_usize();
-                    let routing = terminal_view.update(ctx, |tv, ctx| {
-                        tv.send_diff_hunk_to_cli_agent_or_rich_input(
-                            &file_path,
-                            start_line,
-                            end_line,
-                            lines_added,
-                            lines_removed,
-                            ctx,
-                        )
-                    });
-                    let destination = match routing {
-                        Some(CliAgentRouting::RichInput) => CodeReviewContextDestination::RichInput,
-                        _ => CodeReviewContextDestination::Pty,
-                    };
-                    send_telemetry_from_ctx!(
-                        CodeReviewTelemetryEvent::AddToContext {
-                            is_local: self.repo_is_local(),
-                            origin: AddToContextOrigin::Gutter,
-                            destination,
-                            diff_set_scope: None,
-                        },
-                        ctx
-                    );
-                }
-                return;
-            }
-
-            // Case 2: Generic long-running (non-CLI-agent) — insert file path + line range as text
-            if is_long_running {
-                // When a command is running, just insert the file path and line range as text
-                // (similar to file tree drag/drop behavior)
-                let full_path = repo_path.join(&file_path);
-                let start_line = line_range.start.as_usize() + 1;
-                let end_line = line_range.end.as_usize();
-                let path_with_range = format!("{full_path}:{start_line}-{end_line} ");
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    terminal_view.handle_file_tree_drop_on_active_command(&path_with_range, ctx);
-                });
-                send_telemetry_from_ctx!(
-                    CodeReviewTelemetryEvent::AddToContext {
-                        is_local: self.repo_is_local(),
-                        origin: AddToContextOrigin::Gutter,
-                        destination: CodeReviewContextDestination::ActiveCommandBuffer,
-                        diff_set_scope: None,
-                    },
-                    ctx
-                );
-                return;
-            }
-            if let Some((hunk, lines_added, lines_removed)) =
-                self.extract_diff_hunk_data(&file_path, &line_range)
-            {
-                // Create a descriptive key using filename and line range
-                let filename = file_path.clone();
-                // Use 1-indexed, inclusive line numbers for the user visible range.
-
-                let diff_hunk_key =
-                    format!("{filename}:{}-{}", line_range.start + 1, line_range.end);
-
-                let attachment_reference = format!("<change:{diff_hunk_key}>",);
-
-                // Insert the reference into the terminal input and lock into agent mode
-                #[cfg(feature = "agent_runtime")]
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    terminal_view.input().update(ctx, |input, ctx| {
-                        input.append_to_buffer(&format!("{attachment_reference} "), ctx);
-                        input.ensure_agent_mode_for_ai_features(true, None, ctx);
-                    });
-                });
-
-                // Convert the diff hunk to a formatted diff string
-                let diff_content = self.format_diff_hunk_content(&hunk);
-
-                // Determine the diff base from the current diff state
-                let diff_base = match self
-                    .diff_state_model
-                    .read(ctx, |model, ctx| model.diff_mode(ctx))
-                {
-                    DiffMode::Head => DiffBase::UncommittedChanges,
-                    DiffMode::MainBranch => {
-                        let main_branch_name = self
-                            .diff_state_model
-                            .read(ctx, |model, ctx| model.get_main_branch_name(ctx));
-
-                        match main_branch_name {
-                            Some(name) => DiffBase::BranchName(name),
-                            None => {
-                                log::warn!(
-                                    "Unable to determine main branch name when inserting diff hunk context."
-                                );
-                                return;
-                            }
-                        }
-                    }
-                    DiffMode::OtherBranch(branch_name) => DiffBase::BranchName(branch_name),
-                };
-
-                send_telemetry_from_ctx!(
-                    CodeReviewTelemetryEvent::AddToContext {
-                        is_local: self.repo_is_local(),
-                        origin: AddToContextOrigin::Gutter,
-                        destination: CodeReviewContextDestination::AgentAttachment,
-                        diff_set_scope: None,
-                    },
-                    ctx
-                );
-                // Create the DiffHunk attachment
-                let attachment = AIAgentAttachment::DiffHunk {
-                    file_path: filename.clone(),
-                    line_range: line_range.clone(),
-                    diff_content,
-                    lines_added,
-                    lines_removed,
-                    current: None, // We don't have current branch info here
-                    base: diff_base,
-                };
-
-                // Register the attachment with the terminal's AI controller using the new key format
-                #[cfg(feature = "agent_runtime")]
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    terminal_view
-                        .ai_context_model()
-                        .update(ctx, |context_model, _| {
-                            context_model.register_diff_hunk_attachment(diff_hunk_key, attachment);
-                        });
-
-                    // Enter agent view if enabled and not already active
-                    if FeatureFlag::AgentView.is_enabled()
-                        && !terminal_view
-                            .agent_view_controller()
-                            .as_ref(ctx)
-                            .is_active()
-                    {
-                        terminal_view.enter_agent_view_for_new_conversation(
-                            None,
-                            AgentViewEntryOrigin::CodeReviewContext,
-                            ctx,
-                        );
-                    }
-                });
-            }
-        }
     }
 
     /// Extract diff hunk data for the given file and line range
@@ -6976,16 +6418,6 @@ impl CodeReviewView {
         });
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    fn open_code_review_file(
-        &self,
-        _full_path: PathBuf,
-        _line_and_column: Option<LineAndColumnArg>,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-    }
-
-    #[cfg(feature = "local_fs")]
     fn open_code_review_file(
         &self,
         full_path: PathBuf,
@@ -7532,11 +6964,6 @@ impl TypedActionView for CodeReviewView {
                     ctx.notify();
                 }
             }
-            #[cfg(feature = "agent_runtime")]
-            CodeReviewAction::AddDiffSetAsContext(scope) => {
-                self.insert_diff_as_context(scope.clone(), ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             CodeReviewAction::AddDiffSetAsContext(..) => self.show_context_unavailable(ctx),
             CodeReviewAction::CopyFilePath(path) => {
                 if let Some(repo_path) = self.repo_path() {
@@ -7713,15 +7140,12 @@ impl BackingView for CodeReviewView {
                 .on_cancel(handle_save_intent(PendingSaveIntent::Cancel))
                 .build();
 
-            if cfg!(all(not(target_family = "wasm"), target_os = "macos")) {
+            if cfg!(target_os = "macos") {
                 AppContext::show_native_platform_modal(ctx, dialog);
-            } else if cfg!(all(
-                not(target_family = "wasm"),
-                any(
-                    target_os = "linux",
-                    target_os = "freebsd",
-                    target_os = "windows"
-                )
+            } else if cfg!(any(
+                target_os = "linux",
+                target_os = "freebsd",
+                target_os = "windows"
             )) {
                 // Find the workspace to show the Warp-native modal
                 if let Some(workspace) = ctx
@@ -7793,11 +7217,4 @@ use scroll_preservation::RelocatableScrollContext;
 #[path = "code_review_view_integration.rs"]
 mod code_review_view_integration;
 
-#[cfg(feature = "integration_tests")]
-#[cfg(feature = "agent_runtime")]
-pub use code_review_view_integration::CodeReviewVisibleAnchorForTest;
 use warp_errors::report_error;
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "code_review_view_tests.rs"]
-mod tests;

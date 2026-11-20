@@ -46,8 +46,6 @@ use crate::settings::CtrlTabBehavior;
 use crate::terminal::keys_settings::KeysSettings;
 use crate::themes::theme::WarpTheme;
 use crate::view_components::DismissibleToast;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::active_terminal_in_window;
 use crate::workspace::{ForkedConversationDestination, WorkspaceAction};
 use crate::{ToastStack, send_telemetry_from_ctx};
 
@@ -240,16 +238,8 @@ impl View {
         let binding_source = ctx.add_model(|_| BindingSource::None);
         let session_source = ctx.add_model(|_| SessionSource::None);
 
-        #[cfg(feature = "agent_runtime")]
-        let window_id = ctx.window_id();
         let data_source_store = ctx.add_model(|ctx| {
-            DataSourceStore::new(
-                binding_source.clone(),
-                session_source.clone(),
-                #[cfg(feature = "agent_runtime")]
-                window_id,
-                ctx,
-            )
+            DataSourceStore::new(binding_source.clone(), session_source.clone(), ctx)
         });
 
         ctx.observe(&binding_source, |me, _, ctx| {
@@ -279,12 +269,7 @@ impl View {
 
         let mixer = ctx.add_model(|_| CommandPaletteMixer::new());
         data_source_store.update(ctx, |store, ctx| {
-            store.reset_search_mixer(
-                mixer.clone(),
-                #[cfg(feature = "agent_runtime")]
-                false,
-                ctx,
-            );
+            store.reset_search_mixer(mixer.clone(), ctx);
             ctx.notify();
         });
 
@@ -419,12 +404,7 @@ impl View {
 
         let mixer = self.search_bar.as_ref(ctx).mixer().clone();
         self.data_source_store.update(ctx, |store, ctx| {
-            store.reset_search_mixer(
-                mixer.clone(),
-                #[cfg(feature = "agent_runtime")]
-                self.is_shared_session_viewer,
-                ctx,
-            );
+            store.reset_search_mixer(mixer.clone(), ctx);
             ctx.notify();
         });
     }
@@ -838,21 +818,6 @@ impl View {
                 conversation_id,
                 terminal_view_id,
             } => {
-                #[cfg(feature = "agent_runtime")]
-                let should_block = {
-                    window_id
-                        .and_then(|window_id| {
-                            active_terminal_in_window(window_id, ctx, |terminal_view, ctx| {
-                                !terminal_view
-                                    .ai_context_model()
-                                    .as_ref(ctx)
-                                    .can_start_new_conversation()
-                            })
-                        })
-                        .unwrap_or(false)
-                };
-
-                #[cfg(not(feature = "agent_runtime"))]
                 let should_block = false;
                 if should_block {
                     if let Some(window_id) = window_id {
@@ -973,52 +938,7 @@ impl View {
                     "OpenProjectConvo action unexpectedly handled in command palette for project: {project_name}"
                 );
             }
-            #[cfg(not(feature = "agent_runtime"))]
             CommandPaletteItemAction::NewConversation => {}
-            #[cfg(feature = "agent_runtime")]
-            CommandPaletteItemAction::NewConversation => {
-                let window_id = match self.binding_source.as_ref(ctx) {
-                    BindingSource::View { window_id, .. } => *window_id,
-                    BindingSource::None => return,
-                };
-
-                let (terminal_view_id, can_start_new_conversation) = {
-                    let terminal_view_id =
-                        active_terminal_in_window(window_id, ctx, |terminal_view, _| {
-                            terminal_view.id()
-                        });
-
-                    let should_block =
-                        active_terminal_in_window(window_id, ctx, |terminal_view, ctx| {
-                            !terminal_view
-                                .ai_context_model()
-                                .as_ref(ctx)
-                                .can_start_new_conversation()
-                        })
-                        .unwrap_or(false);
-
-                    (terminal_view_id, should_block)
-                };
-
-                if can_start_new_conversation {
-                    ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                        toast_stack.add_ephemeral_toast(
-                            DismissibleToast::error(
-                                "Cannot start a new conversation while agent is monitoring a command.".to_string(),
-                            ),
-                            window_id,
-                            ctx,
-                        );
-                    });
-                    return;
-                }
-
-                if let Some(terminal_view_id) = terminal_view_id {
-                    ctx.dispatch_typed_action(&WorkspaceAction::StartNewConversation {
-                        terminal_view_id,
-                    });
-                }
-            }
             CommandPaletteItemAction::NoOp => {
                 // No-op action (used for non-interactable separator items that don't do anything on click).
             }

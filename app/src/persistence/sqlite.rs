@@ -1,5 +1,3 @@
-#[cfg(feature = "agent_runtime")]
-use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
 use std::convert::TryInto;
 use std::ffi::OsString;
@@ -9,35 +7,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Once, OnceLock};
 use std::{fs, thread};
 
-#[cfg(feature = "agent_runtime")]
-use ai::project_context::model::ProjectRulePath;
 use anyhow::{Context, Result, anyhow, bail};
-#[cfg(feature = "agent_runtime")]
-use chrono::Utc;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::folder::persistence as folder_persistence;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::folder::persistence::upsert_folders;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::json_model::persistence::{
-    self as generic_string_persistence, PersistedGenericStringObject,
-};
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::notebook::persistence as notebook_persistence;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::notebook::persistence::upsert_notebooks;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::workflow::persistence as workflow_persistence;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_models::workflow::persistence::upsert_workflows;
-#[cfg(feature = "agent_runtime")]
-use cloud_object_persistence::{
-    GenericStringObjectPersistenceData, delete_cloud_object, delete_generic_string_object,
-    increment_retry_count, load_cloud_object_read_context, mark_object_as_synced,
-    read_time_of_next_force_object_refresh, record_time_of_next_refresh,
-    update_object_after_server_creation, update_object_metadata,
-    upsert_generic_string_objects as upsert_generic_string_object_rows,
-};
 use diesel::connection::{DefaultLoadingMode, SimpleConnection};
 use diesel::result::Error;
 use diesel::sqlite::SqliteConnection;
@@ -48,30 +18,15 @@ use diesel::{
 use diesel_migrations::MigrationHarness;
 use itertools::Itertools;
 use libsqlite3_sys as sqlite3;
-#[cfg(feature = "agent_runtime")]
-use lsp::supported_servers::LSPServerType;
 use num_traits::FromPrimitive;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 use persistence::model::AMBIENT_AGENT_PANE_KIND;
-#[cfg(feature = "agent_runtime")]
-use uuid::Uuid;
-#[cfg(feature = "agent_runtime")]
-use warp_core::features::FeatureFlag;
 use warp_errors::{report_error, report_if_error};
 use warpui::platform::FullscreenState;
 use warpui::windowing::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
 use warpui::{AppContext, SingletonEntity};
 
-#[cfg(feature = "agent_runtime")]
-use super::agent::{
-    backfill_conversation_summaries, delete_agent_conversations, read_agent_conversation_metadata,
-    upsert_agent_conversation,
-};
-#[cfg(feature = "agent_runtime")]
-use super::block_list::{
-    delete_ai_conversation, update_block_agent_view_visibility, upsert_ai_query,
-};
 use super::block_list::{delete_blocks, save_block};
 use super::model::{
     self, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, CODE_PANE_KIND, ENV_VAR_COLLECTION_PANE_KIND,
@@ -79,24 +34,12 @@ use super::model::{
     NewActiveMCPServer, NewApp, NewCommand, NewTab, NewTabGroup, NewWindow, Project,
     SETTINGS_PANE_KIND, TERMINAL_PANE_KIND, Tab, TabGroup, WORKFLOW_PANE_KIND, Window,
 };
-#[cfg(feature = "agent_runtime")]
-use super::model::{
-    ActiveMCPServer, CurrentUserInformation, MCPEnvironmentVariables, NewServerExperiment, NewTeam,
-    NewWorkspace, NewWorkspaceMetadata, NewWorkspaceTeam,
-    WorkspaceMetadata as WorkspaceMetadataModel,
-};
 use super::{
     BlockCompleted, FinishedCommandMetadata, ModelEvent, PersistedData, PersistedDataScope,
     PersistenceScope, StartedCommandMetadata, WriterHandles, schema,
 };
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::mcp::templatable_installation::VariableValue;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::mcp::{TemplatableMCPServer, TemplatableMCPServerInstallation};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::persisted_workspace::EnablementState;
 use crate::app_state::{
     AIFactPaneSnapshot, AmbientAgentPaneSnapshot, AppState, BranchSnapshot, CodePaneSnapShot,
     CodePaneTabSnapshot, CodeReviewPaneSnapshot, EnvVarCollectionPaneSnapshot, LeafContents,
@@ -105,35 +48,14 @@ use crate::app_state::{
     TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
 };
 use crate::auth::UserUid;
-#[cfg(feature = "agent_runtime")]
-use crate::auth::auth_manager::PersistedCurrentUserInformation;
 use crate::auth::auth_state::AuthStateProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::CloudObject;
 use crate::cloud_object::ObjectIdType;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::actions::{
-    ObjectAction, ObjectActionSubtype, object_action_from_persisted,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::generic_string_model::CloudStringObject;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::code::editor_management::CodeSource;
 use crate::drive::OpenWarpDriveObjectSettings;
 use crate::notebooks::NotebookId;
 use crate::persistence::block_list::get_all_restored_blocks;
-#[cfg(feature = "agent_runtime")]
-use crate::persistence::block_list::{
-    process_ai_queries_for_nld_history_match, process_ai_queries_for_uparrow_prompt,
-    read_recent_ai_queries,
-};
 use crate::persistence::model::{CODE_REVIEW_PANE_KIND, GET_STARTED_PANE_KIND};
-#[cfg(feature = "agent_runtime")]
-use crate::persistence::model::{
-    NewPersistedObjectAction, NewTeamSettings, ProjectRules, UserProfile,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::server::experiments::ServerExperiment;
 use crate::server::ids::{ClientId, HashableId, ServerId, SyncId};
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings_view::SettingsSection;
@@ -144,18 +66,7 @@ use crate::terminal::history::PersistedCommand;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workflows::WorkflowId;
 use crate::workspace::tab_group::TabGroupId;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::team::Team as TeamMetadata;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::user_profiles::{UserProfileWithUID, user_profile_from_persistence};
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::workspace::{Workspace as WorkspaceMetadata, WorkspaceUid};
 use crate::{safe_info, send_telemetry_from_app_ctx};
-
-#[cfg(feature = "agent_runtime")]
-diesel::define_sql_function! {
-    fn json_extract(target: diesel::sql_types::Text, path: diesel::sql_types::Text) -> diesel::sql_types::Text;
-}
 
 // Choose a power of 2 that seems to be a reasonable upper bound for how many
 // events to queue.
@@ -182,9 +93,6 @@ pub fn initialize(
     match init_db_at_path(&scope, &database_path) {
         Ok(mut conn) => {
             let _ = INITIALIZED_DATABASE_PATH.set(database_path.clone());
-            #[cfg(feature = "agent_runtime")]
-            let mut persisted_data = read_persisted_data(&mut conn, ctx, data_scope);
-            #[cfg(not(feature = "agent_runtime"))]
             let persisted_data = read_persisted_data(&mut conn, ctx, data_scope);
 
             let writer_handles = match start_writer(conn, database_path.clone()) {
@@ -198,24 +106,6 @@ pub fn initialize(
                     None
                 }
             };
-
-            // Persist any read-time-derived conversation summaries so the
-            // derivation only happens once per pre-`summary`-column row.
-            #[cfg(feature = "agent_runtime")]
-            if let (Some(persisted_data), Some(writer_handles)) =
-                (persisted_data.as_mut(), writer_handles.as_ref())
-            {
-                let backfills = std::mem::take(&mut persisted_data.conversation_summary_backfills);
-                if !backfills.is_empty() {
-                    log::info!("Backfilling {} conversation summaries", backfills.len());
-                    report_if_error!(
-                        writer_handles
-                            .sender
-                            .send(ModelEvent::BackfillConversationSummaries { backfills })
-                            .context("Error requesting conversation summary backfill")
-                    );
-                }
-            }
 
             (persisted_data, writer_handles)
         }
@@ -326,43 +216,6 @@ unsafe fn init_logging() {
                 // sentry_log configuration, warnings are added as breadcrumbs to other events and
                 // debug messages are ignored.
                 // In local builds without crash reporting, all SQLite messages get logged locally.
-
-                #[cfg(feature = "crash_reporting")]
-                if level == log::Level::Error {
-                    use std::sync::atomic::{AtomicU64, Ordering};
-
-                    // Each bit represents a primary SQLite error code (0-63). Primary codes are
-                    // the least-significant byte of the extended code; real error codes are ≤ 28.
-                    static REPORTED_PRIMARY_CODES: AtomicU64 = AtomicU64::new(0);
-                    let primary_code = (primary_error_code as u64).min(63);
-                    let bit = 1u64 << primary_code;
-                    if REPORTED_PRIMARY_CODES.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
-                        // First occurrence of this primary error code — report to Sentry.
-                        sentry::with_scope(
-                            |scope| {
-                                let mut context = std::collections::BTreeMap::new();
-                                context.insert("message".to_string(), err_message.into());
-                                context.insert("code".to_string(), err_code.into());
-                                context.insert(
-                                    "code_description".to_string(),
-                                    sqlite3::code_to_str(err_code).into(),
-                                );
-                                scope.set_context(
-                                    "sqlite",
-                                    sentry::protocol::Context::Other(context),
-                                );
-                            },
-                            || {
-                                sentry::capture_message(
-                                    "Sqlite Error",
-                                    sentry_log::convert_log_level(level),
-                                )
-                            },
-                        );
-                        // The structured Sentry event is the record; skip the redundant log line.
-                        return;
-                    }
-                }
 
                 log::log!(
                     level,
@@ -705,188 +558,17 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
         ModelEvent::Snapshot(app_state) => {
             save_app_state(connection, &app_state).context("error saving app state")
         }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertWorkflows(workflows) => {
-            upsert_workflows(connection, workflows).context("error saving workflows")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertNotebooks(notebooks) => {
-            upsert_notebooks(connection, notebooks).context("error saving notebooks")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertFolders(folders) => {
-            upsert_folders(connection, folders).context("error saving folders")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertGenericStringObject { object } => {
-            upsert_generic_string_objects(connection, vec![object])
-                .context("error upserting generic object")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertGenericStringObjects(objects) => {
-            upsert_generic_string_objects(connection, objects)
-                .context("error upserting generic objects")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertNotebook { notebook } => {
-            upsert_notebooks(connection, vec![notebook]).context("error upserting notebook")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertWorkflow { workflow } => {
-            upsert_workflows(connection, vec![workflow]).context("error upserting workflow")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertFolder { folder } => {
-            upsert_folders(connection, vec![folder]).context("error upserting folder")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::MarkObjectAsSynced {
-            revision_and_editor,
-            metadata_ts,
-            hashed_sqlite_id,
-        } => mark_object_as_synced(
-            connection,
-            hashed_sqlite_id,
-            revision_and_editor,
-            metadata_ts,
-        )
-        .context("error marking object as synced"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::IncrementRetryCount(id) => {
-            increment_retry_count(connection, id).context("error incrementing retry count")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteObjects { ids } => {
-            delete_objects(connection, ids).context("error deleting objects")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpdateObjectAfterServerCreation {
-            client_id,
-            server_creation_info,
-        } => update_object_after_server_creation(connection, client_id, server_creation_info)
-            .context("error executing object creation succeeded callback"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertCodebaseIndexMetadata { index_metadata } => {
-            save_codebase_index_metadata(connection, *index_metadata)
-                .context("error upserting codebase index metadata")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteCodebaseIndexMetadata { repo_path } => {
-            delete_codebase_index_metadata(connection, &repo_path)
-                .context("error deleting codebase index metadata")
-        }
         ModelEvent::UpsertProject { project } => {
             save_project(connection, project).context("error upserting project")
         }
         ModelEvent::DeleteProject { path } => {
             delete_project(connection, &path).context("error deleting project")
         }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertWorkspace { workspace } => {
-            save_workspace(connection, *workspace).context("error upserting workspace")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertWorkspaces { workspaces } => {
-            save_workspaces(connection, workspaces).context("error upserting workspaces")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::SetCurrentWorkspace { workspace_uid } => {
-            set_current_workspace(connection, workspace_uid)
-                .context("error setting current workspace")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpdateObjectMetadata { id, metadata } => {
-            update_object_metadata(connection, id, metadata).context("error updating metadata")
-        }
         ModelEvent::InsertCommand { metadata } => {
             insert_command(connection, metadata).context("error inserting command")
         }
         ModelEvent::UpdateFinishedCommand { metadata } => {
             update_finished_command(connection, metadata).context("error updating finished command")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertUserProfiles { profiles } => {
-            upsert_user_profiles(connection, profiles).context("error updating user profiles")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::ClearUserProfiles => {
-            clear_user_profiles(connection).context("error clearing user profiles")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::RecordTimeOfNextRefresh { timestamp } => {
-            record_time_of_next_refresh(connection, timestamp)
-                .context("error marking object refresh as completed")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::InsertObjectAction { object_action } => {
-            insert_object_action(connection, object_action).context("error inserting object action")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::SyncObjectActions {
-            actions_to_sync: objects_to_sync,
-        } => {
-            sync_object_actions(connection, objects_to_sync).context("error syncing object actions")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::SaveExperiments { experiments } => {
-            save_experiments(connection, experiments).context("error saving experiments")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertAIQuery { query } => {
-            upsert_ai_query(connection, query).context("error upserting AI query")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteAIConversation { conversation_id } => {
-            delete_ai_conversation(connection, &conversation_id)
-                .context("error deleting AI conversation")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpdateMultiAgentConversation {
-            conversation_id,
-            updated_tasks,
-            conversation_data,
-        } => upsert_agent_conversation(
-            connection,
-            &conversation_id,
-            &updated_tasks,
-            conversation_data,
-        )
-        .map_err(anyhow::Error::from),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::BackfillConversationSummaries { backfills } => {
-            backfill_conversation_summaries(connection, backfills)
-                .map_err(anyhow::Error::from)
-                .context("error backfilling conversation summaries")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteMultiAgentConversations { conversation_ids } => {
-            delete_agent_conversations(connection, conversation_ids)
-                .map_err(anyhow::Error::from)
-                .context("error deleting multi-agent conversation")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertCurrentUserInformation { user_information } => {
-            upsert_current_user_information(connection, user_information)
-                .context("error upserting user information")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertMCPServerEnvironmentVariables {
-            mcp_server_uuid,
-            environment_variables,
-        } => upsert_mcp_server_environment_variables(
-            connection,
-            mcp_server_uuid,
-            environment_variables,
-        )
-        .context("error upserting mcp server mcp_environment variables"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertProjectRules { project_rule_paths } => {
-            upsert_project_rules(connection, project_rule_paths)
-                .context("error upserting project rules")
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteProjectRules { path } => {
-            delete_project_rules(connection, path).context("error deleting project rules")
         }
         ModelEvent::AddIgnoredSuggestion {
             suggestion,
@@ -898,47 +580,7 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
             suggestion_type,
         } => remove_ignored_suggestion(connection, suggestion, suggestion_type)
             .context("error removing ignored suggestion"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertMCPServerInstallation {
-            mcp_server_installation,
-        } => upsert_mcp_server_installation(connection, mcp_server_installation),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteMCPServerInstallations { installation_uuids } => {
-            delete_mcp_server_installations(connection, installation_uuids)
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::DeleteMCPServerInstallationsByTemplateUuid { template_uuid } => {
-            delete_mcp_server_installations_by_template_uuid(connection, template_uuid)
-        }
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpdateMCPInstallationRunning {
-            installation_uuid,
-            running,
-        } => update_mcp_server_running(connection, installation_uuid, running)
-            .context("Error updating running field for MCP installation"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpsertWorkspaceLanguageServer {
-            workspace_path,
-            lsp_type,
-            enabled,
-        } => upsert_workspace_language_server(connection, &workspace_path, lsp_type, enabled)
-            .context("error upserting workspace language server"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::UpdateBlockAgentViewVisibility {
-            block_id,
-            agent_view_visibility,
-        } => update_block_agent_view_visibility(connection, &block_id, &agent_view_visibility)
-            .context("error updating block agent view visibility"),
-        #[cfg(feature = "agent_runtime")]
-        ModelEvent::SaveAIDocumentContent {
-            document_id,
-            content,
-            version,
-            title,
-        } => save_ai_document_content(connection, &document_id, &content, version, &title)
-            .context("error saving AI document content"),
 
-        #[cfg(not(feature = "agent_runtime"))]
         ModelEvent::UpsertWorkflows(..)
         | ModelEvent::UpsertNotebooks(..)
         | ModelEvent::UpsertFolders(..)
@@ -1589,28 +1231,6 @@ fn save_pane_state(
     Ok(())
 }
 
-/// Update the content, version, and title of an AI document pane in SQLite.
-#[cfg(feature = "agent_runtime")]
-fn save_ai_document_content(
-    conn: &mut SqliteConnection,
-    doc_id: &str,
-    doc_content: &str,
-    doc_version: i32,
-    doc_title: &str,
-) -> Result<()> {
-    use schema::ai_document_panes::dsl::*;
-
-    diesel::update(ai_document_panes.filter(document_id.eq(doc_id)))
-        .set((
-            content.eq(Some(doc_content)),
-            version.eq(doc_version),
-            title.eq(Some(doc_title)),
-        ))
-        .execute(conn)?;
-
-    Ok(())
-}
-
 /// Encode a path into a platform-specific byte representation for persistence.
 fn encode_path(path: PathBuf) -> Vec<u8> {
     if path == PathBuf::new() {
@@ -1654,131 +1274,6 @@ fn decode_path(bytes: Vec<u8>) -> PathBuf {
     }
 }
 
-#[cfg(feature = "agent_runtime")]
-fn save_codebase_index_metadata(
-    conn: &mut SqliteConnection,
-    index_metadata: ai::workspace::WorkspaceMetadata,
-) -> Result<()> {
-    use schema::workspace_metadata::dsl::*;
-
-    let new_metadata: NewWorkspaceMetadata = index_metadata.into();
-
-    diesel::insert_into(workspace_metadata)
-        .values(new_metadata.clone())
-        .on_conflict(repo_path)
-        .do_update()
-        .set(&new_metadata)
-        .execute(conn)?;
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn get_all_codebase_index_metadata(
-    conn: &mut SqliteConnection,
-) -> Result<Vec<ai::workspace::WorkspaceMetadata>, diesel::result::Error> {
-    use schema::workspace_metadata::dsl::*;
-
-    Ok(workspace_metadata
-        .load_iter::<WorkspaceMetadataModel, DefaultLoadingMode>(conn)?
-        .filter_map(|item| item.ok().map(ai::workspace::WorkspaceMetadata::from))
-        .collect_vec())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn get_all_workspace_language_servers_by_workspace(
-    conn: &mut SqliteConnection,
-) -> Result<HashMap<PathBuf, HashMap<LSPServerType, EnablementState>>, diesel::result::Error> {
-    use schema::workspace_language_server::dsl::*;
-    use schema::workspace_metadata;
-
-    let results = workspace_language_server
-        .inner_join(workspace_metadata::table)
-        .select((workspace_metadata::repo_path, language_server_name, enabled))
-        .load::<(String, String, String)>(conn)?;
-
-    let mut grouped: HashMap<PathBuf, HashMap<LSPServerType, EnablementState>> = HashMap::new();
-    for (path_str, server_name, enablement_str) in results {
-        let path = PathBuf::from(path_str);
-        let Some(server_type) = serde_json::from_str(&server_name).ok() else {
-            continue;
-        };
-
-        let Some(enablement) = serde_json::from_str(&enablement_str).ok() else {
-            continue;
-        };
-
-        grouped
-            .entry(path)
-            .or_default()
-            .insert(server_type, enablement);
-    }
-
-    Ok(grouped)
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_workspace_language_server(
-    conn: &mut SqliteConnection,
-    workspace_path: &Path,
-    server_type: LSPServerType,
-    enablement: EnablementState,
-) -> Result<()> {
-    use schema::workspace_language_server::dsl::*;
-    use schema::workspace_metadata::dsl::*;
-    let path_string = workspace_path.to_string_lossy().to_string();
-
-    // Try to find existing workspace
-    let metadata = workspace_metadata
-        .filter(repo_path.eq(&path_string))
-        .first::<WorkspaceMetadataModel>(conn)
-        .optional()?
-        .ok_or(anyhow::anyhow!("Can't find workspace for path"))?;
-
-    let ws_id = metadata.id;
-    let server_name = serde_json::to_string(&server_type)?;
-
-    // Now upsert the language server setting
-    // Check if record already exists
-    let existing = workspace_language_server
-        .filter(workspace_id.eq(ws_id))
-        .filter(language_server_name.eq(server_name.clone()))
-        .first::<model::WorkspaceLanguageServer>(conn)
-        .optional()?;
-
-    let enablement_str = serde_json::to_string(&enablement)?;
-
-    if let Some(existing_record) = existing {
-        // Update existing record
-        diesel::update(workspace_language_server.find(existing_record.id))
-            .set(enabled.eq(enablement_str))
-            .execute(conn)?;
-    } else {
-        // Insert new record
-        let new_language_server = model::NewWorkspaceLanguageServer {
-            workspace_id: ws_id,
-            language_server_name: server_name,
-            enabled: enablement_str.to_string(),
-        };
-
-        diesel::insert_into(workspace_language_server)
-            .values(&new_language_server)
-            .execute(conn)?;
-    }
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn delete_codebase_index_metadata(conn: &mut SqliteConnection, index_path: &Path) -> Result<()> {
-    use schema::workspace_metadata::dsl::*;
-
-    let target_path = index_path.to_string_lossy().to_string();
-    diesel::delete(workspace_metadata.filter(repo_path.eq(target_path))).execute(conn)?;
-
-    Ok(())
-}
-
 fn save_project(conn: &mut SqliteConnection, project: Project) -> Result<()> {
     use schema::projects::dsl::*;
 
@@ -1809,64 +1304,6 @@ fn delete_project(conn: &mut SqliteConnection, project_path: &str) -> Result<()>
     Ok(())
 }
 
-#[cfg(feature = "agent_runtime")]
-fn get_all_project_rules(
-    conn: &mut SqliteConnection,
-) -> Result<Vec<ProjectRulePath>, diesel::result::Error> {
-    use schema::project_rules::dsl::*;
-
-    Ok(project_rules
-        .load_iter::<ProjectRules, DefaultLoadingMode>(conn)?
-        .filter_map(|item| match item {
-            Ok(rule) => Some(ProjectRulePath {
-                path: PathBuf::from(rule.path),
-                project_root: PathBuf::from(rule.project_root),
-            }),
-            Err(_) => None,
-        })
-        .collect_vec())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_project_rules(
-    conn: &mut SqliteConnection,
-    new_project_rules: Vec<ProjectRulePath>,
-) -> Result<()> {
-    use schema::project_rules::dsl::*;
-
-    // SQLite doesn't support batch upserts, so we need to iterate
-    for rule in new_project_rules {
-        let new_rule = model::NewProjectRules {
-            path: rule.path.to_string_lossy().to_string(),
-            project_root: rule.project_root.to_string_lossy().to_string(),
-        };
-
-        diesel::insert_into(project_rules)
-            .values(&new_rule)
-            .on_conflict(path)
-            .do_update()
-            .set(&new_rule)
-            .execute(conn)?;
-    }
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn delete_project_rules(conn: &mut SqliteConnection, rules_paths: Vec<PathBuf>) -> Result<()> {
-    use schema::project_rules::dsl::*;
-
-    // Convert PathBuf to String for comparison
-    let path_strings: Vec<String> = rules_paths
-        .into_iter()
-        .map(|p| p.to_string_lossy().to_string())
-        .collect();
-
-    diesel::delete(project_rules.filter(path.eq_any(path_strings))).execute(conn)?;
-
-    Ok(())
-}
-
 fn get_all_ignored_suggestions(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<(String, SuggestionType)>, diesel::result::Error> {
@@ -1881,146 +1318,6 @@ fn get_all_ignored_suggestions(
                 .map(|parsed_suggestion_type| (suggestion_text, parsed_suggestion_type))
         })
         .collect())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn get_all_mcp_server_installations(
-    conn: &mut SqliteConnection,
-) -> Result<HashMap<Uuid, TemplatableMCPServerInstallation>, diesel::result::Error> {
-    use schema::mcp_server_installations::dsl::*;
-
-    let rows: Vec<(String, String, String)> = mcp_server_installations
-        .select((id, templatable_mcp_server, variable_values))
-        .load::<(String, String, String)>(conn)?;
-    let rows_len = rows.len();
-
-    let result: HashMap<Uuid, TemplatableMCPServerInstallation> = rows
-        .into_iter()
-        .filter_map(|(id_str, templ_mcp, vars_json)| {
-            let uuid = uuid::Uuid::parse_str(&id_str).ok()?;
-
-            // Parse variable_values JSON into a flat HashMap<String, String>
-            let vars: HashMap<String, VariableValue> =
-                match serde_json::from_str::<HashMap<String, VariableValue>>(&vars_json) {
-                    Ok(map) => map,
-                    Err(_) => return None,
-                };
-
-            let mcp_server = match serde_json::from_str::<TemplatableMCPServer>(&templ_mcp) {
-                Ok(map) => map,
-                Err(_) => return None,
-            };
-
-            Some((
-                uuid,
-                TemplatableMCPServerInstallation::new(uuid, mcp_server, vars),
-            ))
-        })
-        .collect();
-
-    let improper_rows = rows_len - result.len();
-    if improper_rows > 0 {
-        log::warn!(
-            "Skipping {improper_rows} rows from mcp_server_installations table due to malformation."
-        );
-    }
-
-    Ok(result)
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_mcp_server_installation(
-    conn: &mut SqliteConnection,
-    mcp_server_installation: TemplatableMCPServerInstallation,
-) -> Result<()> {
-    use schema::mcp_server_installations::dsl::*;
-
-    let new_installation = model::NewMCPServerInstallation {
-        id: mcp_server_installation.uuid().to_string(),
-        templatable_mcp_server: serde_json::to_string(
-            mcp_server_installation.templatable_mcp_server(),
-        )?,
-        // TODO(pei): Change this to be the timestamp of the Cloud object
-        template_version_ts: Utc::now().naive_utc(),
-        variable_values: serde_json::to_string(mcp_server_installation.variable_values())?,
-        restore_running: false,
-        last_modified_at: Utc::now().naive_utc(),
-    };
-
-    conn.transaction::<_, Error, _>(|conn| {
-        diesel::insert_into(mcp_server_installations)
-            .values(&new_installation)
-            .on_conflict(id)
-            .do_update()
-            .set(&new_installation)
-            .execute(conn)?;
-
-        Ok(())
-    })?;
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn delete_mcp_server_installations(conn: &mut SqliteConnection, uuids: Vec<Uuid>) -> Result<()> {
-    use schema::mcp_server_installations::dsl::*;
-
-    let id_strings: Vec<String> = uuids.iter().map(|uuid| uuid.to_string()).collect();
-    diesel::delete(mcp_server_installations.filter(id.eq_any(id_strings))).execute(conn)?;
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn delete_mcp_server_installations_by_template_uuid(
-    conn: &mut SqliteConnection,
-    target_template_uuid: Uuid,
-) -> Result<()> {
-    use schema::mcp_server_installations::dsl::*;
-
-    diesel::delete(mcp_server_installations.filter(
-        json_extract(templatable_mcp_server, "$.uuid").eq(target_template_uuid.to_string()),
-    ))
-    .execute(conn)?;
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn get_mcp_servers_to_restore(
-    conn: &mut SqliteConnection,
-) -> Result<Vec<Uuid>, diesel::result::Error> {
-    use schema::mcp_server_installations::dsl::*;
-
-    let rows = mcp_server_installations
-        .filter(restore_running.eq(true))
-        .select(id)
-        .load::<String>(conn)?;
-
-    let installation_uuid = rows
-        .iter()
-        .filter_map(|uuid| uuid::Uuid::parse_str(uuid).ok())
-        .collect();
-
-    Ok(installation_uuid)
-}
-
-#[cfg(feature = "agent_runtime")]
-fn update_mcp_server_running(
-    conn: &mut SqliteConnection,
-    installation_uuid: Uuid,
-    running: bool,
-) -> Result<(), diesel::result::Error> {
-    use schema::mcp_server_installations::dsl::*;
-
-    diesel::update(mcp_server_installations.find(installation_uuid.to_string()))
-        .set((
-            restore_running.eq(running),
-            last_modified_at.eq(Utc::now().naive_utc()),
-        ))
-        .execute(conn)?;
-
-    Ok(())
 }
 
 fn add_ignored_suggestion(
@@ -2061,274 +1358,6 @@ fn remove_ignored_suggestion(
     .execute(conn)?;
 
     Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn save_workspace(conn: &mut SqliteConnection, workspace: WorkspaceMetadata) -> Result<()> {
-    // Set all existing workspaces as not selected
-    diesel::update(workspaces)
-        .set(is_selected.eq(false))
-        .execute(conn)?;
-
-    // Save new workspace and set it as current workspace
-    use schema::workspaces::dsl::*;
-    let new_workspace = NewWorkspace {
-        name: workspace.name,
-        server_uid: workspace.uid.into(),
-        is_selected: true,
-    };
-
-    diesel::insert_into(workspaces)
-        .values(&new_workspace)
-        .on_conflict(schema::workspaces::dsl::server_uid)
-        .do_update()
-        // If there's already a workspace with this server_uid, then lets just update the other values
-        .set(&new_workspace)
-        .execute(conn)?;
-
-    // Save teams for workspace
-    for team in workspace.teams {
-        use schema::teams::dsl::*;
-        use schema::workspace_teams::dsl::*;
-        let new_team = NewTeam {
-            name: team.name,
-            server_uid: team.uid.into(),
-            billing_metadata_json: serde_json::to_string(&team.billing_metadata).ok(),
-        };
-        diesel::insert_into(teams)
-            .values(&new_team)
-            .on_conflict(server_uid)
-            .do_update()
-            // If there's already a team with this server_uid, then lets just update the other values
-            .set(&new_team)
-            .execute(conn)?;
-
-        let team_db_id: i32 = schema::teams::dsl::teams
-            .filter(schema::teams::dsl::server_uid.eq::<String>(team.uid.into()))
-            .select(schema::teams::dsl::id)
-            .first(conn)?;
-
-        diesel::delete(
-            schema::team_members::dsl::team_members
-                .filter(schema::team_members::dsl::team_id.eq(team_db_id)),
-        )
-        .execute(conn)?;
-
-        for member in &team.members {
-            let new_member = model::NewTeamMember {
-                team_id: team_db_id,
-                user_uid: member.uid.as_string(),
-                email: member.email.clone(),
-                role: serde_json::to_string(&member.role).unwrap_or_default(),
-            };
-            diesel::insert_into(schema::team_members::dsl::team_members)
-                .values(&new_member)
-                .execute(conn)?;
-        }
-
-        let new_workspace_team = NewWorkspaceTeam {
-            workspace_server_uid: workspace.uid.into(),
-            team_server_uid: team.uid.into(),
-        };
-        diesel::insert_into(workspace_teams)
-            .values(&new_workspace_team)
-            .on_conflict((workspace_server_uid, team_server_uid))
-            .do_update()
-            .set(&new_workspace_team)
-            .execute(conn)?;
-    }
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn save_workspaces(
-    conn: &mut SqliteConnection,
-    workspaces_to_insert: Vec<WorkspaceMetadata>,
-) -> Result<()> {
-    use schema::team_settings::dsl::*;
-    use schema::teams::dsl::*;
-    use schema::workspace_teams::dsl::*;
-    use schema::workspaces::dsl::*;
-
-    // Get currently selected workspace uid if there is one
-    let current_workspace_uid: Option<WorkspaceUid> = workspaces
-        .filter(is_selected.eq(true))
-        .select(schema::workspaces::dsl::server_uid)
-        .first::<String>(conn)
-        .optional()?
-        .map(|uid| uid.into());
-
-    // Remove all team_members/team_settings/workspaces/teams/workspace_teams stored locally.
-    diesel::delete(schema::team_members::dsl::team_members).execute(conn)?;
-    diesel::delete(team_settings).execute(conn)?;
-    diesel::delete(workspace_teams).execute(conn)?;
-    diesel::delete(teams).execute(conn)?;
-    diesel::delete(workspaces).execute(conn)?;
-
-    // Insert workspaces returned by server (doing nothing on conflict), set is_selected
-    // to true for the current_workspace_uid if it is in the list of workspaces.
-    let new_workspace_values: Vec<NewWorkspace> = workspaces_to_insert
-        .clone()
-        .into_iter()
-        .map(|workspace| NewWorkspace {
-            server_uid: workspace.uid.into(),
-            name: workspace.name,
-            is_selected: current_workspace_uid
-                .map(|current_uid| workspace.uid == current_uid)
-                .unwrap_or(false),
-        })
-        .collect();
-    diesel::insert_or_ignore_into(workspaces)
-        .values(&new_workspace_values)
-        .execute(conn)?;
-
-    // Insert teams returned by server (doing nothing on conflict)
-    let new_team_values: Vec<NewTeam> = workspaces_to_insert
-        .clone()
-        .into_iter()
-        .flat_map(|workspace| {
-            workspace
-                .teams
-                .into_iter()
-                .map(|team| NewTeam {
-                    server_uid: team.uid.into(),
-                    name: team.name.clone(),
-                    billing_metadata_json: serde_json::to_string(&team.billing_metadata).ok(),
-                })
-                .collect::<Vec<NewTeam>>()
-        })
-        .collect();
-    diesel::insert_or_ignore_into(teams)
-        .values(&new_team_values)
-        .execute(conn)?;
-
-    // We cannot directly return the id from the insert so perform
-    // a second query for the id https://github.com/diesel-rs/diesel/issues/771.
-    let teams_with_id: Vec<(i32, String)> = schema::teams::dsl::teams
-        .select((schema::teams::dsl::id, schema::teams::dsl::server_uid))
-        .load(conn)?;
-    let teams_by_server_uid: HashMap<&String, i32> = HashMap::from_iter(
-        teams_with_id
-            .iter()
-            .map(|(table_id, table_server_uid)| (table_server_uid, *table_id)),
-    );
-
-    // Insert workspace_teams returned by server (doing nothing on conflict)
-    let workspace_teams_values: Vec<NewWorkspaceTeam> = workspaces_to_insert
-        .clone()
-        .into_iter()
-        .flat_map(|workspace| {
-            workspace
-                .teams
-                .into_iter()
-                .map(|team| NewWorkspaceTeam {
-                    workspace_server_uid: workspace.uid.into(),
-                    team_server_uid: team.uid.into(),
-                })
-                .collect::<Vec<NewWorkspaceTeam>>()
-        })
-        .collect();
-    diesel::insert_or_ignore_into(workspace_teams)
-        .values(&workspace_teams_values)
-        .execute(conn)?;
-
-    // Cache workspace settings returned by the server (overwriting any existing settings)
-    let team_settings_values: Vec<NewTeamSettings> = workspaces_to_insert
-        .clone()
-        .into_iter()
-        .flat_map(|workspace| {
-            workspace.teams.into_iter().filter_map(|team| {
-                let serialized_settings_json = serde_json::to_string(&team.settings).ok()?;
-                let team_id_match = teams_by_server_uid.get(&team.uid.uid())?;
-                Some(NewTeamSettings {
-                    team_id: *team_id_match,
-                    settings_json: serialized_settings_json,
-                })
-            })
-        })
-        .collect();
-    diesel::insert_into(schema::team_settings::dsl::team_settings)
-        .values(&team_settings_values)
-        .execute(conn)?;
-
-    // Cache team members
-    let team_member_values: Vec<model::NewTeamMember> = workspaces_to_insert
-        .clone()
-        .into_iter()
-        .flat_map(|workspace| {
-            workspace.teams.into_iter().flat_map(|team| {
-                let team_id_match = teams_by_server_uid.get(&team.uid.uid()).copied();
-                team.members.into_iter().filter_map(move |member| {
-                    Some(model::NewTeamMember {
-                        team_id: team_id_match?,
-                        user_uid: member.uid.as_string(),
-                        email: member.email,
-                        role: serde_json::to_string(&member.role).unwrap_or_default(),
-                    })
-                })
-            })
-        })
-        .collect();
-    if !team_member_values.is_empty() {
-        diesel::insert_into(schema::team_members::dsl::team_members)
-            .values(&team_member_values)
-            .execute(conn)?;
-    }
-
-    if let Some(current_workspace_uid) = current_workspace_uid
-        && !workspaces_to_insert
-            .iter()
-            .any(|workspace| workspace.uid == current_workspace_uid)
-    {
-        // If the currently selected workspace is not in the list of workspaces, set
-        // the first workspace as the current workspace.
-        if let Some(first_workspace) = workspaces_to_insert.first() {
-            diesel::update(workspaces.filter(
-                schema::workspaces::dsl::server_uid.eq::<String>(first_workspace.uid.into()),
-            ))
-            .set(is_selected.eq(true))
-            .execute(conn)?;
-        }
-    }
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn set_current_workspace(conn: &mut SqliteConnection, workspace_uid: WorkspaceUid) -> Result<()> {
-    use schema::workspaces::dsl::*;
-
-    // Set all existing workspaces as not selected
-    diesel::update(workspaces)
-        .set(is_selected.eq(false))
-        .execute(conn)?;
-
-    diesel::update(
-        workspaces.filter(schema::workspaces::dsl::server_uid.eq::<String>(workspace_uid.into())),
-    )
-    .set(is_selected.eq(true))
-    .execute(conn)?;
-
-    Ok(())
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_generic_string_objects(
-    conn: &mut SqliteConnection,
-    cloud_generic_string_objects: Vec<Box<dyn CloudStringObject>>,
-) -> Result<(), Error> {
-    let objects = cloud_generic_string_objects
-        .into_iter()
-        .map(|object| GenericStringObjectPersistenceData {
-            id: object.id(),
-            format: object.generic_string_object_format(),
-            metadata: object.metadata().clone(),
-            permissions: object.permissions().clone(),
-            data: object.serialized().take(),
-        })
-        .collect();
-    upsert_generic_string_object_rows(conn, objects)
 }
 
 /// Parse conversation IDs from JSON string.
@@ -2615,23 +1644,6 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
     }
 }
 
-#[cfg(feature = "agent_runtime")]
-fn box_persisted_generic_string_object(
-    object: PersistedGenericStringObject,
-) -> Box<dyn CloudObject> {
-    match object {
-        PersistedGenericStringObject::Preference(object) => Box::new(object),
-        PersistedGenericStringObject::EnvVarCollection(object) => Box::new(object),
-        PersistedGenericStringObject::WorkflowEnum(object) => Box::new(object),
-        PersistedGenericStringObject::AIFact(object) => Box::new(object),
-        PersistedGenericStringObject::MCPServer(object) => Box::new(object),
-        PersistedGenericStringObject::TemplatableMCPServer(object) => Box::new(object),
-        PersistedGenericStringObject::AIExecutionProfile(object) => Box::new(object),
-        PersistedGenericStringObject::CloudEnvironment(object) => Box::new(object),
-        PersistedGenericStringObject::ScheduledAmbientAgent(object) => Box::new(object),
-    }
-}
-
 /// This is not in a transaction. The interface for a transaction is a bit awkward,
 /// and makes it invalid to write the logic recursively. It's ok it's not in a
 /// transaction because we should be the only connection using the database.
@@ -2646,7 +1658,6 @@ fn read_sqlite_data(
     current_user_id: Option<UserUid>,
     data_scope: PersistedDataScope,
 ) -> Result<PersistedData, Error> {
-    #[cfg(not(feature = "agent_runtime"))]
     match (data_scope, current_user_id) {
         (PersistedDataScope::TerminalOnly, _) => {}
         (
@@ -2659,31 +1670,6 @@ fn read_sqlite_data(
                 crate::server::CloudServicesUnavailable,
             )));
         }
-    }
-    #[cfg(feature = "agent_runtime")]
-    if matches!(data_scope, PersistedDataScope::CodebaseIndicesOnly) {
-        return Ok(PersistedData {
-            app_state: None,
-            cloud_objects: Default::default(),
-            workspaces: Default::default(),
-            current_workspace_uid: None,
-            command_history: Default::default(),
-            user_profiles: Default::default(),
-            time_of_next_force_object_refresh: None,
-            object_actions: Default::default(),
-            experiments: Default::default(),
-            ai_queries: Default::default(),
-            nld_prompts: Default::default(),
-            codebase_indices: get_all_codebase_index_metadata(conn)?,
-            workspace_language_servers: Default::default(),
-            multi_agent_conversations: Default::default(),
-            projects: Default::default(),
-            project_rules: Default::default(),
-            ignored_suggestions: Default::default(),
-            mcp_server_installations: Default::default(),
-            mcp_servers_to_restore: Default::default(),
-            conversation_summary_backfills: Default::default(),
-        });
     }
 
     let app_state = if data_scope.session_restoration() {
@@ -2884,15 +1870,6 @@ fn read_sqlite_data(
 
         let restored_blocks = get_all_restored_blocks(conn)?;
 
-        // Load active MCP servers from database
-        #[cfg(feature = "agent_runtime")]
-        let running_mcp_servers = if matches!(data_scope, PersistedDataScope::TerminalOnly) {
-            Vec::new()
-        } else {
-            load_active_mcp_servers(conn)?
-        };
-
-        #[cfg(not(feature = "agent_runtime"))]
         let running_mcp_servers = Vec::new();
 
         Some(AppState {
@@ -2921,214 +1898,6 @@ fn read_sqlite_data(
         });
     }
 
-    #[cfg(feature = "agent_runtime")]
-    {
-        let read_context = load_cloud_object_read_context(conn, current_user_id)?;
-        let mut cloud_objects: Vec<Box<dyn CloudObject>> = Vec::new();
-        cloud_objects.extend(
-            workflow_persistence::read_workflows(conn, &read_context)?
-                .into_iter()
-                .map(|workflow| Box::new(workflow) as Box<dyn CloudObject>),
-        );
-        cloud_objects.extend(
-            notebook_persistence::read_notebooks(conn, &read_context)?
-                .into_iter()
-                .map(|notebook| Box::new(notebook) as Box<dyn CloudObject>),
-        );
-        cloud_objects.extend(
-            folder_persistence::read_folders(conn, &read_context)?
-                .into_iter()
-                .map(|folder| Box::new(folder) as Box<dyn CloudObject>),
-        );
-        cloud_objects.extend(
-            generic_string_persistence::read_generic_string_objects(conn, &read_context)?
-                .into_iter()
-                .map(box_persisted_generic_string_object),
-        );
-
-        let db_teams: Vec<model::Team> = schema::teams::dsl::teams.load(conn)?;
-
-        let team_member_rows: Vec<model::TeamMemberRow> =
-            schema::team_members::dsl::team_members.load(conn)?;
-        let members_by_team_id: HashMap<i32, Vec<crate::workspaces::team::TeamMember>> =
-            team_member_rows
-                .into_iter()
-                .fold(HashMap::new(), |mut acc, row| {
-                    let member = crate::workspaces::team::TeamMember {
-                        uid: UserUid::new(&row.user_uid),
-                        email: row.email,
-                        role: serde_json::from_str(&row.role)
-                            .unwrap_or(crate::workspaces::team::MembershipRole::User),
-                    };
-                    acc.entry(row.team_id).or_default().push(member);
-                    acc
-                });
-
-        let team_settings_rows: Vec<model::TeamSetting> =
-            schema::team_settings::dsl::team_settings.load(conn)?;
-        let settings_by_team_id: HashMap<i32, String> = team_settings_rows
-            .into_iter()
-            .map(|ts| (ts.team_id, ts.settings_json))
-            .collect();
-
-        let teams: Vec<TeamMetadata> = db_teams
-            .into_iter()
-            .map(|team| {
-                let team_settings = settings_by_team_id
-                    .get(&team.id)
-                    .and_then(|json| serde_json::from_str(json).ok());
-
-                let billing_metadata = team
-                    .billing_metadata_json
-                    .as_ref()
-                    .and_then(|json| serde_json::from_str(json).ok());
-
-                let members = members_by_team_id.get(&team.id).cloned();
-
-                TeamMetadata::from_local_cache(
-                    ServerId::from_string_lossy(team.server_uid),
-                    team.name,
-                    team_settings,
-                    billing_metadata,
-                    members,
-                )
-            })
-            .collect();
-
-        let workspace_teams: Vec<model::WorkspaceTeam> =
-            schema::workspace_teams::dsl::workspace_teams
-                .load_iter::<model::WorkspaceTeam, DefaultLoadingMode>(conn)?
-                .filter_map(|workspace_team| workspace_team.ok())
-                .collect();
-
-        let workspaces: Vec<WorkspaceMetadata> = schema::workspaces::dsl::workspaces
-            .load_iter::<model::Workspace, DefaultLoadingMode>(conn)?
-            .filter_map(|workspace| {
-                workspace.ok().map(|workspace| {
-                    let teams_for_workspace = workspace_teams
-                        .iter()
-                        .filter_map(|workspace_team| {
-                            if workspace_team.workspace_server_uid == workspace.server_uid {
-                                teams.iter().find(|team| {
-                                    team.uid
-                                        == ServerId::from_string_lossy(
-                                            &workspace_team.team_server_uid,
-                                        )
-                                })
-                            } else {
-                                None
-                            }
-                        })
-                        .cloned()
-                        .collect();
-                    WorkspaceMetadata::from_local_cache(
-                        workspace.server_uid.into(),
-                        workspace.name,
-                        Some(teams_for_workspace),
-                    )
-                })
-            })
-            .collect();
-
-        let current_workspace_uid: Option<WorkspaceUid> = schema::workspaces::dsl::workspaces
-            .filter(schema::workspaces::dsl::is_selected.eq(true))
-            .select(schema::workspaces::dsl::server_uid)
-            .first::<String>(conn)
-            .optional()?
-            .map(|uid| uid.into());
-
-        // The GUI and TUI both consume command history. Other headless launch
-        // modes skip it.
-        let commands = if data_scope.command_history() {
-            schema::commands::dsl::commands
-                // The newest row for a duplicate command supplies its summary metadata.
-                .order(schema::commands::columns::id.desc())
-                .load_iter::<model::Command, DefaultLoadingMode>(conn)?
-                .filter_map(|command| command.ok())
-                .map(PersistedCommand::from)
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let user_profiles = if data_scope.user_profiles() {
-            schema::user_profiles::dsl::user_profiles
-                .load_iter::<model::UserProfile, DefaultLoadingMode>(conn)?
-                .filter_map(|user_profile| user_profile.ok())
-                .map(user_profile_from_persistence)
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let object_actions: Vec<ObjectAction> = if data_scope.gui_only_data() {
-            schema::object_actions::dsl::object_actions
-                .load_iter::<model::PersistedObjectAction, DefaultLoadingMode>(conn)?
-                .filter_map(|object_action| object_action.ok()) // parse into PersistedObjectAction
-                .filter_map(|action| object_action_from_persisted(action).ok())
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let server_experiments = schema::server_experiments::dsl::server_experiments
-            .load_iter::<model::ServerExperiment, DefaultLoadingMode>(conn)?
-            .filter_map(|server_experiment| server_experiment.ok())
-            .filter_map(|server_experiment| {
-                ServerExperiment::from_string(server_experiment.experiment).ok()
-            })
-            .collect();
-
-        let time_of_next_force_object_refresh = read_time_of_next_force_object_refresh(conn)?;
-
-        // Seed up-arrow prompt history and (optionally) NLD prompt-history matching from a single
-        // SQLite read, deriving both from the same in-memory query vector instead of reading twice.
-        // TODO: Once up-arrow prompt history supports pagination, drop the 100-row up-arrow cap and
-        // serve both up-arrow and NLD matching from one consolidated query list.
-        let recent_ai_queries = read_recent_ai_queries(conn)?;
-        let nld_prompts = if FeatureFlag::NldPromptHistoryMatch.is_enabled() {
-            process_ai_queries_for_nld_history_match(&recent_ai_queries)
-        } else {
-            Vec::new()
-        };
-        let ai_queries = process_ai_queries_for_uparrow_prompt(recent_ai_queries);
-
-        let codebase_indices = get_all_codebase_index_metadata(conn)?;
-        let workspace_language_servers = get_all_workspace_language_servers_by_workspace(conn)?;
-        // Load conversation metadata only; task payloads are hydrated lazily
-        // per-conversation via `read_agent_conversation_by_id`.
-        let (multi_agent_conversations, conversation_summary_backfills) =
-            read_agent_conversation_metadata(conn)?;
-        let projects = get_all_projects(conn)?;
-        let project_rules = get_all_project_rules(conn)?;
-        let ignored_suggestions = get_all_ignored_suggestions(conn)?;
-        let mcp_server_installations = get_all_mcp_server_installations(conn)?;
-        let mcp_servers_to_restore = get_mcp_servers_to_restore(conn)?;
-
-        Ok(PersistedData {
-            app_state,
-            cloud_objects,
-            workspaces,
-            current_workspace_uid,
-            command_history: commands,
-            user_profiles,
-            time_of_next_force_object_refresh,
-            object_actions,
-            experiments: server_experiments,
-            ai_queries,
-            nld_prompts,
-            codebase_indices,
-            workspace_language_servers,
-            multi_agent_conversations,
-            projects,
-            project_rules,
-            ignored_suggestions,
-            mcp_server_installations,
-            mcp_servers_to_restore,
-            conversation_summary_backfills,
-        })
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     Err(Error::QueryBuilderError(Box::new(
         crate::server::CloudServicesUnavailable,
     )))
@@ -3206,241 +1975,6 @@ fn update_finished_command(
                 completed_ts.eq(completed_command.completed_ts.naive_utc()),
             ))
             .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_user_profiles(
-    conn: &mut SqliteConnection,
-    profiles: Vec<UserProfileWithUID>,
-) -> Result<(), Error> {
-    use schema::user_profiles::dsl::*;
-
-    conn.transaction::<(), Error, _>(|conn| {
-        for profile in profiles {
-            // Delete any stale profile with that uid
-            diesel::delete(
-                schema::user_profiles::dsl::user_profiles
-                    .filter(firebase_uid.eq(profile.firebase_uid.to_string())),
-            )
-            .execute(conn)?;
-
-            // Insert a new user profile row
-            let new_user_profile = UserProfile {
-                firebase_uid: profile.firebase_uid.to_string(),
-                photo_url: profile.photo_url,
-                display_name: profile.display_name,
-                email: profile.email,
-            };
-            diesel::insert_into(schema::user_profiles::dsl::user_profiles)
-                .values(new_user_profile)
-                .execute(conn)?;
-        }
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn save_experiments(
-    conn: &mut SqliteConnection,
-    experiments: Vec<ServerExperiment>,
-) -> Result<(), Error> {
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::delete(schema::server_experiments::dsl::server_experiments).execute(conn)?;
-
-        let new_experiments = experiments
-            .into_iter()
-            .map(|experiment| NewServerExperiment {
-                experiment: experiment.to_string(),
-            })
-            .collect_vec();
-
-        diesel::insert_into(schema::server_experiments::dsl::server_experiments)
-            .values(new_experiments)
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn clear_user_profiles(conn: &mut SqliteConnection) -> Result<(), Error> {
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::delete(schema::user_profiles::dsl::user_profiles).execute(conn)?;
-
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_current_user_information(
-    conn: &mut SqliteConnection,
-    user_information: PersistedCurrentUserInformation,
-) -> Result<(), Error> {
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::delete(schema::current_user_information::dsl::current_user_information)
-            .execute(conn)?;
-
-        diesel::insert_into(schema::current_user_information::dsl::current_user_information)
-            .values(CurrentUserInformation {
-                email: user_information.email,
-            })
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn upsert_mcp_server_environment_variables(
-    conn: &mut SqliteConnection,
-    mcp_server_uuid: Vec<u8>,
-    environment_variables: String,
-) -> Result<(), Error> {
-    conn.transaction::<(), Error, _>(|conn| {
-        let env_vars = MCPEnvironmentVariables {
-            mcp_server_uuid,
-            environment_variables,
-        };
-        diesel::insert_into(schema::mcp_environment_variables::dsl::mcp_environment_variables)
-            .values(&env_vars)
-            .on_conflict(schema::mcp_environment_variables::dsl::mcp_server_uuid)
-            .do_update()
-            .set(&env_vars)
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn load_active_mcp_servers(conn: &mut SqliteConnection) -> Result<Vec<uuid::Uuid>, Error> {
-    use schema::active_mcp_servers::dsl::*;
-
-    Ok(active_mcp_servers
-        .load::<ActiveMCPServer>(conn)?
-        .into_iter()
-        .filter_map(|active_server| uuid::Uuid::parse_str(&active_server.mcp_server_uuid).ok())
-        .collect())
-}
-
-/// Converts the ObjectAction type into a uniform type that can be inserted into
-/// the sqlite table.
-#[cfg(feature = "agent_runtime")]
-fn new_persisted_object_action_from_object_action(
-    action: ObjectAction,
-) -> model::NewPersistedObjectAction {
-    match action.action_subtype {
-        ObjectActionSubtype::SingleAction {
-            timestamp,
-            data,
-            pending,
-            processed_at_timestamp,
-        } => model::NewPersistedObjectAction {
-            hashed_object_id: action.hashed_sqlite_id,
-            timestamp: Some(timestamp.naive_utc()),
-            action: action.action_type.to_string(),
-            data,
-            count: None,
-            oldest_timestamp: None,
-            latest_timestamp: None,
-            pending: Some(pending),
-            processed_at_timestamp: processed_at_timestamp.map(|t| t.naive_utc()),
-        },
-        ObjectActionSubtype::BundledActions {
-            count,
-            oldest_timestamp,
-            latest_timestamp,
-            latest_processed_at_timestamp,
-        } => model::NewPersistedObjectAction {
-            hashed_object_id: action.hashed_sqlite_id,
-            timestamp: None,
-            action: action.action_type.to_string(),
-            data: None,
-            count: Some(count),
-            oldest_timestamp: Some(oldest_timestamp.naive_utc()),
-            latest_timestamp: Some(latest_timestamp.naive_utc()),
-            pending: None,
-            processed_at_timestamp: Some(latest_processed_at_timestamp.naive_utc()),
-        },
-    }
-}
-
-#[cfg(feature = "agent_runtime")]
-fn insert_object_action(
-    conn: &mut SqliteConnection,
-    object_action: ObjectAction,
-) -> Result<(), Error> {
-    let action = new_persisted_object_action_from_object_action(object_action);
-    conn.transaction::<(), Error, _>(|conn| {
-        diesel::insert_into(schema::object_actions::dsl::object_actions)
-            .values(action)
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn sync_object_actions(
-    conn: &mut SqliteConnection,
-    actions_to_sync: Vec<ObjectAction>,
-) -> Result<(), Error> {
-    use schema::object_actions::dsl::*;
-
-    let ids_to_delete: HashSet<String> =
-        HashSet::from_iter(actions_to_sync.iter().map(|a| a.hashed_sqlite_id.clone()));
-    // Insert the new ones
-    let new_actions: Vec<NewPersistedObjectAction> = actions_to_sync
-        .iter()
-        .map(|a| new_persisted_object_action_from_object_action(a.clone()))
-        .collect();
-    conn.transaction::<(), Error, _>(|conn| {
-        // Erase all the actions that currently have this object ID
-        for hashed_sqlite_id in ids_to_delete {
-            diesel::delete(object_actions.filter(hashed_object_id.eq(hashed_sqlite_id)))
-                .execute(conn)?;
-        }
-
-        // Insert the new ones
-        diesel::insert_into(schema::object_actions::dsl::object_actions)
-            .values(new_actions)
-            .execute(conn)?;
-        Ok(())
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-fn delete_objects(
-    conn: &mut SqliteConnection,
-    ids: Vec<(SyncId, ObjectIdType)>,
-) -> Result<(), Error> {
-    conn.transaction::<(), Error, _>(|conn| {
-        for (sync_id, object_id_type) in ids {
-            match object_id_type {
-                ObjectIdType::Notebook => delete_cloud_object(
-                    conn,
-                    sync_id,
-                    object_id_type,
-                    Box::new(notebook_persistence::delete_notebook),
-                )?,
-                ObjectIdType::Workflow => delete_cloud_object(
-                    conn,
-                    sync_id,
-                    object_id_type,
-                    Box::new(workflow_persistence::delete_workflow),
-                )?,
-                ObjectIdType::Folder => delete_cloud_object(
-                    conn,
-                    sync_id,
-                    object_id_type,
-                    Box::new(folder_persistence::delete_folder),
-                )?,
-                ObjectIdType::GenericStringObject => delete_cloud_object(
-                    conn,
-                    sync_id,
-                    object_id_type,
-                    Box::new(delete_generic_string_object),
-                )?,
-            }
-        }
         Ok(())
     })
 }

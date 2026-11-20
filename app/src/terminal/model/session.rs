@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_channel::Sender;
-#[cfg(feature = "local_tty")]
 use command_executor::remote_server_executor::RemoteServerCommandExecutor;
 pub use command_executor::*;
 use futures::FutureExt;
@@ -36,9 +35,7 @@ use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::ansi::{BootstrappedValue, InitShellValue, SSHValue};
 use super::terminal_model::{HistoryEntry, SubshellInitializationInfo};
-#[cfg(feature = "local_tty")]
 use crate::features::FeatureFlag;
-#[cfg(feature = "local_tty")]
 use crate::remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
 use crate::server::telemetry::{BootstrappingInfo, TelemetryEvent};
 use crate::terminal::event::{ExecutedExecutorCommandEvent, RemoteServerSetupState};
@@ -174,7 +171,6 @@ impl Sessions {
         // client itself is baked in at session construction time
         // (see `new_command_executor_for_local_tty_session`) so we no
         // longer need to wire it here on connect/disconnect.
-        #[cfg(feature = "local_tty")]
         if FeatureFlag::SshRemoteServer.is_enabled() {
             let mgr = RemoteServerManager::handle(ctx);
             ctx.subscribe_to_model(&mgr, |sessions, _, event, ctx| match event {
@@ -244,8 +240,6 @@ impl Sessions {
                 }
             });
         }
-        #[cfg(not(feature = "local_tty"))]
-        let _ = ctx;
 
         Self {
             pending_session_start_times: Default::default(),
@@ -403,7 +397,6 @@ impl Sessions {
         // waiting for the next SessionConnected event. The
         // RemoteServerCommandExecutor already has its client baked in, so
         // nothing else needs to be wired here.
-        #[cfg(feature = "local_tty")]
         if FeatureFlag::SshRemoteServer.is_enabled()
             && matches!(
                 session_info.session_type,
@@ -720,7 +713,6 @@ impl SessionInfo {
         }
     }
 
-    #[cfg(not(feature = "remote_tty"))]
     fn determine_session_type(
         init_shell_value: &InitShellValue,
         is_ssh_session: bool,
@@ -742,15 +734,6 @@ impl SessionInfo {
                 BootstrapSessionType::Local
             }
         }
-    }
-
-    #[cfg(feature = "remote_tty")]
-    fn determine_session_type(
-        _init_shell_value: &InitShellValue,
-        _is_ssh_session: bool,
-    ) -> BootstrapSessionType {
-        // When the `remote_tty` feature is enabled--the session is always considered remote.
-        BootstrapSessionType::WarpifiedRemote
     }
 
     /// Returns a fully populated [`SessionInfo`] containing data derived from the given
@@ -1712,19 +1695,11 @@ impl Display for Session {
 
 /// Returns the hostname for the local machine where Warp is running.
 pub fn get_local_hostname() -> Result<String> {
-    cfg_if::cfg_if! {
-        if #[cfg(not(target_family = "wasm"))] {
-            use gethostname::gethostname;
+    use gethostname::gethostname;
 
-            gethostname()
-                .into_string()
-                .map_err(|os_string| {
-                    anyhow::anyhow!("Failed to convert local hostname OsString {os_string:?} into String.")
-                })
-        } else {
-            anyhow::bail!("Cannot get machine hostname from wasm")
-        }
-    }
+    gethostname().into_string().map_err(|os_string| {
+        anyhow::anyhow!("Failed to convert local hostname OsString {os_string:?} into String.")
+    })
 }
 
 #[cfg(any(test, feature = "test-util"))]

@@ -127,7 +127,3 @@ pub enum OrchestrationPillBarEvent {
     /// The pinned set changed (toggle or history-driven prune).
     PinSetChanged,
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_pill_bar_model_tests.rs"]
-mod tests;

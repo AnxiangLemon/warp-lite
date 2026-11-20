@@ -660,7 +660,3 @@ fn snapshot_block_id_for_action_result(result: &AIAgentActionResultType) -> Opti
         _ => None,
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "cli_controller_tests.rs"]
-mod tests;

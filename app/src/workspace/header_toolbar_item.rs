@@ -59,7 +59,7 @@ impl HeaderToolbarItemKind {
     /// (feature flags, compile-time features, AI enabled, auth state).
     /// Does not check user show/hide preferences — use `is_available` for that.
     pub fn is_supported(&self, app: &AppContext) -> bool {
-        if cfg!(feature = "warp_lite")
+        if true
             && matches!(
                 self,
                 Self::ToolsPanel
@@ -85,7 +85,7 @@ impl HeaderToolbarItemKind {
                     && FeatureFlag::AgentManagementView.is_enabled()
                     && !is_web_anonymous_user
             }
-            Self::CodeReview => cfg!(feature = "local_fs"),
+            Self::CodeReview => true,
             Self::NotificationsMailbox => FeatureFlag::HOANotifications.is_enabled(),
         }
     }

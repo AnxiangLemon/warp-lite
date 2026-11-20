@@ -1,14 +1,12 @@
 use std::collections::HashMap;
 
 use handlebars::{get_arguments, render_template};
-#[cfg(feature = "local_fs")]
 use serde::Deserialize;
 
 use crate::ai::mcp::templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 use crate::ai::mcp::templatable_installation::{
     TemplatableMCPServerInstallation, VariableType, VariableValue,
 };
-#[cfg(feature = "local_fs")]
 use crate::ai::mcp::{JSONMCPServer, JSONTransportType};
 
 /// Normalize MCP JSON input to ensure it has a server name wrapper.
@@ -17,7 +15,6 @@ use crate::ai::mcp::{JSONMCPServer, JSONTransportType};
 /// wrap it with a generated name. Otherwise, return the JSON as-is.
 ///
 /// Note: When returning the original JSON, we preserve the exact input string.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn normalize_mcp_json(json_str: &str) -> serde_json::Result<String> {
     // Some docs don't show curly braces around the json object, so add them if necessary.
     let json = json_str.trim();
@@ -47,7 +44,6 @@ pub(crate) fn normalize_mcp_json(json_str: &str) -> serde_json::Result<String> {
 /// Codex servers are either STDIO (discriminated by a required `command` field)
 /// or streamable HTTP (discriminated by a required `url` field).
 /// See https://developers.openai.com/codex/mcp/ for more details on Codex's MCP configuration spec.
-#[cfg(feature = "local_fs")]
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum CodexServerEntry {
@@ -88,7 +84,6 @@ enum CodexServerEntry {
     },
 }
 
-#[cfg(feature = "local_fs")]
 impl From<CodexServerEntry> for JSONTransportType {
     fn from(entry: CodexServerEntry) -> Self {
         match entry {
@@ -150,7 +145,6 @@ impl From<CodexServerEntry> for JSONTransportType {
 
 /// Normalizes the contents of a Codex `config.toml` into a JSON string
 /// compatible with `ParsedTemplatableMCPServerResult::from_user_json`.
-#[cfg(feature = "local_fs")]
 pub(crate) fn normalize_codex_toml_to_json(file_contents: &str) -> Result<String, anyhow::Error> {
     // Parse into a raw Value first so we can handle per-entry deserialization failures
     // gracefully. Using HashMap<String, CodexServerEntry> directly would cause the entire
@@ -190,7 +184,6 @@ pub(crate) fn normalize_codex_toml_to_json(file_contents: &str) -> Result<String
 pub struct ParsedTemplatableMCPServerResult {
     pub templatable_mcp_server: TemplatableMCPServer,
     pub templatable_mcp_server_installation: Option<TemplatableMCPServerInstallation>,
-    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     pub variable_values: HashMap<String, VariableValue>,
 }
 
@@ -237,7 +230,6 @@ impl ParsedTemplatableMCPServerResult {
     /// Unlike [`from_user_json`], this only recognises servers under a known
     /// wrapper key (`mcpServers`, `servers`, etc.) and will **not** fall back to
     /// treating every top-level key as a server name.
-    #[cfg(not(target_family = "wasm"))]
     pub fn from_config_file_json(json: &str) -> serde_json::Result<Vec<Self>> {
         let json = json.trim();
         let json = if json.starts_with('{') {
@@ -396,7 +388,3 @@ pub fn prettify_json(json: &str) -> String {
     let value: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     serde_json::to_string_pretty(&value).unwrap_or(json.to_string())
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "parsing_tests.rs"]
-mod tests;

@@ -239,7 +239,6 @@ impl OrchestrationEventService {
         ctx.emit(OrchestrationEventServiceEvent::EventsReady { conversation_id });
     }
 
-    #[cfg(any(test, not(target_family = "wasm")))]
     pub fn has_pending_events(&self, conversation_id: AIConversationId) -> bool {
         self.pending_events
             .get(&conversation_id)
@@ -715,7 +714,3 @@ impl Entity for OrchestrationEventService {
 }
 
 impl SingletonEntity for OrchestrationEventService {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_events_tests.rs"]
-mod tests;

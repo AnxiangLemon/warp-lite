@@ -220,7 +220,7 @@ impl AgentToolbarItemKind {
         }
         if FeatureFlag::OzHandoff.is_enabled()
             && FeatureFlag::HandoffLocalCloud.is_enabled()
-            && cfg!(all(feature = "local_fs", not(target_family = "wasm")))
+            && true
         {
             items.push(Self::HandoffToCloud);
         }
@@ -252,7 +252,7 @@ impl AgentToolbarItemKind {
         }
         if FeatureFlag::OzHandoff.is_enabled()
             && FeatureFlag::HandoffLocalCloud.is_enabled()
-            && cfg!(all(feature = "local_fs", not(target_family = "wasm")))
+            && true
         {
             items.push(Self::HandoffToCloud);
         }

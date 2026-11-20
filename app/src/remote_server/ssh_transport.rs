@@ -20,10 +20,6 @@ use remote_server::ssh::ssh_args;
 use remote_server::transport::{Connection, ControlPath, Error, InstallOutcome, RemoteTransport};
 use warpui::r#async::executor;
 
-#[cfg(feature = "cloud_services")]
-#[path = "ssh_transport/installation.rs"]
-pub(crate) mod installation;
-
 /// SSH transport: connects via a ControlMaster socket.
 ///
 /// `socket_path` is the local Unix socket created by the ControlMaster
@@ -219,12 +215,6 @@ impl RemoteTransport for SshTransport {
     }
 
     fn install_binary(&self) -> Pin<Box<dyn Future<Output = InstallOutcome> + Send>> {
-        #[cfg(feature = "cloud_services")]
-        {
-            let socket_path = self.socket_path.clone();
-            Box::pin(async move { installation::install_binary(&socket_path).await })
-        }
-        #[cfg(not(feature = "cloud_services"))]
         {
             Box::pin(async {
                 InstallOutcome {

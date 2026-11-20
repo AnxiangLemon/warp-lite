@@ -1,13 +1,10 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-#[cfg(feature = "local_fs")]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ai::skills::SkillPathOrigin;
 use anyhow::anyhow;
 use chrono::{DateTime, Local, NaiveDateTime};
-#[cfg(feature = "local_fs")]
 use diesel::SqliteConnection;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
@@ -41,10 +38,10 @@ use crate::ai::agent::{
 use crate::ai::artifacts::Artifact;
 use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::input_suggestions::HistoryOrder;
-use crate::persistence::ModelEvent;
 use crate::persistence::model::{AgentConversation, AgentConversationData};
-#[cfg(feature = "local_fs")]
-use crate::persistence::{database_file_path_for_current_scope, establish_ro_connection};
+use crate::persistence::{
+    ModelEvent, database_file_path_for_current_scope, establish_ro_connection,
+};
 use crate::server::server_api::ServerApiProvider;
 use crate::terminal::model::block::BlockId;
 use crate::terminal::view::blocklist_filter;
@@ -52,12 +49,6 @@ use crate::ui_components::icons::Icon;
 
 mod conversation_loader;
 pub use conversation_loader::CLIAgentConversation;
-#[cfg(feature = "agent_runtime")]
-pub use conversation_loader::CloudConversationData;
-#[cfg(feature = "agent_runtime")]
-pub use conversation_loader::convert_persisted_conversation_to_ai_conversation_with_metadata;
-#[cfg(feature = "agent_runtime")]
-pub use conversation_loader::load_conversation_from_server;
 use warp_errors::report_error;
 
 /// Mirrors [`crate::persistence::agent::MAX_PERSISTED_CONVERSATION_COUNT`].
@@ -331,7 +322,6 @@ pub struct BlocklistAIHistoryModel {
     /// In-flight optimistic conversation rename state keyed by conversation.
     in_flight_conversation_renames: HashMap<AIConversationId, InFlightConversationRename>,
 
-    #[cfg(feature = "local_fs")]
     db_connection: Option<Arc<Mutex<SqliteConnection>>>,
 }
 
@@ -341,7 +331,6 @@ impl BlocklistAIHistoryModel {
         prompt_history: Vec<(String, DateTime<Local>)>,
         multi_agent_conversations: &[AgentConversation],
     ) -> Self {
-        #[cfg(feature = "local_fs")]
         let db_connection = database_file_path_for_current_scope()
             .to_str()
             .and_then(|db_url| {
@@ -362,7 +351,6 @@ impl BlocklistAIHistoryModel {
         let mut model = Self {
             persisted_queries,
             prompt_history,
-            #[cfg(feature = "local_fs")]
             db_connection,
             ..Self::default()
         };
@@ -2424,7 +2412,6 @@ impl BlocklistAIHistoryModel {
     }
 
     /// Returns the last conversation ID created for a terminal surface, if one exists.
-    #[cfg_attr(target_family = "wasm", allow(unused))]
     pub(crate) fn last_conversation_id(
         &self,
         terminal_surface_id: EntityId,
@@ -2952,7 +2939,6 @@ pub enum BlocklistAIHistoryEvent {
 
     /// Includes the terminal surface's [`EntityId`] so we can disambiguate the source of the event
     /// because this [`BlocklistAIHistoryModel`] is global.
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     UpdatedStreamingExchange {
         exchange_id: AIAgentExchangeId,
         terminal_surface_id: EntityId,
@@ -3544,7 +3530,3 @@ pub const FORK_PREFIX: &str = "(Fork) ";
 
 /// The prefix used when saving a conversation before a rewind operation.
 pub const PRE_REWIND_PREFIX: &str = "(Pre-Rewind) ";
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "history_model_tests.rs"]
-mod tests;

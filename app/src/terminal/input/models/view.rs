@@ -12,8 +12,6 @@ use warpui::{
     ViewHandle,
 };
 
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::AgentViewController;
 use crate::ai::blocklist::block::cli_controller::{CLISubagentController, CLISubagentEvent};
 use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::llms::{LLMId, LLMPreferences, LLMPreferencesEvent};
@@ -124,7 +122,6 @@ impl InlineModelSelectorView {
         terminal_view_id: EntityId,
         ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
         suggestions_mode_model: ModelHandle<InputSuggestionsModeModel>,
-        #[cfg(feature = "agent_runtime")] agent_view_controller: ModelHandle<AgentViewController>,
         input_buffer_model: &ModelHandle<InputBufferModel>,
         cli_subagent_controller: ModelHandle<CLISubagentController>,
         positioner: &ModelHandle<InlineMenuPositioner>,
@@ -182,8 +179,6 @@ impl InlineModelSelectorView {
                     mixer.clone(),
                     positioner.clone(),
                     &suggestions_mode_model,
-                    #[cfg(feature = "agent_runtime")]
-agent_view_controller,
                     tab_configs,
                     None,
                     ctx,
@@ -230,8 +225,6 @@ agent_view_controller,
                     mixer.clone(),
                     positioner.clone(),
                     &suggestions_mode_model,
-                    #[cfg(feature = "agent_runtime")]
-                    agent_view_controller,
                     tab_configs,
                     None,
                     ctx,

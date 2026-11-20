@@ -68,7 +68,6 @@ pub struct CodebaseIndexSpeedbumpBannerState {
 }
 
 impl CodebaseIndexSpeedbumpBannerState {
-    #[cfg_attr(not(feature = "local_fs"), expect(unused))]
     pub fn new(id: InlineBannerId, repo_path: PathBuf) -> Self {
         Self {
             id,

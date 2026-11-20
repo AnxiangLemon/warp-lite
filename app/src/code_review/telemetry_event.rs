@@ -156,7 +156,6 @@ pub enum CodeReviewContextDestination {
 
 /// Scope of a diff set attachment initiated from code review.
 #[derive(Clone, Copy, Debug, Serialize)]
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub enum DiffSetContextScope {
     /// Attach the full diff set for the current review.
     #[serde(rename = "all")]
@@ -180,7 +179,6 @@ pub enum PaneStateChange {
 /// Telemetry events associated with the code review pane.
 #[derive(Serialize, Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(EnumIter))]
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub enum CodeReviewTelemetryEvent {
     /// Emitted when the code review pane is opened.
     PaneOpened {

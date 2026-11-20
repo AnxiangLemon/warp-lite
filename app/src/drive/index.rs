@@ -49,10 +49,6 @@ use super::items::item::{ItemStates, WarpDriveRow, tools_panel_menu_direction};
 use super::items::mcp_server_collection::WarpDriveMCPServerCollection;
 use super::settings::WarpDriveSettings;
 use super::sharing::ContentEditability;
-#[cfg(feature = "agent_runtime")]
-use super::sharing::ShareableObject;
-#[cfg(feature = "agent_runtime")]
-use super::sharing::dialog::{SharingDialog, SharingDialogEvent};
 use super::{CloudObjectTypeAndId, DriveObjectType, DriveSortOrder};
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::facts::{AIFact, AIMemory};
@@ -81,8 +77,6 @@ use crate::server::cloud_objects::update_manager::{
 };
 use crate::server::ids::{ClientId, ObjectUid, ServerId, SyncId};
 use crate::server::sync_queue::SyncQueue;
-#[cfg(feature = "agent_runtime")]
-use crate::server::telemetry::SharingDialogSource;
 use crate::server::telemetry::{AnonymousUserSignupEntrypoint, TelemetryEvent};
 use crate::settings::SharedObjectLimitBannerSettings;
 use crate::settings::app_installation_detection::{
@@ -92,8 +86,6 @@ use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::{highlight, icon_button};
 use crate::ui_components::icons::{ICON_DIMENSIONS, Icon};
 use crate::ui_components::menu_button::{MenuDirection, icon_button_with_context_menu};
-#[cfg(target_family = "wasm")]
-use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::color::coloru_with_opacity;
 use crate::view_components::{Dropdown, DropdownItem};
 use crate::workflows::{CloudWorkflow, WorkflowViewMode};
@@ -282,10 +274,6 @@ pub enum DriveIndexAction {
     ToggleSortingMenu,
     ToggleItemOverflowMenu {
         space: Space,
-        warp_drive_item_id: WarpDriveItemId,
-    },
-    #[cfg(feature = "agent_runtime")]
-    ToggleShareDialog {
         warp_drive_item_id: WarpDriveItemId,
     },
     ToggleSpaceOverflowMenu {
@@ -531,8 +519,6 @@ pub struct DriveIndex {
     /// default, should get the menu fields on open, example: + button to add notebook)
     menu: ViewHandle<Menu<DriveIndexAction>>,
 
-    #[cfg(feature = "agent_runtime")]
-    sharing_dialog: ViewHandle<SharingDialog>,
     /// Variant of the index, determines whether base Warp Drive or trash is viewed.
     index_variant: DriveIndexVariant,
     /// If None, the context menu is closed. Otherwise, this contains the ID of the object it's open on.
@@ -971,13 +957,6 @@ impl DriveIndex {
             ctx.notify();
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let sharing_dialog = ctx.add_typed_action_view(|ctx| SharingDialog::new(None, ctx));
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&sharing_dialog, |me, _, event, ctx| {
-            me.handle_sharing_dialog_event(event, ctx);
-        });
-
         let workspace_dropdown = ctx.add_typed_action_view(|ctx| {
             let mut dropdown = Dropdown::new(ctx);
             dropdown.set_top_bar_max_width(400.);
@@ -1022,8 +1001,6 @@ impl DriveIndex {
         Self {
             window_id: ctx.window_id(),
             menu,
-            #[cfg(feature = "agent_runtime")]
-            sharing_dialog,
             index_variant: DriveIndexVariant::MainIndex,
             menu_object_id_if_open: None,
             sections: Default::default(),
@@ -1194,20 +1171,6 @@ impl DriveIndex {
             if !*via_select_item {
                 ctx.emit(DriveIndexEvent::FocusWarpDrive);
                 self.reset_focused_index_in_warp_drive(false, ctx);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_sharing_dialog_event(
-        &mut self,
-        event: &SharingDialogEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SharingDialogEvent::Close => {
-                self.share_dialog_open_for_object = None;
-                ctx.notify();
             }
         }
     }
@@ -2742,15 +2705,6 @@ impl DriveIndex {
                 app,
             );
         } else {
-            #[cfg(feature = "agent_runtime")]
-            if share_dialog_open {
-                self.add_dialog_to_stack(
-                    &mut stack,
-                    ChildView::new(&self.sharing_dialog).finish(),
-                    row_position_id.as_str(),
-                    app,
-                );
-            }
             if !share_dialog_open
                 && (is_hovered || (!active_hover_preview && is_focused && !is_selected))
             {
@@ -4555,17 +4509,7 @@ impl DriveIndex {
                             .with_icon(Icon::Link)
                             .into_item(),
                     );
-                    if editability.can_edit() {
-                        #[cfg(feature = "agent_runtime")]
-                        menu_items.push(
-                            MenuItemFields::new("Share")
-                                .with_on_select_action(DriveIndexAction::ToggleShareDialog {
-                                    warp_drive_item_id: *warp_drive_item_id,
-                                })
-                                .with_icon(Icon::Share)
-                                .into_item(),
-                        );
-                    }
+                    if editability.can_edit() {}
                 }
 
                 if !FeatureFlag::SharedWithMe.is_enabled() || editability.can_edit() {
@@ -4784,17 +4728,7 @@ impl DriveIndex {
                                     .into_item(),
                             );
                         }
-                        if editability.can_edit() {
-                            #[cfg(feature = "agent_runtime")]
-                            menu_items.push(
-                                MenuItemFields::new("Share")
-                                    .with_on_select_action(DriveIndexAction::ToggleShareDialog {
-                                        warp_drive_item_id: *warp_drive_item_id,
-                                    })
-                                    .with_icon(Icon::Share)
-                                    .into_item(),
-                            );
-                        }
+                        if editability.can_edit() {}
                         if !warpui::platform::is_mobile_device()
                             && !ContextFlag::HideOpenOnDesktopButton.is_enabled()
                             && *UserAppInstallDetectionSettings::as_ref(app)
@@ -4830,7 +4764,6 @@ impl DriveIndex {
                     ObjectType::Folder | ObjectType::GenericStringObject(_) => (),
                 }
 
-                #[cfg(feature = "local_fs")]
                 if object.can_export() {
                     menu_items.push(
                         MenuItemFields::new("Export")
@@ -4965,44 +4898,6 @@ impl DriveIndex {
 
         self.menu_object_id_if_open = Some(*warp_drive_item_id);
         ctx.focus(&self.menu);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn toggle_share_dialog(
-        &mut self,
-        warp_drive_item_id: &WarpDriveItemId,
-        invitee_email: Option<String>,
-        source: SharingDialogSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let WarpDriveItemId::Object(cloud_object_type_and_id) = warp_drive_item_id else {
-            return;
-        };
-
-        if self.auth_state.is_anonymous_or_logged_out() {
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                auth_manager.attempt_login_gated_feature(
-                    "Share Object",
-                    AuthViewVariant::ShareRequirementCloseable,
-                    ctx,
-                )
-            });
-            return;
-        }
-
-        self.reset_menus(ctx);
-        if let Some(server_id) = cloud_object_type_and_id.server_id() {
-            self.share_dialog_open_for_object = Some(*warp_drive_item_id);
-            self.sharing_dialog.update(ctx, |sharing_dialog, ctx| {
-                sharing_dialog.set_target(Some(ShareableObject::WarpDriveObject(server_id)), ctx);
-                if let Some(invitee_email) = invitee_email {
-                    sharing_dialog.add_invitee_email(invitee_email, ctx);
-                }
-                sharing_dialog.report_open(source, ctx);
-            });
-            ctx.focus(&self.sharing_dialog);
-        }
         ctx.notify();
     }
 
@@ -5700,11 +5595,6 @@ impl TypedActionView for DriveIndex {
                 ctx.clipboard()
                     .write(ClipboardContent::plain_text(link.to_owned()));
             }
-            #[cfg(target_family = "wasm")]
-            DriveIndexAction::OpenObjectLinkOnDesktop(url) => {
-                open_url_on_desktop(url);
-            }
-            #[cfg(not(target_family = "wasm"))]
             DriveIndexAction::OpenObjectLinkOnDesktop(_) => {
                 // No-op when not on wasm
             }
@@ -5722,15 +5612,6 @@ impl TypedActionView for DriveIndex {
                 UserWorkspaces::handle(ctx).update(ctx, move |user_workspaces, ctx| {
                     user_workspaces.generate_stripe_billing_portal_link(*team_uid, ctx);
                 });
-            }
-            #[cfg(feature = "agent_runtime")]
-            DriveIndexAction::ToggleShareDialog { warp_drive_item_id } => {
-                self.toggle_share_dialog(
-                    warp_drive_item_id,
-                    None,
-                    SharingDialogSource::DriveIndex,
-                    ctx,
-                );
             }
             DriveIndexAction::SignupAnonymousUser => {
                 let entrypoint = AnonymousUserSignupEntrypoint::SignUpButton;
@@ -5755,7 +5636,3 @@ impl TypedActionView for DriveIndex {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "index_tests.rs"]
-mod tests;

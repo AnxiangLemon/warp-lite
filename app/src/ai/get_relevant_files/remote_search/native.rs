@@ -449,7 +449,3 @@ fn remote_availability_failure(
         },
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "native_tests.rs"]
-mod tests;

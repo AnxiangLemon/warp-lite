@@ -17,8 +17,6 @@ use warpui::elements::{
     Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, OffsetPositioning,
     ParentElement, Radius, Stack, Text, Wrap,
 };
-#[cfg(feature = "agent_runtime")]
-use warpui::elements::{ChildAnchor, ParentAnchor, ParentOffsetBounds};
 use warpui::keymap::FixedBinding;
 use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
@@ -35,10 +33,6 @@ use crate::ai::blocklist::agent_view::orchestration_pill_bar::render_static_agen
 use crate::ai::blocklist::block::AIBlock;
 use crate::ai::blocklist::block::model::AIBlockModel;
 use crate::ai::blocklist::block::view_impl::WithContentItemSpacing;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::inline_action::create_environment_modal::{
-    CreateEnvironmentModal, CreateEnvironmentModalEvent,
-};
 use crate::ai::blocklist::inline_action::host_picker::{HostPicker, HostPickerEvent};
 use crate::ai::blocklist::inline_action::inline_action_header::{HeaderConfig, InteractionMode};
 use crate::ai::blocklist::inline_action::inline_action_icons;
@@ -255,8 +249,6 @@ pub struct RunAgentsCardView {
 
     action_model: ModelHandle<BlocklistAIActionModel>,
     block_model: Rc<dyn AIBlockModel<View = AIBlock>>,
-    #[cfg(feature = "agent_runtime")]
-    create_environment_modal: ViewHandle<CreateEnvironmentModal>,
     /// Snapshot of the latest raw `RunAgentsRequest` from the LLM
     /// stream. Used at decision time to diff the run-wide config
     /// fields the user changed before accepting.
@@ -526,18 +518,6 @@ impl RunAgentsCardView {
             },
         );
 
-        #[cfg(feature = "agent_runtime")]
-        let create_environment_modal = ctx.add_typed_action_view(CreateEnvironmentModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&create_environment_modal, |me, _, event, ctx| match event {
-            CreateEnvironmentModalEvent::Created { environment_id } => {
-                me.select_created_environment(environment_id.clone(), ctx);
-            }
-            CreateEnvironmentModalEvent::Cancelled => {
-                ctx.notify();
-            }
-        });
-
         ctx.subscribe_to_model(
             &ConnectedSelfHostedWorkersModel::handle(ctx),
             |me, _, event, ctx| match event {
@@ -571,8 +551,6 @@ impl RunAgentsCardView {
             position_id_prefix,
             action_model,
             block_model,
-            #[cfg(feature = "agent_runtime")]
-            create_environment_modal,
             original_tool_call_request,
             entered_event_emitted: false,
             decision_event_emitted: false,
@@ -1178,17 +1156,6 @@ impl RunAgentsCardView {
         );
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_create_environment_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(environment_picker) = &self.handles.pickers.environment_picker {
-            environment_picker.update(ctx, |dropdown, ctx| dropdown.close(ctx));
-        }
-        self.create_environment_modal.update(ctx, |modal, ctx| {
-            modal.show(ctx);
-        });
-        ctx.notify();
-    }
-
     fn select_created_environment(&mut self, environment_id: String, ctx: &mut ViewContext<Self>) {
         self.orchestration_edit_state
             .orchestration_config_state
@@ -1308,19 +1275,6 @@ impl View for RunAgentsCardView {
             );
         }
 
-        #[cfg(feature = "agent_runtime")]
-        if self.create_environment_modal.as_ref(app).is_visible() {
-            root_stack.add_positioned_overlay_child(
-                ChildView::new(&self.create_environment_modal).finish(),
-                OffsetPositioning::offset_from_parent(
-                    vec2f(0., 0.),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::Center,
-                    ChildAnchor::Center,
-                ),
-            );
-        }
-
         root_stack.finish()
     }
 }
@@ -1398,10 +1352,7 @@ impl TypedActionView for RunAgentsCardView {
                 self.refresh_accept_button_state(ctx);
                 ctx.notify();
             }
-            RunAgentsCardViewAction::CreateEnvironmentRequested => {
-                #[cfg(feature = "agent_runtime")]
-                self.open_create_environment_modal(ctx);
-            }
+            RunAgentsCardViewAction::CreateEnvironmentRequested => {}
             RunAgentsCardViewAction::RunnerChanged { runner_id } => {
                 self.orchestration_edit_state
                     .orchestration_config_state
@@ -1781,7 +1732,3 @@ fn render_editor(
         .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(8.)))
         .finish()
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "run_agents_card_view_tests.rs"]
-mod tests;

@@ -26,8 +26,6 @@ use crate::appearance::Appearance;
 use crate::pane_group::focus_state::{PaneFocusHandle, PaneGroupFocusEvent};
 use crate::pane_group::pane::ActionOrigin;
 use crate::pane_group::{Direction, SplitPaneState, TabBarHoverIndex};
-#[cfg(feature = "agent_runtime")]
-use crate::server::telemetry::SharingDialogSource;
 use crate::settings::{PaneSettings, PaneSettingsChangedEvent};
 use crate::util::bindings::CustomAction;
 
@@ -41,18 +39,6 @@ const HAS_SHARED_OBJECT_CONTEXT_KEY: &str = "PaneView_HasSharedObject";
 /// infinite/NaN viewport and panicking in `Scene::validate_rect`. Capping the preview keeps
 /// the width finite while still producing a representative header ghost.
 const DRAG_PREVIEW_HEADER_MAX_WIDTH: f32 = 400.;
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_editable_bindings([EditableBinding::new(
-        "pane:share_pane_contents",
-        "Share pane",
-        PaneAction::ShareContents,
-    )
-    .with_custom_action(CustomAction::SharePaneContents)
-    .with_context_predicate(id!("PaneView") & id!(HAS_SHARED_OBJECT_CONTEXT_KEY))]);
-}
 
 pub enum PaneViewEvent {
     MovePaneWithinPaneGroup {
@@ -250,43 +236,13 @@ impl<P: BackingView> PaneView<P> {
                 ctx.notify();
             }
             PaneConfigurationEvent::ShareableObjectChanged(object) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&object,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.header.update(ctx, |header, ctx| {
-                            header.set_shareable_object(object.clone(), ctx);
-                        });
-                    }
-                }
             }
             PaneConfigurationEvent::ToggleSharingDialog(source) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&source,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.header.update(ctx, |header, ctx| {
-                            header.share_pane_contents(*source, ctx);
-                        });
-                    }
-                }
             }
             PaneConfigurationEvent::OpenSharingQrCode(source) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&source,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.header.update(ctx, |header, ctx| {
-                            header.open_shared_session_qr_code(*source, ctx);
-                        });
-                    }
-                }
             }
             _ => {}
         }
@@ -494,18 +450,10 @@ impl<P: BackingView> TypedActionView for PaneView<P> {
     type Action = PaneAction;
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&ctx,);
 
         match action {
-            PaneAction::ShareContents => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.header.update(ctx, |header, ctx| {
-                        header.share_pane_contents(SharingDialogSource::CommandPalette, ctx);
-                    })
-                }
-            }
+            PaneAction::ShareContents => {}
         }
     }
 }

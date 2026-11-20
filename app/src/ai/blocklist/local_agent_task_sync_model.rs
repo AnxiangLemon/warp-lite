@@ -111,7 +111,6 @@ impl LocalAgentTaskSyncModel {
     /// status changes from `CLIAgentSessionsModel` are reported to the
     /// server. Called by `AgentDriver` when setting up a third-party
     /// harness run.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn register_cli_session(
         &mut self,
         terminal_view_id: EntityId,
@@ -135,7 +134,6 @@ impl LocalAgentTaskSyncModel {
     /// Stops reporting CLI agent status changes for a completed driver run.
     /// Task updates accepted before unregistration remain queued until delivery
     /// finishes.
-    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     pub fn unregister_cli_session(&mut self, terminal_view_id: EntityId) {
         if let Some(task_id) = self.cli_session_task_ids.remove(&terminal_view_id) {
             self.update_queue.remove_task(&task_id);
@@ -585,7 +583,3 @@ fn map_cli_session_status(
         ),
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "local_agent_task_sync_model_tests.rs"]
-mod tests;

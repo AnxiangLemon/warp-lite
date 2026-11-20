@@ -1,17 +1,13 @@
 pub mod manager;
 pub mod templatable_manager;
 
-#[cfg(not(target_family = "wasm"))]
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-#[cfg(not(target_family = "wasm"))]
 use diesel::{QueryDsl, RunQueryDsl, SqliteConnection};
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
-#[cfg(not(target_family = "wasm"))]
-pub use templatable_manager::McpIntegration;
-pub use templatable_manager::TemplatableMCPServerManager;
+pub use templatable_manager::{McpIntegration, TemplatableMCPServerManager};
 use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 
@@ -24,53 +20,30 @@ use crate::cloud_object::{
 use crate::drive::CloudObjectTypeAndId;
 use crate::drive::items::WarpDriveItem;
 use crate::drive::items::mcp_server::WarpDriveMCPServer;
-#[cfg(not(target_family = "wasm"))]
 use crate::persistence::model::MCPEnvironmentVariables;
 use crate::server::ids::SyncId;
 use crate::server::sync_queue::QueueItem;
 
-cfg_if::cfg_if! {
-    if #[cfg(not(feature = "local_fs"))] {
-        mod dummy_file_based_manager;
-        pub use dummy_file_based_manager::FileBasedMCPManager;
-        mod dummy_file_mcp_watcher;
-        pub use dummy_file_mcp_watcher::FileMCPWatcher;
-    }
-}
-
-cfg_if::cfg_if! {
-    if #[cfg(feature = "local_fs")] {
-        pub mod file_based_manager;
-        pub use file_based_manager::FileBasedMCPManager;
-        pub mod file_mcp_watcher;
-        pub use file_mcp_watcher::{FileMCPWatcher, FileMCPWatcherEvent};
-    }
-}
+pub mod file_based_manager;
+pub use file_based_manager::FileBasedMCPManager;
+pub mod file_mcp_watcher;
+pub use file_mcp_watcher::{FileMCPWatcher, FileMCPWatcherEvent};
 
 pub mod gallery;
 pub use gallery::MCPGalleryManager;
-#[cfg(not(target_family = "wasm"))]
 pub mod builtin;
 pub mod templatable;
-#[cfg(not(target_family = "wasm"))]
 pub use cloud_object_models::{
-    CLIServer, JSONMCPServer, JSONTransportType, ServerSentEvents, StaticEnvVar, StaticHeader,
-};
-pub use cloud_object_models::{
-    CloudMCPServer, CloudMCPServerModel, MCPServer, MCPServerState, TransportType,
+    CLIServer, CloudMCPServer, CloudMCPServerModel, JSONMCPServer, JSONTransportType, MCPServer,
+    MCPServerState, ServerSentEvents, StaticEnvVar, StaticHeader, TransportType,
 };
 pub use templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 pub mod logs;
 pub mod templatable_installation;
-pub use templatable_installation::TemplatableMCPServerInstallation;
-#[cfg(not(target_family = "wasm"))]
-pub use templatable_installation::{VariableType, VariableValue};
+pub use templatable_installation::{TemplatableMCPServerInstallation, VariableType, VariableValue};
 pub mod parsing;
-#[cfg(not(target_family = "wasm"))]
 pub use parsing::ParsedTemplatableMCPServerResult;
-#[cfg(not(target_family = "wasm"))]
 use warp_errors::report_error;
-#[cfg(not(target_family = "wasm"))]
 pub mod reconnecting_peer;
 
 impl CloudObjectUuid for MCPServer {
@@ -150,16 +123,13 @@ impl JsonModel for MCPServer {
 
 /// Trait for types that have a name and value field.
 /// Used for shared operations on `StaticEnvVar` and `StaticHeader`.
-#[cfg(not(target_family = "wasm"))]
 trait NameValuePair {
     fn name(&self) -> &str;
     fn value(&self) -> &str;
     fn new(name: String, value: String) -> Self;
-    #[cfg(not(target_family = "wasm"))]
     fn set_value(&mut self, value: String);
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl NameValuePair for StaticEnvVar {
     fn name(&self) -> &str {
         &self.name
@@ -170,12 +140,10 @@ impl NameValuePair for StaticEnvVar {
     fn new(name: String, value: String) -> Self {
         Self { name, value }
     }
-    #[cfg(not(target_family = "wasm"))]
     fn set_value(&mut self, value: String) {
         self.value = value;
     }
 }
-#[cfg(not(target_family = "wasm"))]
 impl NameValuePair for StaticHeader {
     fn name(&self) -> &str {
         &self.name
@@ -186,14 +154,12 @@ impl NameValuePair for StaticHeader {
     fn new(name: String, value: String) -> Self {
         Self { name, value }
     }
-    #[cfg(not(target_family = "wasm"))]
     fn set_value(&mut self, value: String) {
         self.value = value;
     }
 }
 
 /// Converts a HashMap to a Vec of name/value pair items.
-#[cfg(not(target_family = "wasm"))]
 fn items_from_hashmap<T: NameValuePair>(map: &HashMap<String, String>) -> Vec<T> {
     map.iter()
         .map(|(name, value)| T::new(name.to_owned(), value.to_owned()))
@@ -201,7 +167,6 @@ fn items_from_hashmap<T: NameValuePair>(map: &HashMap<String, String>) -> Vec<T>
 }
 
 /// Converts a slice of name/value pair items to a HashMap.
-#[cfg(not(target_family = "wasm"))]
 #[allow(dead_code)]
 fn items_to_hashmap<T: NameValuePair>(items: &[T]) -> HashMap<String, String> {
     items
@@ -215,7 +180,6 @@ fn items_to_hashmap<T: NameValuePair>(items: &[T]) -> HashMap<String, String> {
 /// - HashMap with template placeholders (e.g., `{{name}}`)
 /// - Vec of TemplateVariables
 /// - HashMap of VariableValues
-#[cfg(not(target_family = "wasm"))]
 fn extract_template_variables<T: NameValuePair>(
     items: &[T],
 ) -> (
@@ -248,7 +212,6 @@ fn extract_template_variables<T: NameValuePair>(
 }
 
 /// Applies values from a persisted HashMap to a collection of name/value pairs.
-#[cfg(not(target_family = "wasm"))]
 fn apply_values<T: NameValuePair>(items: &mut [T], values: &HashMap<String, String>) {
     for item in items.iter_mut() {
         if let Some(value) = values.get(item.name()) {
@@ -257,7 +220,6 @@ fn apply_values<T: NameValuePair>(items: &mut [T], values: &HashMap<String, Stri
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn find_server_map(
     config: serde_json::Value,
 ) -> serde_json::Result<HashMap<String, JSONMCPServer>> {
@@ -303,7 +265,6 @@ fn find_server_map(
     serde_json::from_value::<HashMap<String, JSONMCPServer>>(config)
 }
 
-#[cfg(not(target_family = "wasm"))]
 pub trait MCPServerExt {
     fn from_user_json(json: &str) -> serde_json::Result<Vec<MCPServer>>;
     #[cfg(test)]
@@ -312,7 +273,6 @@ pub trait MCPServerExt {
     fn fill_environment_variables(&mut self, conn: &mut SqliteConnection);
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl MCPServerExt for MCPServer {
     fn from_user_json(json: &str) -> serde_json::Result<Vec<MCPServer>> {
         // Some docs don't show curly braces around the json object, so add them if necessary.
@@ -581,7 +541,3 @@ pub fn mcp_provider_from_file_path(file_path: &Path) -> Option<MCPProvider> {
     }
     best.map(|(p, _)| p)
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "mod_tests.rs"]
-mod tests;

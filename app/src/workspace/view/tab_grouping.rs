@@ -22,7 +22,6 @@ impl Workspace {
         {
             return name.clone();
         }
-        #[cfg(feature = "warp_lite")]
         for tab in self
             .tabs
             .iter()
@@ -39,8 +38,6 @@ impl Workspace {
                 }
             }
         }
-        #[cfg(not(feature = "warp_lite"))]
-        let _ = app;
         choose("New Group", "新分组").to_string()
     }
 
@@ -328,9 +325,6 @@ impl Workspace {
 
         ctx.dispatch_global_action("workspace:save_app", ());
         ctx.notify();
-
-        #[cfg(not(feature = "warp_lite"))]
-        ctx.dispatch_typed_action_deferred(WorkspaceAction::RenameTabGroup(group_id));
     }
 
     /// "Move to group" menu action. The destination group's first-member

@@ -139,7 +139,3 @@ impl PreprocessActionBatch {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "preprocess_tests.rs"]
-mod tests;

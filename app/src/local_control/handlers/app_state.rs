@@ -3,7 +3,6 @@
 #[path = "app_state_tests.rs"]
 mod tests;
 
-#[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -15,11 +14,8 @@ use ::local_control::protocol::{
 use ::local_control::{ActionKind, ControlError, ErrorCode, InstanceId};
 use serde_json::json;
 use warp_util::path::LineAndColumnArg;
-#[cfg(feature = "local_fs")]
-use warpui::SingletonEntity;
-use warpui::{AppContext, ModelContext, TypedActionView};
+use warpui::{AppContext, ModelContext, SingletonEntity, TypedActionView};
 
-#[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::local_control::LocalControlBridge;
 use crate::local_control::handlers::ack;
@@ -34,13 +30,9 @@ use crate::palette::PaletteMode;
 use crate::pane_group::{ActivationReason, Direction, PaneGroupAction};
 use crate::server::telemetry::PaletteSource;
 use crate::settings_view::SettingsSection;
-#[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::EditorSettings;
-#[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::{EditorLayout, resolve_file_target_to_open_in_warp};
-#[cfg(feature = "local_fs")]
-use crate::workspace::PaneViewLocator;
-use crate::workspace::{CommandSearchOptions, InitContent, WorkspaceAction};
+use crate::workspace::{CommandSearchOptions, InitContent, PaneViewLocator, WorkspaceAction};
 
 const MAX_PANE_RESIZE_STEPS: u32 = 1_000;
 
@@ -303,7 +295,6 @@ fn surface_code_review_open(
     ensure_surface_available(action, SurfaceDestination::CodeReview, ctx)?;
     let workspace = target_workspace(action, target, ctx)?;
     activate_target(&workspace, action, target, ctx)?;
-    #[cfg(feature = "local_fs")]
     {
         let pane_group = target_pane_group(action, target, ctx)?;
         let pane_id = target_pane_id(action, target, &pane_group, ctx)?;
@@ -329,11 +320,6 @@ fn surface_code_review_open(
         });
         Ok(ack(instance_id, action))
     }
-    #[cfg(not(feature = "local_fs"))]
-    Err(ControlError::new(
-        ErrorCode::UnsupportedAction,
-        "surface.code_review.open is unavailable without local filesystem support",
-    ))
 }
 
 fn ensure_surface_available(
@@ -755,7 +741,6 @@ fn file_open(
     let line_and_column = line_and_column(&params)?;
     let workspace = target_workspace(ActionKind::FileOpen, target, ctx)?;
     activate_target(&workspace, ActionKind::FileOpen, target, ctx)?;
-    #[cfg(feature = "local_fs")]
     {
         let path = PathBuf::from(params.path);
         let layout = params.new_tab.then_some(EditorLayout::NewTab);
@@ -776,11 +761,6 @@ fn file_open(
         });
         Ok(ack(instance_id, ActionKind::FileOpen))
     }
-    #[cfg(not(feature = "local_fs"))]
-    Err(ControlError::new(
-        ErrorCode::UnsupportedAction,
-        "file.open is unavailable without local filesystem support",
-    ))
 }
 
 fn direction_param(params: &serde_json::Value) -> Result<ControlDirection, ControlError> {

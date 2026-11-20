@@ -26,7 +26,6 @@ fn remote_proxy_command_quotes_identity_key() {
     assert!(command.contains("'user id/with spaces'"));
 }
 
-#[cfg(not(feature = "cloud_services"))]
 #[test]
 fn offline_remote_install_does_not_open_the_ssh_control_socket() {
     let transport = SshTransport::new(

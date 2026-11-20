@@ -8,8 +8,8 @@ pub use warp_util::file_type::{
     is_binary_file, is_file_content_binary, is_jupyter_notebook_file, is_markdown_file,
 };
 
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::{Editor, EditorSettings, settings::EditorChoice};
+use crate::util::file::external_editor::settings::EditorChoice;
+use crate::util::file::external_editor::{Editor, EditorSettings};
 
 #[derive(
     Debug,
@@ -51,7 +51,6 @@ pub enum FileTarget {
     /// Open in Warp's Code Editor.
     CodeEditor(EditorLayout),
     /// Open in an external editor (e.g. VS Code, Emacs).
-    #[cfg(feature = "local_fs")]
     ExternalEditor(Editor),
     /// Open in the environment editor ($EDITOR).
     EnvEditor,
@@ -62,23 +61,15 @@ pub enum FileTarget {
 }
 
 /// Checks if a file is a code file with language support.
-#[cfg(feature = "local_fs")]
 pub fn is_supported_code_file(path: impl AsRef<Path>) -> bool {
     languages::language_by_local_filename(path.as_ref()).is_some()
-}
-
-#[cfg(not(feature = "local_fs"))]
-pub fn is_supported_code_file(_path: impl AsRef<Path>) -> bool {
-    false
 }
 
 /// Whether `path` renders in Warp's notebook viewer (with a Rendered/Raw
 /// toggle): Markdown files always, Jupyter notebooks when the feature flag is
 /// enabled.
 pub fn renders_in_warp_notebook_viewer(path: impl AsRef<Path>) -> bool {
-    if cfg!(feature = "warp_lite") {
-        return false;
-    }
+    return false;
     let path = path.as_ref();
     is_markdown_file(path)
         || (FeatureFlag::JupyterNotebookRendering.is_enabled() && is_jupyter_notebook_file(path))
@@ -175,15 +166,12 @@ pub fn is_file_openable_in_warp(path: &Path) -> Option<OpenableFileType> {
 /// Prefer `resolve_file_target` for all other cases to respect users' preferences.
 /// This would also force any binary file to be opened in Warp's Code Editor, so you should likely check
 /// `is_file_openable_in_warp` before rendering any such UI Elements.
-#[cfg(feature = "local_fs")]
 pub fn resolve_file_target_to_open_in_warp(
     path: &Path,
     settings: &EditorSettings,
     layout: Option<EditorLayout>,
 ) -> FileTarget {
-    if cfg!(feature = "warp_lite") {
-        return FileTarget::SystemDefault;
-    }
+    return FileTarget::SystemDefault;
     let openable_file_type = is_file_openable_in_warp(path);
     let is_markdown = matches!(openable_file_type, Some(OpenableFileType::Markdown));
     let layout = layout.unwrap_or(*settings.open_file_layout);
@@ -203,7 +191,6 @@ pub fn resolve_file_target_to_open_in_warp(
 }
 
 /// Resolves the target application or viewer for opening a file based on its path and editor settings.
-#[cfg(feature = "local_fs")]
 pub fn resolve_file_target(
     path: &Path,
     settings: &EditorSettings,
@@ -218,7 +205,6 @@ pub fn resolve_file_target(
     )
 }
 
-#[cfg(feature = "local_fs")]
 pub fn resolve_file_target_with_editor_choice(
     path: &Path,
     editor_choice: EditorChoice,
@@ -226,19 +212,17 @@ pub fn resolve_file_target_with_editor_choice(
     default_layout: EditorLayout,
     layout: Option<EditorLayout>,
 ) -> FileTarget {
-    if cfg!(feature = "warp_lite") {
-        if matches!(editor_choice, EditorChoice::EnvEditor) {
-            return FileTarget::EnvEditor;
-        }
-        if is_binary_file(path) {
-            return FileTarget::SystemGeneric;
-        }
-        return match editor_choice {
-            EditorChoice::ExternalEditor(editor) => FileTarget::ExternalEditor(editor),
-            EditorChoice::EnvEditor => FileTarget::EnvEditor,
-            EditorChoice::Warp | EditorChoice::SystemDefault => FileTarget::SystemDefault,
-        };
+    if matches!(editor_choice, EditorChoice::EnvEditor) {
+        return FileTarget::EnvEditor;
     }
+    if is_binary_file(path) {
+        return FileTarget::SystemGeneric;
+    }
+    return match editor_choice {
+        EditorChoice::ExternalEditor(editor) => FileTarget::ExternalEditor(editor),
+        EditorChoice::EnvEditor => FileTarget::EnvEditor,
+        EditorChoice::Warp | EditorChoice::SystemDefault => FileTarget::SystemDefault,
+    };
     let is_openable_in_warp = is_file_openable_in_warp(path);
     let is_markdown = matches!(is_openable_in_warp, Some(OpenableFileType::Markdown));
     let layout = layout.unwrap_or(default_layout);

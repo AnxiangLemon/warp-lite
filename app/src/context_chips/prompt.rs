@@ -382,7 +382,7 @@ impl PromptConfiguration {
     fn normalize_custom_prompt_config(mut self) -> Self {
         self.chips
             .retain(|chip| chip.chip.is_available_in_terminal_build());
-        if !cfg!(feature = "warp_lite") && !self.did_separate_git_diff_stats {
+        if !true && !self.did_separate_git_diff_stats {
             let already_has_git_diff_stats = self
                 .chips
                 .iter()

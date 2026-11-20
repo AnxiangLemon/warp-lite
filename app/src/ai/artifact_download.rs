@@ -1,8 +1,5 @@
-use std::path::Path;
-#[cfg(feature = "local_fs")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-#[cfg(feature = "local_fs")]
 use crate::server::server_api::ai::ArtifactDownloadResponse;
 
 pub(crate) fn sanitized_basename(path_or_filename: &str) -> Option<String> {
@@ -13,7 +10,6 @@ pub(crate) fn sanitized_basename(path_or_filename: &str) -> Option<String> {
     Some(file_name.to_string())
 }
 
-#[cfg(feature = "local_fs")]
 pub(crate) fn extension_for_content_type(content_type: &str) -> Option<&'static str> {
     match content_type {
         "image/gif" => Some("gif"),
@@ -30,7 +26,6 @@ pub(crate) fn extension_for_content_type(content_type: &str) -> Option<&'static 
     }
 }
 
-#[cfg(feature = "local_fs")]
 pub(crate) fn default_download_filename(artifact: &ArtifactDownloadResponse) -> String {
     if let Some(filename) = artifact.filename().and_then(sanitized_basename) {
         return filename;
@@ -42,7 +37,6 @@ pub(crate) fn default_download_filename(artifact: &ArtifactDownloadResponse) -> 
     format!("artifact-{}{}", artifact.artifact_uid(), extension)
 }
 
-#[cfg(feature = "local_fs")]
 pub(crate) fn download_destination(
     artifact: &ArtifactDownloadResponse,
     explicit_path: Option<PathBuf>,
@@ -50,12 +44,10 @@ pub(crate) fn download_destination(
     explicit_path.unwrap_or_else(|| PathBuf::from(default_download_filename(artifact)))
 }
 
-#[cfg(feature = "local_fs")]
 pub(crate) fn default_download_directory() -> Option<PathBuf> {
     dirs::download_dir()
 }
 
-#[cfg(feature = "local_fs")]
 pub(crate) async fn download_artifact_bytes(
     http_client: &http_client::Client,
     artifact: &ArtifactDownloadResponse,
@@ -105,7 +97,3 @@ pub(crate) async fn download_artifact_bytes(
 
     Ok(())
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "artifact_download_tests.rs"]
-mod tests;

@@ -19,29 +19,8 @@ pub struct CommandBindingDataSource {
 }
 
 impl CommandBindingDataSource {
-    #[cfg(all(not(target_family = "wasm"), feature = "full_text_search"))]
-    pub fn new(binding_source: ModelHandle<BindingSource>, ctx: &mut ModelContext<Self>) -> Self {
-        if warp_core::features::FeatureFlag::UseTantivySearch.is_enabled() {
-            Self::new_full_text(binding_source, ctx)
-        } else {
-            Self::new_fuzzy(binding_source, ctx)
-        }
-    }
-
-    #[cfg(any(target_family = "wasm", not(feature = "full_text_search")))]
     pub fn new(binding_source: ModelHandle<BindingSource>, ctx: &mut ModelContext<Self>) -> Self {
         Self::new_fuzzy(binding_source, ctx)
-    }
-
-    #[cfg(all(not(target_family = "wasm"), feature = "full_text_search"))]
-    fn new_full_text(
-        binding_source: ModelHandle<BindingSource>,
-        ctx: &mut ModelContext<Self>,
-    ) -> Self {
-        ctx.observe(&binding_source, Self::on_binding_source_changed);
-
-        let searcher = Box::new(full_text_searcher::FullTextActionSearcher::new());
-        Self { searcher }
     }
 
     fn new_fuzzy(binding_source: ModelHandle<BindingSource>, ctx: &mut ModelContext<Self>) -> Self {
@@ -82,9 +61,7 @@ impl CommandBindingDataSource {
             .key_bindings_for_view(window_id, view_id)
             .into_iter()
             .filter_map(|lens| CommandBinding::from_lens(lens, ctx))
-            .filter(|binding| {
-                !cfg!(feature = "warp_lite") || crate::command_palette::is_lite_binding(binding)
-            })
+            .filter(|binding| !true || crate::command_palette::is_lite_binding(binding))
             .filter(|binding| binding_filter_fn.as_ref().is_none_or(|f| f(binding)))
             .map(Arc::new)
             .map(|binding| (binding.id, binding))
@@ -178,131 +155,6 @@ impl ActionSearcher for FuzzyActionSearcher {
 
     fn bindings_mut(&mut self) -> &mut HashMap<BindingId, Arc<CommandBinding>> {
         &mut self.all_bindings
-    }
-}
-
-#[cfg(all(not(target_family = "wasm"), feature = "full_text_search"))]
-mod full_text_searcher {
-    use std::collections::HashMap;
-    use std::sync::Arc;
-
-    use fuzzy_match::FuzzyMatchResult;
-    use warp_search_core::define_search_schema;
-    use warpui::keymap::{BindingId, DescriptionContext};
-
-    use crate::search::action::data_source::{ActionSearcher, SearcherAction, is_excluded_binding};
-    use crate::search::action::search_item::MatchedBinding;
-    use crate::search::data_source::QueryResult;
-    use crate::search::searcher::{
-        DEFAULT_MEMORY_BUDGET, SCORE_CONVERSION_FACTOR, SimpleFullTextSearcher,
-    };
-    use crate::util::bindings::CommandBinding;
-
-    define_search_schema!(
-        schema_name: ACTION_SEARCH_SCHEMA,
-        config_name: ActionSearchConfig,
-        search_doc: ActionDocument,
-        identifying_doc: ActionIdDocument,
-        search_fields: [action: 1.0],
-        id_fields: [id: u64]
-    );
-
-    pub(crate) struct FullTextActionSearcher {
-        searcher: SimpleFullTextSearcher<ActionSearchConfig>,
-        all_bindings: HashMap<BindingId, Arc<CommandBinding>>,
-    }
-
-    impl ActionSearcher for FullTextActionSearcher {
-        fn search(&self, search_term: &str) -> anyhow::Result<Vec<QueryResult<SearcherAction>>> {
-            // If the search term is empty, return all bindings (except excluded ones)
-            if search_term.is_empty() {
-                return Ok(self
-                    .all_bindings
-                    .values()
-                    .filter_map(|binding| {
-                        if is_excluded_binding(binding) {
-                            return None;
-                        }
-                        let matched_binding =
-                            MatchedBinding::new(FuzzyMatchResult::no_match(), binding.clone());
-                        Some(QueryResult::from(matched_binding))
-                    })
-                    .collect());
-            }
-
-            // Execute the full-text search
-            let matched_bindings = self.searcher.search_id(search_term)?;
-            Ok(matched_bindings
-                .into_iter()
-                .filter_map(|match_result| {
-                    let binding = self
-                        .all_bindings
-                        .get(&BindingId(match_result.values.id as usize))?;
-
-                    if is_excluded_binding(binding) {
-                        return None;
-                    }
-
-                    let matched_indices = match_result.highlights.action;
-                    Some(
-                        MatchedBinding::new(
-                            FuzzyMatchResult {
-                                score: (match_result.score * SCORE_CONVERSION_FACTOR) as i64,
-                                matched_indices,
-                            },
-                            binding.clone(),
-                        )
-                        .into(),
-                    )
-                })
-                .collect())
-        }
-
-        fn build_index(&mut self) {
-            if self.rebuild_search_index().is_err() {
-                warp_errors::report_error!("Failed to create search index writer for actions");
-                self.clear_search_index();
-            }
-        }
-
-        fn bindings(&self) -> &HashMap<BindingId, Arc<CommandBinding>> {
-            &self.all_bindings
-        }
-        fn bindings_mut(&mut self) -> &mut HashMap<BindingId, Arc<CommandBinding>> {
-            &mut self.all_bindings
-        }
-    }
-
-    impl FullTextActionSearcher {
-        pub(crate) fn new() -> Self {
-            Self {
-                searcher: ACTION_SEARCH_SCHEMA.create_searcher(DEFAULT_MEMORY_BUDGET),
-                all_bindings: Default::default(),
-            }
-        }
-
-        fn rebuild_search_index(&mut self) -> Result<(), anyhow::Error> {
-            self.clear_search_index();
-            let documents = self.all_bindings.iter().map(|(id, binding)| {
-                let binding_description = binding
-                    .description
-                    .in_context(DescriptionContext::Default)
-                    .to_lowercase();
-
-                ActionDocument {
-                    action: binding_description,
-                    id: id.0 as u64,
-                }
-            });
-            self.searcher.build_index(documents)
-        }
-
-        fn clear_search_index(&mut self) {
-            if self.searcher.clear_search_index().is_err() {
-                // As a workaround, we can create a new index and replace the old one.
-                self.searcher = ACTION_SEARCH_SCHEMA.create_searcher(DEFAULT_MEMORY_BUDGET);
-            }
-        }
     }
 }
 

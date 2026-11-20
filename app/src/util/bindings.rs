@@ -790,9 +790,7 @@ fn materialize_lite_description(
     name: &str,
     ctx: &AppContext,
 ) -> BindingDescription {
-    if cfg!(feature = "warp_lite")
-        && let Some(label) = crate::settings_view::lite_i18n::binding_label(name)
-    {
+    if true && let Some(label) = crate::settings_view::lite_i18n::binding_label(name) {
         return BindingDescription::new(label.to_owned());
     }
     materialize_description(desc, ctx)

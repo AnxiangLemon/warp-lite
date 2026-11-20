@@ -69,7 +69,6 @@ use crate::code::global_buffer_model::{GlobalBufferModel, GlobalBufferModelEvent
 use crate::code_review::diff_state::{CommitChainMode, DiffMode, FileStatusInfo};
 use crate::code_review::git_repo_model::{GitRepoModels, GitRepoStatusModel};
 use crate::code_review::github_repo_model::{GitHubRepoEvent, GitHubRepoModel};
-#[cfg(feature = "local_tty")]
 use crate::terminal::local_shell::LocalShellState;
 use crate::terminal::shell::ShellType;
 
@@ -1626,7 +1625,7 @@ impl ServerModel {
     /// Also configures Sentry crash reporting based on the user's identity and
     /// preferences supplied by the connecting client, and sends the latest
     /// remote Agent Mode context snapshot to the initializing connection.
-    #[cfg_attr(not(feature = "crash_reporting"), allow(unused_variables))]
+    #[allow(unused_variables)]
     fn handle_initialize(
         &mut self,
         msg: Initialize,
@@ -1640,16 +1639,6 @@ impl ServerModel {
         CodebaseIndexManager::handle(ctx).update(ctx, |manager, ctx| {
             manager.start_persisted_index_restore(ctx);
         });
-
-        // Update crash reporting based on client-supplied preferences.
-        #[cfg(feature = "crash_reporting")]
-        {
-            if msg.crash_reporting_enabled {
-                self.apply_sentry_user_id(ctx);
-            } else {
-                crate::crash_reporting::uninit_sentry();
-            }
-        }
 
         // Enqueued on the same channel as the response below, so the client
         // buffers it as a push event during the handshake.
@@ -1699,16 +1688,6 @@ impl ServerModel {
         });
     }
 
-    /// Sets the Sentry user identity from the stored `AuthState`.
-    /// Called both during `Initialize` and when re-enabling crash reporting
-    /// via `UpdatePreferences`.
-    #[cfg(feature = "crash_reporting")]
-    fn apply_sentry_user_id(&self, ctx: &mut warpui::AppContext) {
-        if let Some(user_id) = self.auth_state.user_id() {
-            crate::crash_reporting::set_user_id(user_id, self.auth_state.user_email(), ctx);
-        }
-    }
-
     /// Handles `UpdatePreferences` by dynamically enabling or disabling
     /// Sentry crash reporting. This is a notification — no response is sent.
     fn handle_update_preferences(
@@ -1721,17 +1700,6 @@ impl ServerModel {
             msg.crash_reporting_enabled
         );
         Self::apply_codebase_index_limits(msg.codebase_index_limits.as_ref(), ctx);
-        #[cfg(feature = "crash_reporting")]
-        {
-            if msg.crash_reporting_enabled {
-                if !crate::crash_reporting::is_initialized() {
-                    crate::crash_reporting::init(ctx);
-                    self.apply_sentry_user_id(ctx);
-                }
-            } else {
-                crate::crash_reporting::uninit_sentry();
-            }
-        }
     }
 
     /// Handles `Authenticate` by replacing the daemon-wide credential.
@@ -3723,16 +3691,7 @@ impl ServerModel {
     fn interactive_path_future(
         ctx: &mut ModelContext<Self>,
     ) -> futures::future::BoxFuture<'static, Option<String>> {
-        #[cfg(feature = "local_tty")]
-        {
-            LocalShellState::handle(ctx).update(ctx, |s, ctx| s.get_interactive_path_env_var(ctx))
-        }
-        #[cfg(not(feature = "local_tty"))]
-        {
-            use futures::FutureExt;
-            let _ = ctx;
-            futures::future::ready(None).boxed()
-        }
+        { LocalShellState::handle(ctx).update(ctx, |s, ctx| s.get_interactive_path_env_var(ctx)) }
     }
 }
 

@@ -31,10 +31,8 @@ use warpui::{
 };
 
 use crate::ai::agent::api::ServerConversationToken;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::agent::conversation::AIAgentHarness;
 use crate::ai::agent::conversation::{
-    AIConversation, AIConversationId, ConversationStatus, StatusColorStyle,
+    AIAgentHarness, AIConversation, AIConversationId, ConversationStatus, StatusColorStyle,
 };
 use crate::ai::agent_conversations_model::entry::PrincipalType;
 use crate::ai::agent_conversations_model::{
@@ -58,7 +56,6 @@ use crate::notebooks::NotebookId;
 use crate::send_telemetry_from_ctx;
 use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ai::AmbientAgentTask;
-#[cfg(not(target_family = "wasm"))]
 use crate::settings::ai::{AISettings, AISettingsChangedEvent};
 use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::blended_colors;
@@ -67,9 +64,9 @@ use crate::ui_components::icons::Icon;
 use crate::util::bindings::CustomAction;
 use crate::util::time_format::{format_approx_duration_from_now, human_readable_precise_duration};
 use crate::view_components::DismissibleToast;
-#[cfg(not(target_family = "wasm"))]
-use crate::view_components::action_button::PrimaryTheme;
-use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
+use crate::view_components::action_button::{
+    ActionButton, ButtonSize, PrimaryTheme, SecondaryTheme,
+};
 use crate::view_components::copyable_text_field::{
     COPY_FEEDBACK_DURATION, CopyableTextFieldConfig, render_copyable_text_field,
 };
@@ -621,12 +618,10 @@ pub enum ConversationDetailsPanelAction {
     CopySetupCommands(String),
     Focus,
     CopySelectedText,
-    #[cfg(not(target_family = "wasm"))]
     ContinueLocally,
     OpenInOz,
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[derive(Debug)]
 enum DetailsPanelLocalContinuationInfo {
     Conversation(AIConversationId),
@@ -658,7 +653,6 @@ pub struct ConversationDetailsPanel {
     /// Whether to show the "Open conversation" button (we don't want to show a navigate to
     /// conversation button in the transcript view, but do in the management details view).
     show_open_button: bool,
-    #[cfg(not(target_family = "wasm"))]
     continue_locally_button: ViewHandle<ActionButton>,
     /// Text button "View in Oz" shown next to "Continue locally".
     open_in_oz_button: ViewHandle<ActionButton>,
@@ -683,7 +677,6 @@ impl ConversationDetailsPanel {
         let action_buttons = ctx.add_typed_action_view(ConversationActionButtonsRow::new);
         ctx.subscribe_to_view(&action_buttons, Self::handle_action_buttons_event);
 
-        #[cfg(not(target_family = "wasm"))]
         let continue_locally_button = ctx.add_typed_action_view(|_| {
             ActionButton::new("Continue locally", PrimaryTheme)
                 .with_tooltip("Fork this conversation locally")
@@ -700,7 +693,6 @@ impl ConversationDetailsPanel {
                     ctx.dispatch_typed_action(ConversationDetailsPanelAction::OpenInOz);
                 })
         });
-        #[cfg(not(target_family = "wasm"))]
         ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
             if matches!(event, AISettingsChangedEvent::IsAnyAIEnabled { .. }) {
                 ctx.notify();
@@ -713,7 +705,6 @@ impl ConversationDetailsPanel {
             artifact_buttons_row,
             action_buttons,
             show_open_button,
-            #[cfg(not(target_family = "wasm"))]
             continue_locally_button,
             open_in_oz_button,
             resizable_state_handle: resizable_state_handle(initial_width),
@@ -743,7 +734,6 @@ impl ConversationDetailsPanel {
         }
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn local_continuation_info(
         &self,
         app: &AppContext,
@@ -1853,16 +1843,12 @@ impl View for ConversationDetailsPanel {
         // Add continue locally button (left-aligned) and action icon buttons (right-aligned).
         let has_action_buttons = !self.action_buttons.as_ref(app).is_empty();
 
-        #[cfg(not(target_family = "wasm"))]
         let has_local_continuation_info = self.local_continuation_info(app).is_some();
-        #[cfg(target_family = "wasm")]
-        let has_local_continuation_info = false;
         let has_oz_url = Self::oz_run_url(&self.data).is_some();
 
         if has_local_continuation_info || has_oz_url {
             let mut buttons_wrap = Wrap::row().with_spacing(8.).with_run_spacing(8.);
 
-            #[cfg(not(target_family = "wasm"))]
             if has_local_continuation_info {
                 buttons_wrap.add_child(ChildView::new(&self.continue_locally_button).finish());
             }
@@ -2176,14 +2162,6 @@ impl View for ConversationDetailsPanel {
             )
             .finish();
 
-        // On mobile, add background and skip Resizable
-        #[cfg(target_family = "wasm")]
-        if warpui::platform::wasm::is_mobile_device() {
-            return Container::new(panel_content)
-                .with_background(theme.surface_1())
-                .finish();
-        }
-
         Resizable::new(self.resizable_state_handle.clone(), panel_content)
             .with_dragbar_side(DragBarSide::Left)
             .with_bounds_callback(Box::new(|_| (200.0, 800.0)))
@@ -2303,7 +2281,6 @@ impl TypedActionView for ConversationDetailsPanel {
                     ctx.clipboard().write(ClipboardContent::plain_text(text));
                 }
             }
-            #[cfg(not(target_family = "wasm"))]
             ConversationDetailsPanelAction::ContinueLocally => {
                 if let Some(continuation_info) = self.local_continuation_info(ctx) {
                     send_telemetry_from_ctx!(
@@ -2335,6 +2312,3 @@ impl TypedActionView for ConversationDetailsPanel {
         }
     }
 }
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "conversation_details_panel_tests.rs"]
-mod tests;

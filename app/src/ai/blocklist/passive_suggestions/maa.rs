@@ -1,12 +1,17 @@
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use ai::agent::FileLocations;
 use ai::agent::action::{AIAgentActionType, FileEdit};
 use ai::diff_validation::ParsedDiff;
 use chrono::{DateTime, Utc};
+use itertools::Itertools;
 use parking_lot::FairMutex;
 use warp_core::features::FeatureFlag;
-use warpui::r#async::SpawnedFutureHandle;
-use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
+use warp_terminal::shell::ShellLaunchData;
+use warpui::r#async::{FutureExt as AsyncFutureExt, SpawnedFutureHandle};
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use super::super::controller::{BlocklistAIController, BlocklistAIControllerEvent};
 use crate::ai::agent::api::generate_multi_agent_output;
@@ -18,8 +23,8 @@ use crate::ai::agent::{
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::diff_types::FileDiff;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, FileReadResult, RequestFileEditsFormatKind, SessionContext,
-    apply_edits,
+    BlocklistAIHistoryModel, BlocklistAIPermissions, FileReadResult, RequestFileEditsFormatKind,
+    SessionContext, apply_edits, read_local_file_context,
 };
 use crate::ai::paths::host_native_absolute_path;
 use crate::auth::auth_state::AuthStateProvider;
@@ -30,21 +35,9 @@ use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
+use crate::util::link_detection::{DetectedLinkType, detect_file_paths};
+use crate::util::openable_file_type::is_binary_file;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-cfg_if::cfg_if! {
-    if #[cfg(feature = "local_fs")] {
-        use std::{path::PathBuf, time::Duration};
-        use crate::ai::blocklist::{read_local_file_context, BlocklistAIPermissions};
-        use warp_terminal::shell::ShellLaunchData;
-        use crate::util::link_detection::{detect_file_paths, DetectedLinkType};
-        use crate::util::openable_file_type::is_binary_file;
-        use ai::agent::FileLocations;
-        use warpui::AppContext;
-        use warpui::r#async::FutureExt as AsyncFutureExt;
-        use itertools::Itertools;
-    }
-}
 
 pub enum PassiveSuggestionsEvent {
     NewPromptSuggestion {
@@ -97,9 +90,7 @@ pub struct PassiveSuggestionsModel {
     terminal_model: Arc<FairMutex<TerminalModel>>,
     ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
 
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     terminal_view_id: EntityId,
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     active_session: ModelHandle<ActiveSession>,
 }
 
@@ -507,7 +498,6 @@ impl PassiveSuggestionsModel {
         };
 
         // If passive code diffs are enabled, check for any files that were read.
-        #[cfg(feature = "local_fs")]
         if is_passive_code_diffs_enabled
             && let Some(current_working_directory) = block_completed.serialized_block.pwd.clone()
         {
@@ -861,13 +851,11 @@ fn is_prompt_suggestions_enabled(ctx: &ModelContext<PassiveSuggestionsModel>) ->
 /// The budget is split between the start and end of the text: relevant paths cluster both
 /// near the beginning of output (the command itself, early compiler/build errors) and near
 /// the end (stack traces and test failures printed right before the prompt returns).
-#[cfg(feature = "local_fs")]
 const MAX_BLOCK_CONTENTS_BYTES_FOR_PATH_DETECTION: usize = 100_000;
 
 /// Splits `text` into a head slice and an optional tail slice whose combined length is at
 /// most `max_bytes`, cutting at UTF-8 char boundaries. The tail is `None` when `text`
 /// already fits within the budget.
-#[cfg(feature = "local_fs")]
 fn head_and_tail_within_budget(text: &str, max_bytes: usize) -> (&str, Option<&str>) {
     if text.len() <= max_bytes {
         return (text, None);
@@ -883,7 +871,6 @@ fn head_and_tail_within_budget(text: &str, max_bytes: usize) -> (&str, Option<&s
     (&text[..head_end], Some(&text[tail_start..]))
 }
 
-#[cfg(feature = "local_fs")]
 fn detect_relevant_file_paths_for_block(
     block_contents: &str,
     current_working_directory: &str,
@@ -912,7 +899,6 @@ fn detect_relevant_file_paths_for_block(
         .collect()
 }
 
-#[cfg(feature = "local_fs")]
 fn get_allowed_file_locations_for_paths(
     paths: Vec<PathBuf>,
     conversation_id: Option<&AIConversationId>,
@@ -941,7 +927,6 @@ fn get_allowed_file_locations_for_paths(
     )
 }
 
-#[cfg(feature = "local_fs")]
 async fn read_files(
     file_locations: Vec<FileLocations>,
     current_working_directory: String,
@@ -968,6 +953,6 @@ async fn read_files(
     }
 }
 
-#[cfg(all(test, feature = "local_fs"))]
+#[cfg(test)]
 #[path = "maa_tests.rs"]
 mod tests;

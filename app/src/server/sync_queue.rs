@@ -355,7 +355,7 @@ pub struct SyncQueue {
 }
 
 impl SyncQueue {
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub fn mock(ctx: &mut ModelContext<Self>) -> Self {
         use super::server_api::ServerApiProvider;
 
@@ -1712,7 +1712,6 @@ impl SyncQueue {
         // queue items to fail as well).
         // At some point, a generic "is retryable" policy for errors would be useful.
         let persistent_error = error.chain().any(|cause| {
-            #[cfg(not(target_family = "wasm"))]
             if let Some(err) = cause.downcast_ref::<reqwest::Error>() {
                 // This is adapted from the implementation of `ErrorExt` for `anyhow::Error`.
                 // If the server is unavailable, stop dequeueing.

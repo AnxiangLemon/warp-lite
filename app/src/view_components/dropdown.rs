@@ -450,7 +450,7 @@ where
         ctx.notify();
     }
 
-    #[cfg(all(feature = "integration_tests", feature = "warp_lite"))]
+    #[cfg(feature = "integration_tests")]
     pub(crate) fn item_labels_for_integration_test(&self, app: &AppContext) -> Vec<String> {
         self.dropdown
             .as_ref(app)

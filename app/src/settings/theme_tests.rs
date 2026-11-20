@@ -68,7 +68,6 @@ fn built_in_theme_settings_remain_syncable() {
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn removed_lite_background_native_preference_does_not_break_theme_initialization() {
     warpui::App::test((), |mut app| async move {
         let _guard = warp_core::features::FeatureFlag::SettingsFile.override_enabled(false);
@@ -116,7 +115,6 @@ fn removed_lite_background_native_preference_does_not_break_theme_initialization
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn removed_lite_background_toml_setting_does_not_break_theme_initialization() {
     warpui::App::test((), |mut app| async move {
         let _guard = warp_core::features::FeatureFlag::SettingsFile.override_enabled(true);

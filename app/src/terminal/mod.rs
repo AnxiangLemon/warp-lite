@@ -52,9 +52,7 @@ pub mod keys_settings;
 pub mod ligature_settings;
 mod line_editor_status;
 pub mod links;
-#[cfg(all(not(target_family = "wasm"), feature = "local_tty"))]
 pub mod local_shell;
-#[cfg(feature = "local_tty")]
 pub mod local_tty;
 mod meta_shortcuts;
 pub mod mock_terminal_manager;
@@ -85,8 +83,6 @@ pub mod view;
 pub mod warpify;
 mod waterfall_gap_element;
 mod writeable_pty;
-#[cfg(feature = "tui")]
-pub use writeable_pty::{PtyIntent, PtyIntentEvent, TerminalSurface};
 #[cfg(windows)]
 pub mod wsl;
 

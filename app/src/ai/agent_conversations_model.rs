@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use clap::ValueEnum;
-#[cfg(any(test, feature = "agent_runtime"))]
+#[cfg(test)]
 pub use entry::AgentConversationProvenance;
 pub use entry::{
     AgentConversationEntry, AgentConversationEntryId, AgentConversationNavigationSubject,
@@ -16,8 +16,6 @@ use futures::stream::AbortHandle;
 use fuzzy_match::FuzzyMatchResult;
 use instant::Instant;
 use itertools::Itertools;
-#[cfg(feature = "agent_runtime")]
-pub use query::query_conversation_entries;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use warp_cli::agent::Harness;
 use warp_core::execution_mode::AppExecutionMode;
@@ -753,7 +751,7 @@ impl AgentConversationsModel {
     }
 
     /// Returns whether cloud conversation metadata failed to load.
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
+    #[allow(dead_code)]
     pub(crate) fn cloud_conversation_metadata_load_failed(&self) -> bool {
         self.initial_load_state == InitialConversationLoadState::CloudFailed
     }
@@ -2060,7 +2058,3 @@ impl AgentConversationsModel {
         self.initial_load_state = InitialConversationLoadState::WaitingForCloud;
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "agent_conversations_model_tests.rs"]
-mod tests;

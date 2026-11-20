@@ -537,7 +537,6 @@ fn test_migration_preserves_custom_long_running_threshold() {
 }
 
 #[test]
-#[cfg(all(feature = "warp_lite", not(feature = "agent_runtime")))]
 fn lite_settings_keep_terminal_preferences_without_agent_cloud_or_voice_models() {
     warpui::App::test((), |mut app| async move {
         app.update(super::init_and_register_user_preferences);

@@ -95,7 +95,3 @@ impl ReadSkillExecutor {
 impl Entity for ReadSkillExecutor {
     type Event = ();
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "read_skill_tests.rs"]
-mod tests;

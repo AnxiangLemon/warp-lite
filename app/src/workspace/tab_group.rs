@@ -54,7 +54,6 @@ impl Default for TabGroup {
     }
 }
 
-#[cfg(feature = "warp_lite")]
 pub(crate) fn directory_group_name(directory: &str) -> Option<String> {
     let directory = directory.trim();
     if directory.is_empty() {
@@ -67,6 +66,6 @@ pub(crate) fn directory_group_name(directory: &str) -> Option<String> {
     trimmed.rsplit(['/', '\\']).next().map(str::to_string)
 }
 
-#[cfg(all(test, feature = "warp_lite"))]
+#[cfg(test)]
 #[path = "tab_group_tests.rs"]
 mod tests;

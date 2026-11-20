@@ -207,7 +207,7 @@ pub struct EditorElement {
     remote_selections_data: HashMap<ReplicaId, RemoteDrawableSelectionData>,
 
     voice_input_cursor_icon: Option<Box<dyn Element>>,
-    #[cfg_attr(not(feature = "voice_input"), allow(unused))]
+    #[allow(unused)]
     voice_input_toggle_key_code: Option<KeyCode>,
 }
 
@@ -287,12 +287,6 @@ impl EditorElement {
         if paint.rect.contains_point(position) {
             ctx.dispatch_typed_action(EditorAction::Focus);
             ctx.dispatch_typed_action(EditorAction::ClearParentSelections);
-
-            // On mobile WASM, request the soft keyboard when tapping on an editable editor.
-            #[cfg(target_family = "wasm")]
-            if self.view_snapshot.editor_model.as_ref(app).can_edit() {
-                ctx.request_soft_keyboard();
-            }
 
             if is_first_mouse {
                 // If the editor is receiving the first mouse click on activation
@@ -434,31 +428,9 @@ impl EditorElement {
         state: &KeyState,
         ctx: &mut EventContext,
     ) -> bool {
-        cfg_if::cfg_if! {
-            if #[cfg(feature = "voice_input")] {
-                self.maybe_handle_voice_toggle(key_code, state, ctx);
-            } else {
-                // Silence unused param warnings when voice_input is disabled.
-                let _ = (key_code, state, ctx);
-            }
-        }
+        // Silence unused param warnings when voice_input is disabled.
+        let _ = (key_code, state, ctx);
         false
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn maybe_handle_voice_toggle(
-        &self,
-        key_code: &KeyCode,
-        state: &KeyState,
-        ctx: &mut EventContext,
-    ) {
-        if let Some(voice_input_toggle_key_code) = self.voice_input_toggle_key_code
-            && *key_code == voice_input_toggle_key_code
-        {
-            ctx.dispatch_typed_action(EditorAction::ToggleVoiceInput(
-                voice_input::VoiceInputToggledFrom::Key { state: *state },
-            ));
-        }
     }
 
     fn mouse_moved(
@@ -1514,18 +1486,6 @@ impl EditorElement {
                 .finish(),
             ])
             .finish()
-    }
-
-    #[cfg(feature = "voice_input")]
-    pub fn with_voice_input_cursor_icon(self, element: Box<dyn Element>) -> Self {
-        // If voice input is not active, don't render the icon.
-        if !self.view_snapshot.voice_input_state.is_active() {
-            return self;
-        }
-        Self {
-            voice_input_cursor_icon: Some(element),
-            ..self
-        }
     }
 
     /// Takes into account whether or not we're in Vim mode to determine the cursor type.

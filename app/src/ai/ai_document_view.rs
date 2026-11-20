@@ -1,4 +1,3 @@
-#[cfg(feature = "local_fs")]
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,8 +22,6 @@ use warpui::{
 };
 
 use crate::ai::agent::conversation::AIConversationId;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::document::ai_document_model::{
     AIDocumentId, AIDocumentInstance, AIDocumentModel, AIDocumentModelEvent, AIDocumentSaveStatus,
     AIDocumentUpdateSource, AIDocumentUserEditStatus, AIDocumentVersion,
@@ -81,20 +78,15 @@ pub fn init(app: &mut AppContext) {
     )]);
 }
 
-#[cfg(feature = "local_fs")]
 use anyhow::Context as _;
 use warp_errors::report_error;
-#[cfg(feature = "local_fs")]
 use warp_util::path::LineAndColumnArg;
 
-#[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 // Import keybinding constants from code view to ensure consistency
 use crate::code::view::{SAVE_FILE_BINDING_DESCRIPTION, SAVE_FILE_BINDING_NAME};
 use crate::notebooks::file::MarkdownDisplayMode;
-#[cfg(feature = "local_fs")]
 use crate::util::file::external_editor::settings::EditorLayout;
-#[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,13 +110,11 @@ pub enum AIDocumentEvent {
     Pane(PaneEvent),
     CloseRequested,
     ViewInWarpDrive(WarpDriveItemId),
-    #[cfg(feature = "local_fs")]
     OpenCodeInWarp {
         source: CodeSource,
         layout: EditorLayout,
         line_col: Option<LineAndColumnArg>,
     },
-    #[cfg(feature = "local_fs")]
     OpenFileWithTarget {
         path: std::path::PathBuf,
         target: FileTarget,
@@ -229,28 +219,10 @@ impl AIDocumentView {
                     me.update_header_buttons(ctx);
                 }
                 AIDocumentModelEvent::DocumentUserEditStatusUpdated {
-                    document_id: id,
-                    #[cfg(feature = "agent_runtime")]
-                    status,
-                    ..
+                    document_id: id, ..
                 } => {
                     if *id != document_id {
                         return;
-                    }
-
-                    // Auto-set pending document ID when document becomes dirty
-                    #[cfg(feature = "agent_runtime")]
-                    if status.is_dirty()
-                        && let Some(terminal_view) = &me.original_terminal_view
-                    {
-                        #[cfg(feature = "agent_runtime")]
-                        terminal_view.update(ctx, |terminal_view, ctx| {
-                            terminal_view
-                                .ai_context_model()
-                                .update(ctx, |context_model, ctx| {
-                                    context_model.set_pending_document(Some(document_id), ctx);
-                                });
-                        });
                     }
 
                     me.update_header_buttons(ctx);
@@ -955,7 +927,6 @@ impl AIDocumentView {
             EditorViewEvent::Focused => {
                 ctx.emit(AIDocumentEvent::Pane(PaneEvent::FocusSelf));
             }
-            #[cfg(feature = "local_fs")]
             EditorViewEvent::OpenFile {
                 path,
                 line_and_column_num,
@@ -1020,7 +991,6 @@ impl AIDocumentView {
     }
 
     /// Export the current content as a markdown file.
-    #[cfg(feature = "local_fs")]
     fn export(&self, ctx: &mut ViewContext<Self>) {
         use warpui::platform::SaveFilePickerConfiguration;
 
@@ -1063,12 +1033,6 @@ impl AIDocumentView {
             },
             config,
         );
-    }
-
-    /// Export the current content as a markdown file (WASM stub).
-    #[cfg(not(feature = "local_fs"))]
-    fn export(&self, _ctx: &mut ViewContext<Self>) {
-        // No-op for WASM target
     }
 }
 
@@ -1211,75 +1175,7 @@ impl TypedActionView for AIDocumentView {
                     }
                 }
             }
-            #[cfg(not(feature = "agent_runtime"))]
             AIDocumentAction::SendUpdatedPlan => {}
-            #[cfg(feature = "agent_runtime")]
-            AIDocumentAction::SendUpdatedPlan => {
-                let Some(terminal_view) = &self.original_terminal_view else {
-                    log::warn!("Cannot send updated plan: no terminal view associated");
-                    return;
-                };
-
-                // Get conversation ID directly from the document
-                let document_model = AIDocumentModel::handle(ctx);
-                let Some(conversation_id) = document_model
-                    .as_ref(ctx)
-                    .get_conversation_id_for_document_id(&self.document_id)
-                else {
-                    log::warn!("Cannot send updated plan: no conversation ID found for document");
-                    return;
-                };
-
-                #[cfg(feature = "agent_runtime")]
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    let history_model = BlocklistAIHistoryModel::handle(ctx);
-                    let history_model_ref = history_model.as_ref(ctx);
-
-                    // Get the conversation by ID
-                    let Some(conversation) = history_model_ref.conversation(&conversation_id)
-                    else {
-                        log::warn!("Cannot send updated plan: conversation not found");
-                        return;
-                    };
-
-                    // Only proceed if conversation is actually streaming
-                    if !conversation.status().is_in_progress() {
-                        log::warn!(
-                            "Skipping sending updated plan: conversation is not in progress"
-                        );
-                        return;
-                    }
-
-                    // Select the conversation in the context model before sending the query
-                    terminal_view
-                        .ai_context_model()
-                        .update(ctx, |context_model, ctx| {
-                            context_model.set_pending_query_state_for_existing_conversation(
-                                conversation_id,
-                                AgentViewEntryOrigin::AIDocument,
-                                ctx,
-                            );
-                        });
-
-                    // Send a user query to inform the agent about the plan update
-                    // The document is already marked as Dirty and pending_document_id
-                    // is already set in the context model, so the updated plan will be attached.
-                    // TODO(roland): don't directly use user query, but send a new input type that can be formatted on the server.
-                    terminal_view
-                        .ai_controller()
-                        .update(ctx, |controller, ctx| {
-                            controller.send_user_query_in_conversation(
-                                "I've updated the plan.".to_string(),
-                                conversation_id,
-                                None,
-                                ctx,
-                            );
-                        });
-                });
-
-                // Update UI to reflect the new query
-                self.update_header_buttons(ctx);
-            }
             AIDocumentAction::ShowInWarpDrive => {
                 if let Some(document) =
                     AIDocumentModel::as_ref(ctx).get_current_document(&self.document_id)
@@ -1357,7 +1253,6 @@ impl BackingView for AIDocumentView {
                 .into_item(),
         );
 
-        #[cfg(feature = "local_fs")]
         {
             menu_items.push(
                 crate::menu::MenuItemFields::new("Save as markdown file")

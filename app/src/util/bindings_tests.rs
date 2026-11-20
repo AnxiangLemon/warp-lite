@@ -162,7 +162,6 @@ fn test_terminal_page_scroll_bindings_are_editable() {
 }
 
 #[test]
-#[cfg(all(feature = "warp_lite", not(feature = "agent_runtime")))]
 fn lite_registered_quit_binding_passes_startup_validators() {
     App::test((), |mut app| async move {
         crate::workspace::view::tests::initialize_app(&mut app);

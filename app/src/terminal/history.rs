@@ -6,28 +6,14 @@ use futures::Future;
 use serde::{Deserialize, Serialize};
 use warp_core::command::ExitCode;
 use warp_errors::report_error;
-#[cfg(feature = "agent_runtime")]
-use warpui::AppContext;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::model::block::{AgentInteractionMetadata, Block, SerializedAIMetadata, SerializedBlock};
 use super::shell::ShellType;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::Space;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::persistence::CloudModel;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::view::CloudViewModel;
 use crate::server::ids::{ClientId, HashableId as _, SyncId};
 use crate::terminal::model::session::{Session, SessionId};
 use crate::util::dedupe_from_last;
 use crate::workflows::WorkflowId;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::local_workflows::LocalWorkflows;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::workflow::Workflow;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::{WorkflowSource, WorkflowType};
 
 mod up_arrow;
 pub use up_arrow::UpArrowHistoryConfig;
@@ -226,39 +212,7 @@ pub enum LinkedWorkflowData {
     Command(String),
 }
 
-impl LinkedWorkflowData {
-    /// Returns the WorkflowType and WorkflowSource corresponding to this `LinkedWorkflowData`, if
-    /// any.
-    #[cfg(feature = "agent_runtime")]
-    pub fn linked_workflow(&self, ctx: &AppContext) -> Option<(WorkflowType, WorkflowSource)> {
-        match self {
-            LinkedWorkflowData::Id(id) => {
-                let cloud_model = CloudModel::as_ref(ctx);
-                let workflow = cloud_model.get_workflow(id);
-                let workflow_source = match CloudViewModel::as_ref(ctx).object_space(&id.uid(), ctx)
-                {
-                    Some(Space::Team { team_uid }) => WorkflowSource::Team { team_uid },
-                    _ => WorkflowSource::PersonalCloud,
-                };
-                workflow.map(|workflow| {
-                    (
-                        WorkflowType::Cloud(Box::new(workflow.clone())),
-                        workflow_source,
-                    )
-                })
-            }
-            LinkedWorkflowData::Command(workflow_command) => {
-                if let Some((workflow_source, workflow)) = LocalWorkflows::as_ref(ctx)
-                    .workflow_with_command(ctx, workflow_command.as_str())
-                {
-                    Some((WorkflowType::Local(workflow.clone()), workflow_source))
-                } else {
-                    None
-                }
-            }
-        }
-    }
-}
+impl LinkedWorkflowData {}
 
 /// For history entries coming from the shell history file, only the command is populated.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -384,23 +338,6 @@ impl HistoryEntry {
             shell_host: block.shell_host.clone(),
             is_for_restored_block: false,
             is_agent_executed: serialized_block_is_agent_executed(block),
-        }
-    }
-
-    /// Returns an `Option` containing the workflow linked to this command, if any.
-    ///
-    /// First looks up the workflow using `self.workflow_id`, then falls back to looking up the
-    /// workflow using `self.workflow_command`, if any.
-    #[cfg(feature = "agent_runtime")]
-    pub fn linked_workflow(&self, app: &AppContext) -> Option<Workflow> {
-        match (&self.workflow_id, &self.workflow_command) {
-            (Some(workflow_id), _) => CloudModel::as_ref(app)
-                .get_workflow(workflow_id)
-                .map(|workflow| workflow.model().data.clone()),
-            (_, Some(workflow_command)) => LocalWorkflows::as_ref(app)
-                .workflow_with_command(app, workflow_command)
-                .map(|(_, workflow)| workflow.clone()),
-            _ => None,
         }
     }
 

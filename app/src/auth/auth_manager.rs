@@ -6,8 +6,6 @@ use std::time::Duration;
 use anyhow::{Result, anyhow};
 use futures::future::Either;
 use settings::Setting as _;
-#[cfg(target_family = "wasm")]
-use url::Url;
 use uuid::Uuid;
 use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
@@ -41,14 +39,8 @@ use crate::server::server_api::auth::{
 use crate::server::server_api::{ServerApi, ServerApiProvider};
 use crate::server::telemetry::AnonymousUserSignupEntrypoint;
 use crate::settings::PrivacySettings;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::cloud_preferences_syncer::CloudPreferencesSyncer;
 use crate::settings::initializer::SettingsInitializer;
 use crate::terminal::general_settings::GeneralSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::manager::Manager as SharedSessionManager;
-#[cfg(target_family = "wasm")]
-use crate::uri::browser_url_handler::{parse_current_url, update_browser_url};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::{
     GlobalResourceHandlesProvider, TelemetryEvent, persistence, send_telemetry_from_ctx,
@@ -80,11 +72,8 @@ pub enum AuthManagerEvent {
     MintCustomTokenFailed(MintCustomTokenError),
     /// Received a device authorization code as part of the device auth flow.
     ReceivedDeviceAuthorizationCode {
-        #[cfg_attr(target_family = "wasm", allow(unused))]
         verification_url: String,
-        #[cfg_attr(target_family = "wasm", allow(unused))]
         verification_url_complete: Option<String>,
-        #[cfg_attr(target_family = "wasm", allow(unused))]
         user_code: String,
     },
 }
@@ -161,7 +150,7 @@ impl AuthManager {
         }
     }
 
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub fn new_for_test(ctx: &mut ModelContext<Self>) -> Self {
         use crate::server::server_api::ServerApiProvider;
 
@@ -276,19 +265,6 @@ impl AuthManager {
         );
     }
 
-    #[cfg(target_family = "wasm")]
-    pub fn initialize_user_from_session_cookie(&self, ctx: &mut ModelContext<Self>) {
-        let auth_client = self.auth_client.clone();
-        let _ = ctx.spawn(
-            async move {
-                auth_client
-                    .fetch_user(LoginToken::SessionCookie, false)
-                    .await
-            },
-            Self::on_user_fetched,
-        );
-    }
-
     /// Refreshes the user's auth state using their existing credentials.
     pub fn refresh_user(&self, ctx: &mut ModelContext<Self>) {
         let Some(credentials) = self.auth_state.credentials() else {
@@ -333,7 +309,6 @@ impl AuthManager {
     /// Authenticate asynchronously using the OAuth2 device authorization flow.
     ///
     /// This is only used by the Warp CLI if running on a device that does not have the Warp app installed.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn authorize_device(&self, ctx: &mut ModelContext<Self>) {
         // Clear any stale user state so old credentials don't interfere
         // with the fresh device auth flow.
@@ -354,7 +329,6 @@ impl AuthManager {
         );
     }
 
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fn on_device_code_received(
         &mut self,
         result: Result<oauth2::StandardDeviceAuthorizationResponse, UserAuthenticationError>,
@@ -417,14 +391,6 @@ impl AuthManager {
 
                 self.set_needs_reauth(false, ctx);
 
-                // Must be called on the main thread.
-                #[cfg(feature = "crash_reporting")]
-                crate::crash_reporting::set_user_id(
-                    user.local_id,
-                    Some(user.metadata.email.clone()),
-                    ctx,
-                );
-
                 ServerApiProvider::handle(ctx).update(ctx, |provider, ctx| {
                     provider.handle_experiments_fetched(server_experiments, ctx);
                 });
@@ -451,11 +417,6 @@ impl AuthManager {
                     model.initiate_data_pollers(false, ctx);
                 });
 
-                #[cfg(feature = "agent_runtime")]
-                CloudPreferencesSyncer::handle(ctx).update(ctx, |model, ctx| {
-                    model.handle_user_fetched(self.auth_state.clone(), ctx)
-                });
-
                 AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
                     usage_model.refresh_request_usage_async(ctx);
                 });
@@ -473,15 +434,6 @@ impl AuthManager {
                         report_if_error!(
                             settings.did_non_anonymous_user_log_in.set_value(true, ctx)
                         );
-                    });
-                }
-
-                // Force refresh for shared sessions if user may have changed.
-                #[cfg(feature = "agent_runtime")]
-                if !from_refresh {
-                    SharedSessionManager::handle(ctx).update(ctx, |manager, ctx| {
-                        manager.stop_all_shared_sessions(ctx);
-                        manager.rejoin_all_shared_sessions(ctx);
                     });
                 }
 
@@ -764,24 +716,7 @@ impl AuthManager {
                             ctx
                         );
                         let login_options_url = me.login_options_url(&custom_token);
-                        if cfg!(target_family = "wasm") {
-                            #[cfg(target_family = "wasm")]
-                            if let Some(current_url) = parse_current_url() {
-                                update_browser_url(
-                                    Url::parse(&format!(
-                                        "{}?redirect_to={}",
-                                        login_options_url,
-                                        current_url.path()
-                                    ))
-                                    .ok(),
-                                    true,
-                                );
-                            } else {
-                                update_browser_url(Url::parse(&login_options_url).ok(), true);
-                            }
-                        } else {
-                            ctx.open_url(&login_options_url);
-                        }
+                        ctx.open_url(&login_options_url);
                     }
                     Err(e) => {
                         ctx.emit(AuthManagerEvent::MintCustomTokenFailed(e));

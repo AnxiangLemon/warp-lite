@@ -228,7 +228,7 @@ impl AIDocumentModel {
         }
     }
 
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub fn new_for_test() -> Self {
         let (save_tx, _save_rx) = async_channel::unbounded();
         Self {
@@ -1585,7 +1585,3 @@ impl Entity for AIDocumentModel {
 }
 
 impl SingletonEntity for AIDocumentModel {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "ai_document_model_tests.rs"]
-mod tests;

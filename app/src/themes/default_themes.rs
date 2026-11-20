@@ -12,11 +12,7 @@ fn builtin_background(
     source: warpui::assets::asset_cache::AssetSource,
     opacity: u8,
 ) -> Option<Image> {
-    if cfg!(feature = "warp_lite") {
-        None
-    } else {
-        Some(Image { source, opacity })
-    }
+    None
 }
 
 const DARK_MODE_NORMAL_COLORS: AnsiColors = AnsiColors::new(

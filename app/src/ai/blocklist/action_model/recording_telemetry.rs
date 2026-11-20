@@ -16,7 +16,6 @@ use crate::features::FeatureFlag;
 #[derive(Serialize, Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(EnumIter))]
 // `Stopped` is only built in the non-wasm stop/finalize path.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub enum RecordingTelemetryEvent {
     /// Emitted when a `StartRecording` action successfully begins capture.
     Started {
@@ -119,7 +118,3 @@ impl TelemetryEventDesc for RecordingTelemetryEventDiscriminants {
 }
 
 warp_core::register_telemetry_event!(RecordingTelemetryEvent);
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "recording_telemetry_tests.rs"]
-mod tests;

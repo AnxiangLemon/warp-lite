@@ -129,7 +129,6 @@ fn header_toolbar_chip_selection_custom_empty_reports_all_absent() {
 }
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn lite_sidebar_migrates_old_horizontal_layout_once() {
     use warp_core::user_preferences::GetUserPreferences;
 

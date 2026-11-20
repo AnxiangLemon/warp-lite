@@ -441,7 +441,3 @@ fn push_resolved(
         paths.push(sp);
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "touched_repos_tests.rs"]
-mod tests;

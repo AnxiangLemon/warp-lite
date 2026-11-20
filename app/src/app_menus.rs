@@ -64,6 +64,7 @@ const MAX_RECENT_REPOS_IN_MENU: usize = 10;
 
 /// Creates the root app menu bar
 pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
+    return lite_menu_bar(ctx);
     MenuBar::new(vec![
         make_new_app_menu(ctx),
         make_new_file_menu(ctx),
@@ -75,6 +76,99 @@ pub fn menu_bar(ctx: &mut AppContext) -> MenuBar {
         make_new_drive_menu(ctx),
         make_new_window_menu(),
         make_new_help_menu(),
+    ])
+}
+
+fn lite_menu_bar(ctx: &AppContext) -> MenuBar {
+    let local_menu = |name, actions: &[CustomAction]| {
+        Menu::new(
+            name,
+            actions
+                .iter()
+                .map(|action| updateable_custom_item_without_checkmark(*action, ctx))
+                .collect(),
+        )
+    };
+    let app_menu = Menu::new(
+        "Warp Lite",
+        vec![
+            updateable_custom_item_without_checkmark(CustomAction::ShowAboutWarp, ctx),
+            updateable_custom_item_without_checkmark(CustomAction::ShowSettings, ctx),
+            MenuItem::Separator,
+            MenuItem::Services,
+            MenuItem::Standard(StandardAction::Hide),
+            MenuItem::Standard(StandardAction::HideOtherApps),
+            MenuItem::Standard(StandardAction::ShowAllApps),
+            MenuItem::Separator,
+            MenuItem::Standard(StandardAction::Quit),
+        ],
+    );
+    let file_menu = Menu::new(
+        "文件",
+        vec![
+            MenuItem::Custom(CustomMenuItem::new(
+                "新建窗口",
+                open_new_window,
+                no_updates,
+                Some(Keystroke::parse("cmd-n").expect("Valid keystroke")),
+            )),
+            MenuItem::Custom(CustomMenuItem::new(
+                "新建终端标签页",
+                open_new_default_tab_or_window,
+                no_updates,
+                Some(Keystroke::parse("cmd-t").expect("Valid keystroke")),
+            )),
+            updateable_custom_item_without_checkmark(CustomAction::ReopenClosedSession, ctx),
+            MenuItem::Separator,
+            updateable_custom_item_without_checkmark(CustomAction::CloseCurrentSession, ctx),
+            updateable_custom_item_without_checkmark(CustomAction::CloseWindow, ctx),
+        ],
+    );
+    MenuBar::new(vec![
+        app_menu,
+        file_menu,
+        local_menu(
+            "编辑",
+            &[
+                CustomAction::Undo,
+                CustomAction::Redo,
+                CustomAction::Cut,
+                CustomAction::Copy,
+                CustomAction::Paste,
+                CustomAction::SelectAll,
+                CustomAction::ClearEditor,
+                CustomAction::Find,
+                CustomAction::FocusInput,
+            ],
+        ),
+        local_menu(
+            "视图",
+            &[
+                CustomAction::CommandPalette,
+                CustomAction::NavigationPalette,
+                CustomAction::LaunchConfigPalette,
+                CustomAction::History,
+                CustomAction::IncreaseFontSize,
+                CustomAction::DecreaseFontSize,
+                CustomAction::ResetFontSize,
+            ],
+        ),
+        make_new_tab_menu(ctx),
+        local_menu(
+            "命令块",
+            &[
+                CustomAction::ClearBlocks,
+                CustomAction::SelectBlockAbove,
+                CustomAction::SelectBlockBelow,
+                CustomAction::SelectAllBlocks,
+                CustomAction::ToggleBookmarkBlock,
+                CustomAction::FindWithinBlock,
+                CustomAction::CopyBlock,
+                CustomAction::CopyBlockCommand,
+                CustomAction::CopyBlockOutput,
+            ],
+        ),
+        make_new_window_menu(),
     ])
 }
 

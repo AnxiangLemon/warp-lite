@@ -37,8 +37,6 @@ use warpui::{AppContext, EntityId, SingletonEntity, ViewHandle, WindowId};
 
 use super::{render_group_member_icon_collage, select_unique_pane_kinds};
 use crate::ai::agent::conversation::{ConversationStatus, StatusColorStyle};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::AgentNotificationsModel;
 use crate::ai::cloud_environments::CloudAmbientAgentEnvironment;
 use crate::ai::conversation_status_ui::render_status_element;
 use crate::appearance::Appearance;
@@ -53,13 +51,9 @@ use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::editor::EditorView;
 use crate::lite_i18n::choose;
 use crate::pane_group::pane::IPaneType;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::{CodePane, NotebookPane, WorkflowPane};
 use crate::pane_group::{PaneGroup, PaneId, TabBarHoverIndex, TerminalPane};
 use crate::safe_triangle::SafeTriangle;
 use crate::tab::{SelectedTabColor, TAB_INDICATOR_SYNCED_COLOR, TabData, tab_position_id};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::session_settings::SessionSettings;
 use crate::terminal::view::TerminalViewState;
 use crate::terminal::{CLIAgent, TerminalView};
@@ -1060,25 +1054,6 @@ fn summary_conversation_status_for_terminal(
     terminal_view: &TerminalView,
     app: &AppContext,
 ) -> Option<ConversationStatus> {
-    #[cfg(feature = "agent_runtime")]
-    {
-        let cli_agent_session = CLIAgentSessionsModel::as_ref(app).session(terminal_view.id());
-        if let Some(session) = cli_agent_session
-            .filter(|s| s.supports_rich_status())
-            .filter(|s| !matches!(s.agent, CLIAgent::Unknown))
-        {
-            return Some(session.status.to_conversation_status());
-        }
-
-        let is_ambient = terminal_view.is_ambient_agent_session(app);
-        let has_conversation = terminal_view
-            .selected_conversation_display_title(app)
-            .is_some();
-        (has_conversation || is_ambient)
-            .then(|| terminal_view.selected_conversation_status_for_display(app))
-            .flatten()
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     {
         let _ = (terminal_view, app);
         None
@@ -1457,16 +1432,6 @@ fn render_detail_kind_badge_icon(
         TypedPane::Terminal(terminal_pane) => {
             let terminal_view = terminal_pane.terminal_view(app);
             let terminal_view = terminal_view.as_ref(app);
-            #[cfg(feature = "agent_runtime")]
-            let cli_agent_session = CLIAgentSessionsModel::as_ref(app).session(terminal_view.id());
-            #[cfg(feature = "agent_runtime")]
-            if let Some(icon) = cli_agent_session.and_then(|session| session.agent.icon()) {
-                let color = cli_agent_session
-                    .and_then(|session| session.agent.brand_color())
-                    .map(WarpThemeFill::Solid)
-                    .unwrap_or_else(|| theme.accent());
-                return icon.to_warpui_icon(color).finish();
-            }
 
             let icon = if terminal_view.is_ambient_agent_session(app) {
                 WarpIcon::CloudFilled
@@ -1491,9 +1456,6 @@ fn render_detail_kind_badge_icon(
             };
             icon.to_warpui_icon(color).finish()
         }
-        #[cfg(feature = "agent_runtime")]
-        TypedPane::Code(_) => icon_from_file_path(&props.title, appearance)
-            .unwrap_or_else(|| WarpIcon::Code2.to_warpui_icon(sub_text).finish()),
         typed => {
             let fill = typed
                 .warp_drive_object_type()
@@ -2090,7 +2052,7 @@ fn render_tab_group_internal(
         }
     };
     // Tabs inside a group skip the per-tab outer container; the group provides it.
-    let is_lite_settings = cfg!(feature = "warp_lite")
+    let is_lite_settings = true
         && visible_pane_ids.len() == 1
         && visible_pane_ids[0].pane_type() == IPaneType::Settings;
     let uses_outer_group_container =
@@ -2778,7 +2740,7 @@ fn render_grouped_tabs_header(
     let group_id = group.id;
 
     // Lite keeps the disclosure chevron so a single-terminal group remains distinguishable from a tab.
-    let tab_group_icon = if is_collapsed && !cfg!(feature = "warp_lite") {
+    let tab_group_icon = if is_collapsed && !true {
         let kinds = collapsed_member_kinds.unwrap_or(&[]);
         render_group_member_icon_collage(kinds, VERTICAL_TABS_ICON_SIZE, appearance)
     } else {
@@ -2823,7 +2785,7 @@ fn render_grouped_tabs_header(
         };
     let subtitle_text = if member_count == 1 {
         choose("1 tab", "1 个标签页").to_string()
-    } else if cfg!(feature = "warp_lite") {
+    } else if true {
         format!("{member_count} 个标签页")
     } else {
         format!("{member_count} tabs")
@@ -3328,7 +3290,6 @@ fn resolve_icon_with_status_variant(
     appearance: &Appearance,
     app: &AppContext,
 ) -> IconWithStatusVariant {
-    #[cfg(not(feature = "agent_runtime"))]
     let _ = (&title,);
 
     let theme = appearance.theme();
@@ -3354,14 +3315,6 @@ fn resolve_icon_with_status_variant(
                 }
             }
         }
-        #[cfg(feature = "agent_runtime")]
-        TypedPane::Code(_) => match icon_from_file_path(title, appearance) {
-            Some(icon_element) => IconWithStatusVariant::NeutralElement { icon_element },
-            _ => IconWithStatusVariant::Neutral {
-                icon: WarpIcon::Code2,
-                icon_color: sub_text,
-            },
-        },
         // Settings and environment management use the foreground color per design spec
         TypedPane::Settings | TypedPane::EnvironmentManagement => IconWithStatusVariant::Neutral {
             icon: typed.icon(),
@@ -3409,13 +3362,6 @@ fn has_unread_activity(typed: &TypedPane<'_>, app: &AppContext) -> bool {
 }
 
 fn has_unread_activity_for_terminal_view(terminal_view_id: EntityId, app: &AppContext) -> bool {
-    #[cfg(feature = "agent_runtime")]
-    {
-        AgentNotificationsModel::as_ref(app)
-            .notifications()
-            .has_unread_for_terminal_view(terminal_view_id)
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     {
         let _ = (terminal_view_id, app);
         false
@@ -3604,16 +3550,10 @@ fn render_pane_row(props: PaneProps<'_>, app: &AppContext) -> Box<dyn Element> {
 
 enum TypedPane<'a> {
     Terminal(&'a TerminalPane),
-    #[cfg(feature = "agent_runtime")]
-    Code(&'a CodePane),
     CodeDiff,
     File,
-    Notebook {
-        is_plan: bool,
-    },
-    Workflow {
-        is_ai_prompt: bool,
-    },
+    Notebook { is_plan: bool },
+    Workflow { is_ai_prompt: bool },
     Settings,
     EnvVarCollection,
     EnvironmentManagement,
@@ -3625,18 +3565,10 @@ enum TypedPane<'a> {
 
 impl TypedPane<'_> {
     fn is_code(&self) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            matches!(self, Self::Code(_))
-        }
-        #[cfg(not(feature = "agent_runtime"))]
-        {
-            false
-        }
+        { false }
     }
 
     fn summary_pane_kind(&self, title: &str, app: &AppContext) -> SummaryPaneKind {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&title,);
 
         match self {
@@ -3655,10 +3587,6 @@ impl TypedPane<'_> {
                     Some(_) | None => SummaryPaneKind::Terminal,
                 }
             }
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(_) => SummaryPaneKind::Code {
-                title: title.to_string(),
-            },
             TypedPane::CodeDiff => SummaryPaneKind::CodeDiff,
             TypedPane::File => SummaryPaneKind::File,
             TypedPane::Notebook { is_plan } => SummaryPaneKind::Notebook { is_plan: *is_plan },
@@ -3686,8 +3614,6 @@ impl TypedPane<'_> {
     fn kind_label(&self) -> &'static str {
         match self {
             TypedPane::Terminal(_) => choose("Terminal", "终端"),
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(_) => "Code",
             TypedPane::CodeDiff => "Code Diff",
             TypedPane::File => choose("File", "文件"),
             TypedPane::Notebook { .. } => "Notebook",
@@ -3703,16 +3629,9 @@ impl TypedPane<'_> {
     }
 
     fn badge(&self, app: &AppContext) -> Option<String> {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&app,);
 
         match self {
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(code_pane) => code_pane
-                .file_view(app)
-                .as_ref(app)
-                .contains_unsaved_changes(app)
-                .then(|| choose("Unsaved", "未保存").to_string()),
             TypedPane::Terminal(_)
             | TypedPane::CodeDiff
             | TypedPane::File
@@ -3731,8 +3650,6 @@ impl TypedPane<'_> {
     fn icon(&self) -> WarpIcon {
         match self {
             TypedPane::Terminal(_) => WarpIcon::Terminal,
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(_) => WarpIcon::Code2,
             TypedPane::CodeDiff => WarpIcon::Diff,
             TypedPane::File => WarpIcon::File,
             TypedPane::Notebook { is_plan: true } => WarpIcon::Compass,
@@ -3791,9 +3708,6 @@ fn build_vertical_tabs_summary_data(
     let mut primary_seen = HashMap::new();
     let mut working_directories = Vec::new();
     let mut working_directory_seen = HashMap::new();
-    #[cfg(not(feature = "warp_lite"))]
-    let mut branch_entries = Vec::new();
-    #[cfg(feature = "warp_lite")]
     let branch_entries = Vec::new();
     let mut has_unread_activity = false;
 
@@ -3809,7 +3723,6 @@ fn build_vertical_tabs_summary_data(
             pane_configuration.title().trim(),
             pane_configuration.title_secondary().trim(),
         );
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&pane_subtitle,);
 
         match typed {
@@ -3852,42 +3765,6 @@ fn build_vertical_tabs_summary_data(
                         &working_directory,
                     );
                 }
-
-                #[cfg(not(feature = "warp_lite"))]
-                if let (Some(repo_path), Some(branch_name)) = (
-                    terminal_view
-                        .current_local_repo_path()
-                        .map(Path::to_path_buf),
-                    terminal_view
-                        .current_git_branch(app)
-                        .and_then(|branch| normalize_summary_text(&branch)),
-                ) {
-                    let pull_request_url = terminal_view.current_pull_request_url(app);
-                    branch_entries.push(VerticalTabsSummaryBranchEntry {
-                        repo_path,
-                        branch_name,
-                        diff_stats: terminal_view.current_diff_line_changes(app),
-                        pull_request_label: pull_request_url
-                            .as_deref()
-                            .map(terminal_pull_request_badge_label)
-                            .and_then(|label| normalize_summary_text(&label)),
-                        pull_request_url,
-                    });
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(_) => {
-                push_normalized_unique_summary_label(
-                    &mut primary_labels,
-                    &mut primary_seen,
-                    &pane_title,
-                    None,
-                );
-                push_normalized_unique_summary_text(
-                    &mut working_directories,
-                    &mut working_directory_seen,
-                    &pane_subtitle,
-                );
             }
             TypedPane::CodeDiff
             | TypedPane::File
@@ -4030,10 +3907,6 @@ impl<'a> PaneProps<'a> {
                 self.display_title_override.as_deref(),
                 app,
             ),
-            #[cfg(feature = "agent_runtime")]
-            TypedPane::Code(_) => {
-                non_terminal_search_text_fragments(self.generated_or_tab_title(), &self.subtitle)
-            }
             TypedPane::CodeDiff
             | TypedPane::File
             | TypedPane::Notebook { .. }
@@ -4146,25 +4019,8 @@ fn terminal_pane_search_text_fragments(
             .text()
             .to_string()
         });
-    #[cfg(not(feature = "warp_lite"))]
-    let pull_request_label = terminal_view
-        .current_pull_request_url(app)
-        .as_deref()
-        .map(terminal_pull_request_badge_label);
 
-    #[cfg(feature = "warp_lite")]
-    {
-        vec![primary_text, working_directory]
-    }
-    #[cfg(not(feature = "warp_lite"))]
-    terminal_search_text_fragments(
-        primary_text,
-        working_directory,
-        terminal_view.current_git_branch(app),
-        terminal_kind_badge_label(agent_text.is_oz_agent, agent_text.cli_agent),
-        pull_request_label,
-        terminal_view.current_diff_line_changes(app),
-    )
+    { vec![primary_text, working_directory] }
 }
 
 fn terminal_search_text_fragments(
@@ -4297,37 +4153,6 @@ fn preferred_agent_tab_titles(
 }
 
 fn terminal_agent_text(terminal_view: &TerminalView, app: &AppContext) -> TerminalAgentText {
-    #[cfg(feature = "agent_runtime")]
-    {
-        let cli_agent_session = CLIAgentSessionsModel::as_ref(app).session(terminal_view.id());
-        let is_plugin_backed = cli_agent_session.is_some_and(|session| session.listener.is_some());
-        let is_ambient_agent = terminal_view.is_ambient_agent_session(app);
-
-        let mut agent_text = TerminalAgentText {
-            is_oz_agent: is_ambient_agent,
-            cli_agent: cli_agent_session.map(|session| session.agent),
-            ..Default::default()
-        };
-
-        if cli_agent_session.is_some() && !is_plugin_backed {
-            return agent_text;
-        }
-
-        agent_text.conversation_display_title =
-            terminal_view.selected_conversation_display_title(app);
-        agent_text.conversation_latest_user_prompt =
-            terminal_view.selected_conversation_latest_user_prompt_for_tab_name(app);
-        agent_text.is_oz_agent =
-            agent_text.conversation_display_title.is_some() || agent_text.is_oz_agent;
-
-        if let Some(session) = cli_agent_session {
-            agent_text.cli_agent_title = session.session_context.title_like_text();
-            agent_text.cli_agent_latest_user_prompt = session.session_context.latest_user_prompt();
-        }
-
-        agent_text
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     {
         let _ = (terminal_view, app);
         TerminalAgentText::default()
@@ -4360,7 +4185,6 @@ fn vtab_diff_stats_text(line_changes: &GitLineChanges) -> String {
 
 impl PaneGroup {
     fn resolve_pane_type(&self, pane_id: PaneId, app: &AppContext) -> TypedPane<'_> {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&app,);
 
         match pane_id.pane_type() {
@@ -4368,32 +4192,8 @@ impl PaneGroup {
                 self.downcast_pane_by_id::<TerminalPane>(pane_id)
                     .expect("IPaneType::Terminal must correspond to a TerminalPane"),
             ),
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Code => TypedPane::Code(
-                self.downcast_pane_by_id::<CodePane>(pane_id)
-                    .expect("IPaneType::Code must correspond to a CodePane"),
-            ),
             IPaneType::CodeDiff => TypedPane::CodeDiff,
             IPaneType::File => TypedPane::File,
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Notebook => {
-                let is_plan = self
-                    .downcast_pane_by_id::<NotebookPane>(pane_id)
-                    .map(|np| np.notebook_view(app).as_ref(app).is_plan(app))
-                    .unwrap_or(false);
-                TypedPane::Notebook { is_plan }
-            }
-            #[cfg(feature = "agent_runtime")]
-            IPaneType::Workflow => {
-                let is_ai_prompt = self
-                    .downcast_pane_by_id::<WorkflowPane>(pane_id)
-                    .map(|wp| {
-                        let wv = wp.get_view(app);
-                        wv.as_ref(app).is_agent_mode_workflow()
-                    })
-                    .unwrap_or(false);
-                TypedPane::Workflow { is_ai_prompt }
-            }
             IPaneType::Settings => TypedPane::Settings,
             IPaneType::EnvVarCollection => TypedPane::EnvVarCollection,
             IPaneType::EnvironmentManagement => TypedPane::EnvironmentManagement,
@@ -4407,7 +4207,6 @@ impl PaneGroup {
             #[cfg(test)]
             IPaneType::Dummy => TypedPane::Other,
 
-            #[cfg(not(feature = "agent_runtime"))]
             IPaneType::Code | IPaneType::Notebook | IPaneType::Workflow => TypedPane::Other,
         }
     }
@@ -4583,7 +4382,6 @@ fn render_terminal_row_content(
         }
     };
 
-    #[cfg(feature = "warp_lite")]
     let _ = metadata_left;
 
     let first_line_element = render_row_title_line(
@@ -4598,21 +4396,6 @@ fn render_terminal_row_content(
         .with_cross_axis_alignment(CrossAxisAlignment::Start);
     content.add_child(first_line_element);
     content.add_child(Container::new(second_line).with_margin_top(2.).finish());
-    #[cfg(not(feature = "warp_lite"))]
-    content.add_child(
-        Container::new(render_terminal_metadata_line(
-            terminal_view,
-            props.pane_group_id,
-            props.pane_id,
-            metadata_left,
-            chip_entrypoint_for_granularity(props.display_granularity),
-            &props.badge_mouse_states,
-            appearance,
-            app,
-        ))
-        .with_margin_top(2.)
-        .finish(),
-    );
     content.finish()
 }
 
@@ -5023,7 +4806,7 @@ fn render_summary_overflow_line(
     appearance: &Appearance,
 ) -> Box<dyn Element> {
     Text::new_inline(
-        if cfg!(feature = "warp_lite") {
+        if true {
             format!("另有 {hidden_count} 个")
         } else {
             format!("+ {hidden_count} more")
@@ -5418,118 +5201,6 @@ fn render_terminal_primary_line(
     }
 }
 
-#[cfg(not(feature = "warp_lite"))]
-#[allow(clippy::too_many_arguments)]
-fn render_terminal_metadata_line(
-    terminal_view: &TerminalView,
-    pane_group_id: EntityId,
-    pane_id: PaneId,
-    left_content: MetadataLeftContent,
-    row_entrypoint: VerticalTabsChipEntrypoint,
-    badge_mouse_states: &PaneRowBadgeMouseStates,
-    appearance: &Appearance,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let theme = appearance.theme();
-    let sub_text_color = theme.sub_text_color(theme.background());
-
-    let mut meta = Flex::row()
-        .with_main_axis_size(MainAxisSize::Max)
-        .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-        .with_cross_axis_alignment(CrossAxisAlignment::Center);
-
-    // Left: Shrinkable so it clips before reaching the right-side badges.
-    let left_element: Box<dyn Element> = match left_content {
-        MetadataLeftContent::GitBranch(Some(branch)) if !branch.trim().is_empty() => {
-            Shrinkable::new(
-                1.,
-                render_git_branch_text(&branch, sub_text_color, 10., appearance),
-            )
-            .finish()
-        }
-        MetadataLeftContent::WorkingDirectory(wd) if !wd.trim().is_empty() => Shrinkable::new(
-            1.,
-            Text::new_inline(wd, appearance.ui_font_family(), 10.)
-                .with_clip(ClipConfig::start())
-                .with_color(sub_text_color.into())
-                .finish(),
-        )
-        .finish(),
-        _ => Empty::new().finish(),
-    };
-    meta.add_child(left_element);
-
-    // Right: wrap badges in a container with left padding equal to the inter-chip gap (4px).
-    // SpaceBetween treats this padding as part of the right element's natural width, so when the
-    // panel is narrow and the Shrinkable text has fully collapsed, there is still a guaranteed
-    // 4px gap between the text and the first chip — matching the spacing between chips.
-    #[cfg(not(feature = "warp_lite"))]
-    if let Some(right_badges) = render_terminal_right_badges(
-        terminal_view,
-        pane_group_id,
-        pane_id,
-        row_entrypoint,
-        badge_mouse_states,
-        appearance,
-        app,
-    ) {
-        meta.add_child(Container::new(right_badges).with_padding_left(4.).finish());
-    }
-
-    // Constrain to a fixed height so toggling badges on/off doesn't change the row height.
-    ConstrainedBox::new(meta.finish())
-        .with_height(METADATA_ROW_HEIGHT)
-        .finish()
-}
-
-#[cfg(not(feature = "warp_lite"))]
-fn render_terminal_right_badges(
-    terminal_view: &TerminalView,
-    pane_group_id: EntityId,
-    pane_id: PaneId,
-    entrypoint: VerticalTabsChipEntrypoint,
-    badge_mouse_states: &PaneRowBadgeMouseStates,
-    appearance: &Appearance,
-    app: &AppContext,
-) -> Option<Box<dyn Element>> {
-    let show_diff_stats = *TabSettings::as_ref(app)
-        .vertical_tabs_show_diff_stats
-        .value();
-    let show_pr_link = *TabSettings::as_ref(app).vertical_tabs_show_pr_link.value();
-
-    let mut right_badges = Flex::row()
-        .with_cross_axis_alignment(CrossAxisAlignment::Center)
-        .with_spacing(4.);
-    let mut has_badges = false;
-
-    if show_diff_stats && let Some(git_line_changes) = terminal_view.current_diff_line_changes(app)
-    {
-        right_badges.add_child(render_terminal_diff_stats_badge(
-            &git_line_changes,
-            pane_group_id,
-            pane_id,
-            entrypoint,
-            badge_mouse_states.diff_stats.clone(),
-            appearance,
-        ));
-        has_badges = true;
-    }
-
-    if show_pr_link && let Some(pull_request_url) = terminal_view.current_pull_request_url(app) {
-        let label = terminal_pull_request_badge_label(&pull_request_url);
-        right_badges.add_child(render_terminal_pull_request_badge(
-            label,
-            pull_request_url,
-            entrypoint,
-            badge_mouse_states.pull_request.clone(),
-            appearance,
-        ));
-        has_badges = true;
-    }
-
-    has_badges.then(|| right_badges.finish())
-}
-
 fn render_terminal_diff_stats_badge(
     git_line_changes: &GitLineChanges,
     pane_group_id: EntityId,
@@ -5723,40 +5394,7 @@ fn compute_tab_group_color_mode(
                                 .and_then(|c| c.ansi_color())
                         })
                 }
-                _ => {
-                    {
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            match pane_group.code_view_from_pane_id(pane_id, app) {
-                                Some(code_view) => {
-                                    // Code pane: determine color from the open file path using longest-prefix
-                                    // matching against configured directories, so e.g. warp-internal/code.rs
-                                    // inherits the color assigned to warp-internal.
-                                    code_view
-                                        .as_ref(app)
-                                        .local_path(app)
-                                        .as_deref()
-                                        // TODO(andy): avoid canonicalizing on a render code path
-                                        .and_then(|file_path| dunce::canonicalize(file_path).ok())
-                                        .and_then(|file_path| {
-                                            dir_colors
-                                                .color_for_directory(&file_path)
-                                                .and_then(|c| c.ansi_color())
-                                        })
-                                }
-                                _ => {
-                                    // Other non-terminal panes (notebook, workflow, etc.): fall back to the
-                                    // cached directory color from the tab's last active terminal.
-                                    tab.default_directory_color
-                                }
-                            }
-                        }
-                        #[cfg(not(feature = "agent_runtime"))]
-                        {
-                            tab.default_directory_color
-                        }
-                    }
-                }
+                _ => tab.default_directory_color,
             };
             (pane_id, color)
         })
@@ -5791,7 +5429,7 @@ fn compute_tab_group_color_mode(
 }
 
 fn resolve_primary_info(primary: VerticalTabsPrimaryInfo) -> VerticalTabsPrimaryInfo {
-    if cfg!(feature = "warp_lite") && matches!(primary, VerticalTabsPrimaryInfo::Branch) {
+    if true && matches!(primary, VerticalTabsPrimaryInfo::Branch) {
         VerticalTabsPrimaryInfo::WorkingDirectory
     } else {
         primary
@@ -5802,7 +5440,7 @@ fn resolve_compact_subtitle(
     primary: VerticalTabsPrimaryInfo,
     subtitle_pref: VerticalTabsCompactSubtitle,
 ) -> VerticalTabsCompactSubtitle {
-    if cfg!(feature = "warp_lite") && matches!(subtitle_pref, VerticalTabsCompactSubtitle::Branch) {
+    if true && matches!(subtitle_pref, VerticalTabsCompactSubtitle::Branch) {
         return default_compact_subtitle(primary);
     }
     let is_conflict = matches!(
@@ -5826,14 +5464,12 @@ fn resolve_compact_subtitle(
 }
 
 fn default_compact_subtitle(primary: VerticalTabsPrimaryInfo) -> VerticalTabsCompactSubtitle {
-    if cfg!(feature = "warp_lite") {
-        return match primary {
-            VerticalTabsPrimaryInfo::Command => VerticalTabsCompactSubtitle::WorkingDirectory,
-            VerticalTabsPrimaryInfo::WorkingDirectory | VerticalTabsPrimaryInfo::Branch => {
-                VerticalTabsCompactSubtitle::Command
-            }
-        };
-    }
+    return match primary {
+        VerticalTabsPrimaryInfo::Command => VerticalTabsCompactSubtitle::WorkingDirectory,
+        VerticalTabsPrimaryInfo::WorkingDirectory | VerticalTabsPrimaryInfo::Branch => {
+            VerticalTabsCompactSubtitle::Command
+        }
+    };
     match primary {
         VerticalTabsPrimaryInfo::Command => VerticalTabsCompactSubtitle::Branch,
         VerticalTabsPrimaryInfo::WorkingDirectory => VerticalTabsCompactSubtitle::Branch,
@@ -6122,16 +5758,6 @@ pub(super) fn render_settings_popup(
         theme,
     );
 
-    #[cfg(not(feature = "warp_lite"))]
-    let branch_option = render_primary_info_option(
-        choose("Branch", "分支"),
-        matches!(current_primary_info, VerticalTabsPrimaryInfo::Branch),
-        state.branch_option_mouse_state.clone(),
-        VerticalTabsPrimaryInfo::Branch,
-        appearance,
-        theme,
-    );
-
     // Assemble popup — top-level display granularity first, then density and pane-row sections.
     let mut popup_col = Flex::column()
         .with_main_axis_size(MainAxisSize::Min)
@@ -6155,8 +5781,6 @@ pub(super) fn render_settings_popup(
         popup_col.add_child(pane_title_header);
         popup_col.add_child(command_option);
         popup_col.add_child(directory_option);
-        #[cfg(not(feature = "warp_lite"))]
-        popup_col.add_child(branch_option);
 
         if matches!(current_mode, VerticalTabsViewMode::Compact) {
             popup_col.add_child(make_divider(theme));
@@ -6181,9 +5805,7 @@ pub(super) fn render_settings_popup(
                 state.subtitle_option_2_mouse_state.clone(),
             ];
             for (i, (value, label)) in options.iter().enumerate() {
-                if cfg!(feature = "warp_lite")
-                    && matches!(value, VerticalTabsCompactSubtitle::Branch)
-                {
+                if true && matches!(value, VerticalTabsCompactSubtitle::Branch) {
                     continue;
                 }
                 popup_col.add_child(render_compact_subtitle_option(
@@ -6197,7 +5819,7 @@ pub(super) fn render_settings_popup(
             }
         }
 
-        if !cfg!(feature = "warp_lite") && matches!(current_mode, VerticalTabsViewMode::Expanded) {
+        if !true && matches!(current_mode, VerticalTabsViewMode::Expanded) {
             popup_col.add_child(make_divider(theme));
 
             let show_header = Container::new(
@@ -6926,23 +6548,10 @@ fn render_terminal_detail_section(
     let theme = appearance.theme();
     let text_colors = detail_sidecar_text_colors(theme);
     let working_directory = resolved_terminal_working_directory(terminal_view, app);
-    #[cfg(not(feature = "warp_lite"))]
-    let git_branch = terminal_view.current_git_branch(app);
-    #[cfg(feature = "agent_runtime")]
-    let cli_agent_session = CLIAgentSessionsModel::as_ref(app).session(terminal_view.id());
     let agent_text = terminal_agent_text(terminal_view, app);
     let (conversation_display_title, cli_agent_title) =
         preferred_agent_tab_titles(&agent_text, agent_tab_text_preference(app));
     let kind_label = terminal_kind_badge_label(agent_text.is_oz_agent, agent_text.cli_agent);
-    #[cfg(feature = "agent_runtime")]
-    let status = if let Some(session) = cli_agent_session.filter(|s| s.supports_rich_status()) {
-        Some(session.status.to_conversation_status())
-    } else if agent_text.is_oz_agent {
-        terminal_view.selected_conversation_status_for_display(app)
-    } else {
-        None
-    };
-    #[cfg(not(feature = "agent_runtime"))]
     let status: Option<ConversationStatus> = None;
 
     let title_text = terminal_view.terminal_title_from_shell();
@@ -6972,15 +6581,6 @@ fn render_terminal_detail_section(
             appearance,
         ));
     }
-    #[cfg(not(feature = "warp_lite"))]
-    if let Some(branch) = git_branch.filter(|branch| !branch.trim().is_empty()) {
-        section.add_child(render_git_branch_text(
-            &branch,
-            text_colors.main,
-            12.,
-            appearance,
-        ));
-    }
     section.add_child(render_terminal_detail_primary_line(
         &primary_line,
         text_colors.sub,
@@ -6999,117 +6599,7 @@ fn render_terminal_detail_section(
         appearance,
     ));
 
-    #[cfg(not(feature = "warp_lite"))]
-    {
-        let mut right_badges = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(4.);
-        let mut has_right_badges = false;
-        if let Some(git_line_changes) = terminal_view.current_diff_line_changes(app) {
-            right_badges.add_child(render_terminal_diff_stats_badge(
-                &git_line_changes,
-                props.pane_group_id,
-                props.pane_id,
-                VerticalTabsChipEntrypoint::DetailsSidecar,
-                props.badge_mouse_states.diff_stats.clone(),
-                appearance,
-            ));
-            has_right_badges = true;
-        }
-        if let Some(pull_request_url) = terminal_view.current_pull_request_url(app) {
-            right_badges.add_child(render_terminal_pull_request_badge(
-                terminal_pull_request_badge_label(&pull_request_url),
-                pull_request_url,
-                VerticalTabsChipEntrypoint::DetailsSidecar,
-                props.badge_mouse_states.pull_request.clone(),
-                appearance,
-            ));
-            has_right_badges = true;
-        }
-        if has_right_badges {
-            metadata_row.add_child(right_badges.finish());
-        }
-    }
     section.add_child(metadata_row.finish());
-
-    Container::new(section.finish())
-        .with_padding(Padding::uniform(DETAIL_SIDECAR_SECTION_PADDING))
-        .finish()
-}
-
-#[cfg(feature = "agent_runtime")]
-fn render_code_detail_section(
-    props: &PaneProps<'_>,
-    appearance: &Appearance,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let theme = appearance.theme();
-    let text_colors = detail_sidecar_text_colors(theme);
-    let TypedPane::Code(code_pane) = &props.typed else {
-        return Empty::new().finish();
-    };
-    let code_view = code_pane.file_view(app);
-    let code_view = code_view.as_ref(app);
-    let extra_open_tabs = code_view.tab_count().saturating_sub(1);
-
-    let mut section = Flex::column()
-        .with_cross_axis_alignment(CrossAxisAlignment::Start)
-        .with_spacing(DETAIL_SIDECAR_SECTION_GAP);
-    section.add_child(render_detail_wrapping_text(
-        props.title.clone(),
-        12.,
-        text_colors.main,
-        None,
-        appearance,
-    ));
-
-    if !props.subtitle.trim().is_empty() {
-        section.add_child(render_detail_wrapping_text(
-            props.subtitle.clone(),
-            12.,
-            text_colors.sub,
-            None,
-            appearance,
-        ));
-    }
-
-    if extra_open_tabs > 0 {
-        section.add_child(render_detail_wrapping_text(
-            if cfg!(feature = "warp_lite") {
-                format!("另有 {extra_open_tabs} 个")
-            } else {
-                format!("and {extra_open_tabs} more")
-            },
-            12.,
-            text_colors.sub,
-            None,
-            appearance,
-        ));
-    }
-
-    if let Some(language_name) = code_detail_kind_label(&props.title) {
-        let mut metadata_row = Flex::row()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center);
-        metadata_row.add_child(render_detail_badge(
-            language_name,
-            Some(render_detail_kind_badge_icon(props, appearance, app)),
-            None,
-            text_colors.disabled,
-            appearance,
-        ));
-        if let Some(badge) = props.typed.badge(app) {
-            metadata_row.add_child(render_detail_badge(
-                badge,
-                None,
-                Some(internal_colors::fg_overlay_1(theme)),
-                text_colors.sub,
-                appearance,
-            ));
-        }
-        section.add_child(metadata_row.finish());
-    }
 
     Container::new(section.finish())
         .with_padding(Padding::uniform(DETAIL_SIDECAR_SECTION_PADDING))
@@ -7166,8 +6656,6 @@ fn typed_pane_warp_drive_object_type(typed: &TypedPane<'_>) -> Option<DriveObjec
         TypedPane::AIDocument => Some(DriveObjectType::Notebook {
             is_ai_document: true,
         }),
-        #[cfg(feature = "agent_runtime")]
-        TypedPane::Code(_) => None,
         TypedPane::Terminal(_)
         | TypedPane::CodeDiff
         | TypedPane::File
@@ -7190,8 +6678,6 @@ fn render_detail_section(
             appearance,
             app,
         ),
-        #[cfg(feature = "agent_runtime")]
-        TypedPane::Code(_) => render_code_detail_section(props, appearance, app),
         TypedPane::Notebook { .. }
         | TypedPane::Workflow { .. }
         | TypedPane::EnvVarCollection

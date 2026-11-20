@@ -677,7 +677,7 @@ impl ThemeChooser {
             );
 
         // Custom themes are only supported on desktop platforms currently.
-        if cfg!(not(target_family = "wasm")) && !cfg!(feature = "warp_lite") {
+        if true && !true {
             let create_theme_button = SavePosition::new(
                 icon_button(
                     appearance,
@@ -858,16 +858,8 @@ impl TypedActionView for ThemeChooser {
             Click(kind) => self.click(kind.clone(), ctx),
             Close => self.close(ctx),
             Enter => self.enter(ctx),
-            OpenThemeCreator => {
-                if !cfg!(feature = "warp_lite") {
-                    self.open_theme_creator_modal(ctx);
-                }
-            }
-            OpenThemeDeletionModal(kind) => {
-                if !cfg!(feature = "warp_lite") {
-                    self.open_theme_deletion_modal(kind.clone(), ctx);
-                }
-            }
+            OpenThemeCreator => {}
+            OpenThemeDeletionModal(kind) => {}
         }
     }
 }
@@ -965,10 +957,7 @@ impl ThemeChooserItem {
                 .with_main_axis_alignment(MainAxisAlignment::SpaceBetween);
 
             // Only show deletion button if custom theme and on hover
-            if !cfg!(feature = "warp_lite")
-                && matches!(self.kind, ThemeKind::Custom(_))
-                && state.is_hovered()
-            {
+            if !true && matches!(self.kind, ThemeKind::Custom(_)) && state.is_hovered() {
                 let horizontal_line = ConstrainedBox::new(
                     Rect::new()
                         .with_background_color(ColorU::from_u32(0x000000ff))

@@ -1,10 +1,4 @@
 use settings::Setting;
-#[cfg(feature = "agent_runtime")]
-use settings::SyncToCloud;
-#[cfg(feature = "agent_runtime")]
-use settings::schema::SettingSchemaEntry;
-#[cfg(feature = "agent_runtime")]
-use settings::{SettingSurfaces, SettingsMode};
 use settings_value::SettingsValue;
 
 use super::{TuiVoiceInputHoldKey, TuiVoiceInputHoldKeySetting};
@@ -24,32 +18,4 @@ fn tui_voice_setting_defaults_to_none_and_round_trips() {
     let parsed = TuiVoiceInputHoldKey::from_file_value(&value).expect("valid enum value");
     assert_eq!(parsed, TuiVoiceInputHoldKey::ControlLeft);
     assert_eq!(parsed.to_file_value(), value);
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn tui_voice_setting_is_local_and_tui_only() {
-    assert_eq!(
-        TuiVoiceInputHoldKeySetting::toml_path(),
-        Some("agents.voice.voice_input_hold_key")
-    );
-    assert_eq!(
-        TuiVoiceInputHoldKeySetting::sync_to_cloud(),
-        SyncToCloud::Never
-    );
-
-    let entry = inventory::iter::<SettingSchemaEntry>
-        .into_iter()
-        .find(|entry| {
-            entry.storage_key == "voice_input_hold_key" && {
-                let surfaces = (entry.surfaces_fn)();
-                surfaces.includes(SettingsMode::Tui) && !surfaces.includes(SettingsMode::Gui)
-            }
-        })
-        .expect("TUI voice setting schema entry");
-    assert_eq!(entry.hierarchy, Some("agents.voice"));
-    assert_eq!((entry.surfaces_fn)(), SettingSurfaces::TUI);
-    assert!(entry.description.contains("Super"));
-    assert!(entry.description.contains("AltGr"));
-    assert!(entry.description.contains("dead-key"));
 }

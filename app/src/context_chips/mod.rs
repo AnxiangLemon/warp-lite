@@ -206,7 +206,7 @@ pub enum ContextChipKind {
 
 impl ContextChipKind {
     pub(crate) fn is_available_in_terminal_build(&self) -> bool {
-        !cfg!(feature = "warp_lite")
+        !true
             || !matches!(
                 self,
                 Self::ShellGitBranch

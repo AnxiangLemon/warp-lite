@@ -335,7 +335,6 @@ fn rename_conversation_command_is_active_conversation_scoped_and_requires_argume
     assert_eq!(argument.hint_text, Some("<new title>"));
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[test]
 fn continue_locally_command_is_registered() {
     let command = COMMAND_REGISTRY

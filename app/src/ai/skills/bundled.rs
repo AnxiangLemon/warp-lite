@@ -567,7 +567,3 @@ pub(crate) fn activation_for_bundled_skill(
         _ => BundledSkillActivation::Always,
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "bundled_tests.rs"]
-mod tests;

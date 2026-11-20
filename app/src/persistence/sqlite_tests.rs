@@ -2,11 +2,7 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-#[cfg(feature = "agent_runtime")]
-use ai::workspace::WorkspaceMetadata;
 use chrono::Local;
-#[cfg(feature = "agent_runtime")]
-use chrono::Utc;
 use cloud_object_persistence::to_cloud_object_permissions;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
@@ -18,14 +14,10 @@ use super::{
     app_database_file_path, database_file_path_for_current_scope, database_file_path_for_scope,
     decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state, setup_database,
 };
-#[cfg(feature = "agent_runtime")]
-use super::{get_all_codebase_index_metadata, save_codebase_index_metadata, start_writer};
 use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
     TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::auth::UserUid;
 use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
 use crate::notebooks::{CloudNotebook, CloudNotebookModel};
@@ -40,15 +32,9 @@ use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::session::SessionId;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
-#[cfg(feature = "agent_runtime")]
-use crate::workspaces::user_profiles::UserProfileWithUID;
 
 fn terminal_data_scope() -> PersistedDataScope {
-    if cfg!(feature = "agent_runtime") {
-        PersistedDataScope::Full
-    } else {
-        PersistedDataScope::TerminalOnly
-    }
+    PersistedDataScope::TerminalOnly
 }
 
 #[test]
@@ -144,44 +130,6 @@ fn remote_server_daemon_database_permissions_are_owner_only() {
     assert_eq!(database_path.metadata().unwrap().mode() & 0o777, 0o600);
 }
 
-#[cfg(feature = "agent_runtime")]
-fn test_codebase_metadata(path: &str) -> WorkspaceMetadata {
-    WorkspaceMetadata {
-        path: PathBuf::from(path),
-        navigated_ts: Some(Utc::now()),
-        modified_ts: None,
-        queried_ts: None,
-    }
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn sqlite_read_restores_app_state_and_codebase_metadata() {
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
-    let mut conn = setup_database(&database_path).expect("database should initialize");
-
-    let app_state = AppState {
-        windows: vec![test_terminal_window_snapshot(false)],
-        active_window_index: Some(0),
-        block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
-    };
-    save_app_state(&mut conn, &app_state).expect("app state should save");
-
-    let metadata = test_codebase_metadata("/tmp/remote-repo");
-    save_codebase_index_metadata(&mut conn, metadata.clone())
-        .expect("codebase index metadata should save");
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
-        .expect("persisted data should load");
-    let restored_app_state = restored
-        .app_state
-        .expect("app state should be present for the full scope");
-    assert_eq!(restored_app_state.windows.len(), 1);
-    assert_eq!(restored.codebase_indices.len(), 1);
-    assert_eq!(restored.codebase_indices[0].path, metadata.path);
-}
-
 #[test]
 fn lite_terminal_restore_does_not_read_cloud_or_ai_tables() {
     let tempdir = tempfile::tempdir().unwrap();
@@ -210,123 +158,6 @@ fn lite_terminal_restore_does_not_read_cloud_or_ai_tables() {
     assert!(read_sqlite_data(&mut conn, None, PersistedDataScope::Full).is_err());
 }
 
-/// Mirrors `init_db(&PersistenceScope::Tui)` in an isolated tempdir: the TUI
-/// database lives in a `tui/` subdirectory, runs the same migrations, and
-/// round-trips a write+read using the TUI's `PersistedDataScope`.
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn tui_database_in_tui_subdirectory_round_trips_data() {
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("tui").join("warp.sqlite");
-    std::fs::create_dir_all(
-        database_path
-            .parent()
-            .expect("database path should have a parent"),
-    )
-    .expect("tui subdirectory should be created");
-    let mut conn = setup_database(&database_path).expect("database should initialize");
-
-    let metadata = test_codebase_metadata("/tmp/tui-repo");
-    save_codebase_index_metadata(&mut conn, metadata.clone())
-        .expect("codebase index metadata should save");
-    let writer = start_writer(conn, database_path.clone()).expect("writer should start");
-    writer
-        .sender
-        .send(ModelEvent::InsertCommand {
-            metadata: StartedCommandMetadata {
-                command: "ls".to_owned(),
-                start_ts: Some(Local::now()),
-                pwd: Some("/tmp/tui-repo".to_owned()),
-                shell: Some("zsh".to_owned()),
-                username: Some("test-user".to_owned()),
-                hostname: Some("test-host".to_owned()),
-                session_id: Some(SessionId::from(1)),
-                git_branch: None,
-                cloud_workflow_id: None,
-                workflow_command: None,
-                is_agent_executed: false,
-            },
-        })
-        .expect("insert command event should send");
-    writer
-        .sender
-        .send(ModelEvent::UpsertUserProfiles {
-            profiles: vec![UserProfileWithUID {
-                firebase_uid: UserUid::new("creator-uid"),
-                display_name: Some("MCP Creator".to_owned()),
-                email: "creator@example.com".to_owned(),
-                photo_url: String::new(),
-            }],
-        })
-        .expect("user profile event should send");
-    writer
-        .sender
-        .send(ModelEvent::Terminate)
-        .expect("terminate event should send");
-    writer.handle.join().expect("writer should terminate");
-
-    let mut conn = setup_database(&database_path).expect("database should reopen");
-
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TuiFrontend)
-        .expect("persisted data should load");
-    // The TUI data scope skips GUI session restoration...
-    assert!(restored.app_state.is_none());
-    // ...but restores command history and shared data like creator profiles and
-    // codebase index metadata.
-    assert_eq!(restored.command_history.len(), 1);
-    assert_eq!(restored.command_history[0].command, "ls");
-    assert_eq!(restored.user_profiles.len(), 1);
-    assert_eq!(
-        restored.user_profiles[0].display_name.as_deref(),
-        Some("MCP Creator")
-    );
-    assert_eq!(restored.codebase_indices.len(), 1);
-    assert_eq!(restored.codebase_indices[0].path, metadata.path);
-}
-
-#[test]
-#[cfg(feature = "agent_runtime")]
-fn sqlite_writer_reuses_codebase_index_metadata_events() {
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
-    let conn = setup_database(&database_path).expect("database should initialize");
-
-    let writer = start_writer(conn, database_path.clone()).expect("writer should start");
-    let metadata = test_codebase_metadata("/tmp/writer-repo");
-    writer
-        .sender
-        .send(ModelEvent::UpsertCodebaseIndexMetadata {
-            index_metadata: Box::new(metadata.clone()),
-        })
-        .expect("upsert event should send");
-    writer
-        .sender
-        .send(ModelEvent::Terminate)
-        .expect("terminate event should send");
-    writer.handle.join().expect("writer should terminate");
-
-    let mut conn = setup_database(&database_path).expect("database should reopen");
-    let restored = get_all_codebase_index_metadata(&mut conn).expect("metadata should load");
-    assert_eq!(restored.len(), 1);
-    assert_eq!(restored[0].path, metadata.path);
-
-    let writer = start_writer(conn, database_path.clone()).expect("writer should restart");
-    writer
-        .sender
-        .send(ModelEvent::DeleteCodebaseIndexMetadata {
-            repo_path: metadata.path,
-        })
-        .expect("delete event should send");
-    writer
-        .sender
-        .send(ModelEvent::Terminate)
-        .expect("terminate event should send");
-    writer.handle.join().expect("writer should terminate");
-
-    let mut conn = setup_database(&database_path).expect("database should reopen");
-    let restored = get_all_codebase_index_metadata(&mut conn).expect("metadata should load");
-    assert!(restored.is_empty());
-}
 #[test]
 fn test_deduplicate_snapshots() {
     let local_notebook = CloudNotebook::new_local(
@@ -1140,7 +971,6 @@ fn test_sqlite_drops_too_small_bounds_on_read() {
     );
 }
 
-#[cfg(not(feature = "agent_runtime"))]
 #[test]
 fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
     use crate::persistence::model::Project;
@@ -1234,7 +1064,6 @@ fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
     assert_eq!(restored.command_history.len(), 1);
 }
 
-#[cfg(not(feature = "agent_runtime"))]
 #[test]
 fn lite_reader_rejects_non_terminal_scopes() {
     let tempdir = tempfile::tempdir().unwrap();

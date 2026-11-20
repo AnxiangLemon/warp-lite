@@ -79,7 +79,7 @@ pub(crate) fn build_auth_url_with_next(
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| scheme.to_string());
 
-    let platform = if cfg!(target_family = "wasm") {
+    let platform = if false {
         OAuthNextPlatform::Web
     } else {
         OAuthNextPlatform::Native

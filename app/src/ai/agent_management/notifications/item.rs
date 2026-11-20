@@ -213,7 +213,3 @@ impl NotificationItems {
             .any(|item| item.terminal_view_id == terminal_view_id && !item.is_read)
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "item_tests.rs"]
-mod tests;

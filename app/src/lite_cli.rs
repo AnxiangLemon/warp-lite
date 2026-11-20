@@ -7,12 +7,12 @@ pub(super) struct Args {
     pub app: warp_cli::AppArgs,
     #[arg(long = "dump-debug-info", hide = true)]
     pub dump_debug_info: bool,
-    #[cfg(all(unix, feature = "local_tty"))]
+    #[cfg(unix)]
     #[command(subcommand)]
     pub worker: Option<Worker>,
 }
 
-#[cfg(all(unix, feature = "local_tty"))]
+#[cfg(unix)]
 #[derive(Debug, clap::Subcommand)]
 pub(super) enum Worker {
     #[command(name = "terminal-server", hide = true)]
@@ -21,11 +21,6 @@ pub(super) enum Worker {
 
 impl Args {
     pub fn from_env() -> Self {
-        #[cfg(target_family = "wasm")]
-        {
-            Self::default()
-        }
-        #[cfg(not(target_family = "wasm"))]
         {
             Self::try_parse().unwrap_or_else(|error| {
                 #[cfg(windows)]

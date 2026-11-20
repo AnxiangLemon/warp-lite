@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use chrono::Utc;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use futures::channel::oneshot;
 use pathfinder_geometry::vector::vec2f;
 use persistence::model::ConversationUsageMetadata;
@@ -32,7 +31,6 @@ use crate::context_chips::prompt_type::PromptType;
 use crate::editor::InteractionState;
 use crate::pane_group::BackingView;
 use crate::server::ids::ServerId;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use crate::server::server_api::ai::SpawnAgentRequest;
 use crate::terminal::TerminalView;
 use crate::terminal::model::blocks::{INLINE_BANNER_HEIGHT, ToTotalIndex as _};
@@ -547,7 +545,6 @@ fn test_resize_shared_session_viewer_independent_of_sharer() {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn test_on_session_share_ended_restores_size_after_viewer_driven_resize() {
     let _flag = FeatureFlag::CreatingSharedSessions.override_enabled(true);
@@ -930,7 +927,6 @@ fn cloud_mode_terminal_for_test(app: &mut App) -> ViewHandle<TerminalView> {
     terminal
 }
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 fn handoff_request_for_test() -> SpawnAgentRequest {
     SpawnAgentRequest {
         prompt: Some("Continue".to_owned()),
@@ -982,7 +978,6 @@ fn test_ambient_session_join_auto_opens_details_panel() {
     });
 }
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 #[test]
 fn test_local_to_cloud_handoff_session_join_keeps_details_panel_hidden() {
     let _cloud_mode_flag = FeatureFlag::CloudMode.override_enabled(true);

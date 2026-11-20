@@ -1,34 +1,14 @@
 use std::collections::HashMap;
-#[cfg(feature = "agent_runtime")]
-use std::collections::hash_map::Entry;
 
-#[cfg(feature = "agent_runtime")]
-use warpui::EntityId;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
-#[cfg(feature = "agent_runtime")]
-use super::CloudWorkflowModel;
 use super::workflow::Workflow;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::GenericCloudObject;
 use crate::cloud_object::Owner;
 use crate::cloud_object::model::persistence::CloudModel;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::OpenWarpDriveObjectSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::{PaneContent, WorkflowPane};
-#[cfg(feature = "agent_runtime")]
-use crate::safe_warn;
 use crate::server::cloud_objects::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::server::ids::ClientId;
 use crate::server::ids::SyncId;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::WorkflowViewMode;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::workflow_view::WorkflowView;
 use crate::{PaneViewLocator, WindowId};
 
 pub struct WorkflowManager {
@@ -76,121 +56,6 @@ impl WorkflowManager {
                 Some((pane_data.window_id, pane_data.locator))
             }
             WorkflowOpenSource::New { .. } | WorkflowOpenSource::NewFromWorkflow { .. } => None,
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn create_pane(
-        &mut self,
-        source: &WorkflowOpenSource,
-        settings: &OpenWarpDriveObjectSettings,
-        mode: WorkflowViewMode,
-        window_id: WindowId,
-        ctx: &mut ModelContext<Self>,
-    ) -> WorkflowPane {
-        let view = ctx.add_typed_action_view(window_id, WorkflowView::new_in_pane);
-
-        match source {
-            WorkflowOpenSource::Existing(workflow_id) => {
-                let workflow = CloudModel::as_ref(ctx).get_workflow(workflow_id).cloned();
-                if let Some(workflow) = workflow {
-                    view.update(ctx, |view, ctx| view.load(workflow, settings, mode, ctx));
-                } else {
-                    // If the workflow doesn't exist, try waiting for initial load and trying again
-                    view.update(ctx, |view, ctx| {
-                        view.wait_for_initial_load_then_load(
-                            *workflow_id,
-                            settings,
-                            mode,
-                            window_id,
-                            ctx,
-                        )
-                    });
-                }
-            }
-            WorkflowOpenSource::New {
-                title,
-                content,
-                owner,
-                initial_folder_id,
-                is_for_agent_mode,
-            } => view.update(ctx, |view, ctx| {
-                view.open_new_workflow(
-                    title.clone(),
-                    content.clone(),
-                    *owner,
-                    *initial_folder_id,
-                    *is_for_agent_mode,
-                    SyncId::ClientId(ClientId::default()),
-                    ctx,
-                )
-            }),
-            WorkflowOpenSource::NewFromWorkflow {
-                workflow,
-                owner,
-                initial_folder_id,
-            } => {
-                view.update(ctx, |view, ctx| {
-                    view.load(
-                        GenericCloudObject::new_local(
-                            CloudWorkflowModel::new(*workflow.clone()),
-                            *owner,
-                            *initial_folder_id,
-                            ClientId::default(),
-                        ),
-                        &OpenWarpDriveObjectSettings::default(),
-                        mode,
-                        ctx,
-                    );
-                });
-            }
-        }
-
-        WorkflowPane::new(view, ctx)
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn register_pane(
-        &mut self,
-        pane: &WorkflowPane,
-        pane_group_id: EntityId,
-        window_id: WindowId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let workflow_id = pane.get_view(ctx).as_ref(ctx).workflow_id();
-        let entry = self.panes_by_hashed_id.entry(workflow_id.uid());
-        if let Entry::Vacant(entry) = entry {
-            entry.insert(WorkflowPaneData {
-                workflow_id,
-                window_id,
-                locator: PaneViewLocator {
-                    pane_group_id,
-                    pane_id: pane.id(),
-                },
-            });
-        } else {
-            safe_warn!(
-                safe: ("Ignoring duplicate Workflow pane registration"),
-                full: ("Ignoring duplicate Workflow pane registration for {workflow_id}")
-            );
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn deregister_pane(&mut self, pane: &WorkflowPane, ctx: &mut ModelContext<Self>) {
-        let workflow_id = pane.get_view(ctx).as_ref(ctx).workflow_id();
-
-        // If a workflow pane is restored, the workflow may have been reopened in the meantime. In
-        // that case, don't let closing the original pane clear out the new pane.
-        if let Entry::Occupied(entry) = self.panes_by_hashed_id.entry(workflow_id.uid()) {
-            if entry.get().locator.pane_id == pane.id() {
-                entry.remove();
-            } else {
-                log::warn!(
-                    "Ignoring duplicate registration of panes for {}",
-                    workflow_id.uid()
-                );
-            }
         }
     }
 

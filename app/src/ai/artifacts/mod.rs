@@ -1,26 +1,20 @@
-use std::path::Path;
-#[cfg(feature = "local_fs")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::anyhow;
 use ui_components::lightbox::{LightboxImage, LightboxImageSource};
 use warp_errors::report_error;
 use warp_multi_agent_api as api;
 use warpui::SingletonEntity;
-#[cfg(feature = "local_fs")]
 use warpui::platform::SaveFilePickerConfiguration;
 
-#[cfg(feature = "local_fs")]
-use crate::ai::artifact_download::default_download_filename;
-use crate::ai::artifact_download::sanitized_basename;
-#[cfg(feature = "local_fs")]
-use crate::ai::artifact_download::{default_download_directory, download_artifact_bytes};
+use crate::ai::artifact_download::{
+    default_download_directory, default_download_filename, download_artifact_bytes,
+    sanitized_basename,
+};
 use crate::notebooks::NotebookId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::ArtifactDownloadResponse;
-use crate::view_components::DismissibleToast;
-#[cfg(feature = "local_fs")]
-use crate::view_components::ToastLink;
+use crate::view_components::{DismissibleToast, ToastLink};
 use crate::workspace::{ToastStack, WorkspaceAction};
 
 pub mod buttons;
@@ -430,15 +424,7 @@ fn open_file_download_result<V: warpui::View>(
 ) {
     match artifact {
         ArtifactDownloadResponse::File { .. } => {
-            #[cfg(feature = "local_fs")]
-            {
-                open_file_download_picker(artifact, ctx);
-            }
-
-            #[cfg(not(feature = "local_fs"))]
-            {
-                ctx.open_url(artifact.download_url());
-            }
+            open_file_download_picker(artifact, ctx);
         }
         ArtifactDownloadResponse::Screenshot { .. } => {
             log::warn!("Artifact {artifact_uid} was not a file");
@@ -446,7 +432,6 @@ fn open_file_download_result<V: warpui::View>(
     }
 }
 
-#[cfg(feature = "local_fs")]
 fn open_file_download_picker<V: warpui::View>(
     artifact: ArtifactDownloadResponse,
     ctx: &mut warpui::ViewContext<V>,
@@ -509,7 +494,6 @@ fn show_file_download_toast<V: warpui::View>(
     });
 }
 
-#[cfg(feature = "local_fs")]
 fn download_toast_filename(path: &Path) -> String {
     path.file_name()
         .and_then(|file_name| file_name.to_str())
@@ -520,7 +504,6 @@ fn download_toast_filename(path: &Path) -> String {
 
 /// The platform-appropriate label for the toast link that reveals a downloaded
 /// file in the system file manager.
-#[cfg(feature = "local_fs")]
 fn reveal_in_file_manager_label() -> &'static str {
     #[cfg(target_os = "macos")]
     {
@@ -538,7 +521,6 @@ fn reveal_in_file_manager_label() -> &'static str {
 
 /// Builds the success message shown after a file artifact is downloaded,
 /// including the directory the file landed in.
-#[cfg(feature = "local_fs")]
 fn download_success_message(filename: &str, directory: &Path) -> String {
     format!("{filename} was downloaded to {}.", directory.display())
 }
@@ -547,7 +529,6 @@ fn download_success_message(filename: &str, directory: &Path) -> String {
 /// saved path has a parent directory, the toast reports where the file landed
 /// and offers a link to reveal it in the file manager; otherwise it falls back
 /// to a plain confirmation.
-#[cfg(feature = "local_fs")]
 fn file_download_success_toast(
     filename: &str,
     file_path: &Path,
@@ -568,7 +549,3 @@ fn non_empty_trimmed(value: &str) -> Option<&str> {
     let trimmed = value.trim();
     (!trimmed.is_empty()).then_some(trimmed)
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "mod_tests.rs"]
-mod tests;

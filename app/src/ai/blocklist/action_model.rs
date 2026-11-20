@@ -15,7 +15,6 @@
 mod execute;
 mod preprocess;
 pub(crate) mod recording_controller;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod recording_finalize;
 pub(crate) mod recording_telemetry;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -24,8 +23,6 @@ use std::sync::Arc;
 
 use ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE;
 use chrono::Local;
-#[cfg(feature = "agent_runtime")]
-pub use execute::ShellCommandExecutorEvent;
 pub use execute::{
     AskUserQuestionExecutor, EditAcceptAndContinueClickedEvent, EditAcceptClickedEvent,
     EditResolvedEvent, EditStats, NewConversationDecision, PromptSuggestionExecutor,
@@ -37,9 +34,6 @@ pub use execute::{
 pub(crate) use execute::{
     FileReadResult, MalformedFinalLineProxyEvent, apply_edits, coerce_integer_args,
 };
-#[cfg(test)]
-#[cfg(feature = "agent_runtime")]
-pub(crate) use execute::{compose_run_agents_child_prompt, run_agents_to_start_agent_mode};
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
 use parking_lot::FairMutex;
@@ -52,7 +46,6 @@ use self::execute::{
     BlocklistAIActionExecutor, BlocklistAIActionExecutorEvent, NotExecutedReason,
     RunningActionPhase, TryExecuteResult,
 };
-#[cfg(not(target_family = "wasm"))]
 use self::recording_finalize::{FinalizeReason, finalize_recording_for_conversation};
 use super::BlocklistAIHistoryModel;
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
@@ -961,25 +954,6 @@ impl BlocklistAIActionModel {
         });
     }
 
-    /// Installs a front-of-queue confirmation action without preprocessing.
-    #[cfg(all(feature = "tui", any(test, feature = "test-util")))]
-    pub fn queue_confirmation_action(
-        &mut self,
-        action: AIAgentAction,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let action_id = action.id.clone();
-        self.pending_actions
-            .entry(conversation_id)
-            .or_default()
-            .push_back(action);
-        ctx.emit(BlocklistAIActionEvent::QueuedAction(action_id.clone()));
-        ctx.emit(BlocklistAIActionEvent::ActionBlockedOnUserConfirmation(
-            action_id,
-        ));
-    }
-
     fn handle_preprocess_actions_results(
         &mut self,
         conversation_id: AIConversationId,
@@ -1132,7 +1106,6 @@ impl BlocklistAIActionModel {
         self.executor.update(ctx, |executor, ctx| {
             executor.cancel_all_running_async_actions_for_conversation(conversation_id, reason, ctx)
         });
-        #[cfg(not(target_family = "wasm"))]
         {
             // Cancelling a conversation kills the running ffmpeg process
             // without uploading the partial recording, so pass
@@ -1530,7 +1503,3 @@ impl BlocklistAIActionEvent {
 impl Entity for BlocklistAIActionModel {
     type Event = BlocklistAIActionEvent;
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "action_model_tests.rs"]
-mod tests;

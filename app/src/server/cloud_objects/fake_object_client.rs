@@ -185,8 +185,7 @@ fn build_preference(storage_key: &str, value_json: &str, platform: Platform) -> 
     }
 }
 
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 impl ObjectClient for FakeObjectClient {
     async fn bulk_create_generic_string_objects(
         &self,

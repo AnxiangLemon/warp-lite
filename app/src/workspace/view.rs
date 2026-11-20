@@ -3,15 +3,13 @@ pub(crate) mod auto_handoff_sleep_modal;
 mod build_plan_migration_modal;
 pub(crate) mod cloud_agent_capacity_modal;
 pub(crate) mod codex_modal;
-#[cfg(not(feature = "warp_lite"))]
-pub mod conversation_list;
 #[cfg(enable_crash_recovery)]
 mod crash_recovery;
 pub(crate) mod feature_intro_modal;
 pub(crate) mod free_ai_removal_modal;
 pub mod global_search;
 pub(crate) mod launch_modal;
-#[cfg_attr(feature = "warp_lite", path = "view/left_panel_lite.rs")]
+#[path = "view/left_panel_lite.rs"]
 pub(crate) mod left_panel;
 pub(crate) mod onboarding;
 pub(crate) mod openwarp_launch_modal;
@@ -23,19 +21,14 @@ mod tab_grouping;
 #[path = "view_tests.rs"]
 pub(crate) mod tests;
 mod vertical_tabs;
-#[cfg(target_family = "wasm")]
-mod wasm_view;
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
-#[cfg(feature = "local_fs")]
 use std::convert::TryFrom;
 #[cfg(target_os = "macos")]
 use std::env;
 use std::fmt::Write;
-#[cfg(all(target_os = "macos", feature = "crash_reporting"))]
-use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::process;
@@ -45,11 +38,6 @@ use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ::settings::{Setting, ToggleableSetting};
-#[cfg(feature = "agent_runtime")]
-use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use anyhow::Context as _;
 #[cfg(target_os = "macos")]
 use anyhow::Result;
 use autoupdate::AutoupdateStage;
@@ -62,21 +50,10 @@ pub(crate) use onboarding::OnboardingTutorial;
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
-#[cfg(all(feature = "local_fs", not(feature = "warp_lite")))]
-use repo_metadata::RemoteRepositoryIdentifier;
-#[cfg(feature = "local_fs")]
 use repo_metadata::repositories::DetectedRepositories;
-#[cfg(all(target_os = "macos", feature = "crash_reporting"))]
-use sentry::protocol::{Attachment, AttachmentType};
 use serde_json;
 use session_sharing_protocol::common::SessionId as SharedSessionId;
-#[cfg(target_family = "wasm")]
-use url::Url;
-#[cfg(feature = "agent_runtime")]
-use warp_cli::agent::Harness;
 use warp_core::context_flag::ContextFlag;
-#[cfg(feature = "agent_runtime")]
-use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
 use warp_core::semantic_selection::SemanticSelection;
 use warp_core::ui::Icon;
@@ -84,21 +61,13 @@ use warp_core::ui::color::coloru_with_opacity;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::phenomenon::PhenomenonStyle;
 use warp_core::ui::theme::{AnsiColors, Fill};
-#[cfg(feature = "agent_runtime")]
-use warp_core::user_preferences::GetUserPreferences as _;
 use warp_editor::editor::NavigationKey;
 use warp_errors::{report_error, report_if_error};
-#[cfg(feature = "agent_runtime")]
-use warp_server_client::auth::AuthEvent;
 use warp_util::path::{LineAndColumnArg, user_friendly_path};
-#[cfg(feature = "agent_runtime")]
-use warpui::WeakViewHandle;
 use warpui::accessibility::{
     AccessibilityContent, AccessibilityVerbosity, ActionAccessibilityContent, WarpA11yRole,
 };
 use warpui::clipboard::ClipboardContent;
-#[cfg(target_family = "wasm")]
-use warpui::elements::Percentage;
 use warpui::elements::{
     Align, Border, CacheOption, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container,
     CornerRadius, CrossAxisAlignment, Dismiss, DispatchEventResult, DragAxis, Draggable,
@@ -133,37 +102,19 @@ use self::vertical_tabs::{
     render_settings_popup, render_summary_pane_kind_icons, show_before_indicator,
     vtab_group_position_id,
 };
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-use super::action::AutoCloudHandoffTrigger;
-#[cfg(feature = "agent_runtime")]
-use super::action::RestoreConversationLayout;
 use super::action::{
-    InitContent, NewSessionMenuAnchor, TabContextMenuAnchor, VerticalTabsPaneContextMenuTarget,
-    WorkspaceAction,
+    AutoCloudHandoffTrigger, InitContent, NewSessionMenuAnchor, TabContextMenuAnchor,
+    VerticalTabsPaneContextMenuTarget, WorkspaceAction,
 };
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use super::auto_handoff::AutoCloudHandoffController;
 pub(crate) use super::close_session_confirmation_dialog::OpenDialogSource;
 use super::close_session_confirmation_dialog::{
     CloseSessionConfirmationDialog, CloseSessionConfirmationEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use super::delete_conversation_confirmation_dialog::{
-    DeleteConversationConfirmationDialog, DeleteConversationConfirmationEvent,
-    DeleteConversationDialogSource,
 };
 use super::hoa_onboarding::{
     HoaOnboardingFlow, HoaOnboardingFlowEvent, HoaOnboardingStep, mark_hoa_onboarding_completed,
 };
 use super::lightbox_view::{LightboxParams, LightboxView, LightboxViewEvent};
 use super::native_modal::{NativeModal, NativeModalEvent};
-#[cfg(feature = "agent_runtime")]
-use super::one_time_modal_model::OneTimeModalEvent;
-#[cfg(feature = "agent_runtime")]
-use super::rewind_confirmation_dialog::{
-    RewindConfirmationDialog, RewindConfirmationEvent, RewindDialogSource,
-};
 use super::tab_settings::{
     HeaderToolbarChipSelection, NewTabPlacement, TabSettings, TabSettingsChangedEvent,
     VerticalTabsDisplayGranularity, WorkspaceDecorationVisibility,
@@ -173,122 +124,14 @@ use super::util::{
     WorkspaceMouseStates, WorkspaceState,
 };
 use super::{ActiveSession, TabBarDropTargetData, TabBarLocation, WorkspaceRegistry, util};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::AIAgentInput;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::CancellationReason;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::EntrypointType;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::api::ServerConversationToken;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::agent::conversation::AIAgentHarness;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::conversation::AIConversation;
 use crate::ai::agent::conversation::AIConversationId;
-#[cfg(target_family = "wasm")]
-use crate::ai::agent_conversations_model::AgentConversationsModelEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_conversations_model::{
-    AgentConversationNavigationSubject, AgentConversationsModel,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::AgentManagementEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::notifications::NotificationFilter;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::notifications::toast_stack::AgentNotificationToastStack;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::notifications::view::{
-    NotificationMailboxView, NotificationMailboxViewEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::telemetry::AgentManagementTelemetryEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent_management::view::{AgentManagementView, AgentManagementViewEvent};
-#[cfg(all(not(target_family = "wasm"), feature = "agent_runtime"))]
-use crate::ai::agent_sdk::driver::harness::{claude_transcript, codex_transcript};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use crate::ai::ambient_agents::telemetry::HandoffEntryPoint;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::ambient_agents::telemetry::HandoffSurface;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::ambient_agents::telemetry::{CloudAgentTelemetryEvent, CloudModeEntryPoint};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::agent_input_footer::editor::AgentToolbarEditorMode;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::agent_view::editor::{AgentToolbarEditorEvent, AgentToolbarEditorModal};
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::handoff;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use crate::ai::blocklist::handoff::PendingCloudLaunch;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::handoff::{
-    HandoffCommitOutcome, HandoffLaunchAttachments, HandoffPrepareError, HandoffPrepareInput,
-    HandoffPresentationSnapshot, HandoffRestoration, HandoffTargetMaterialization,
-    MaterializeHandoffTarget, execute_handoff, prepare_handoff,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::history_model::CloudConversationData;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::history_model::load_conversation_from_server;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::suggested_agent_mode_workflow_modal::{
-    SuggestedAgentModeWorkflowAndId, SuggestedAgentModeWorkflowModal,
-    SuggestedAgentModeWorkflowModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::suggested_rule_modal::{
-    SuggestedRuleAndId, SuggestedRuleModal, SuggestedRuleModalEvent,
-};
 use crate::ai::blocklist::{BlocklistAIHistoryEvent, SerializedBlockListItem};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::blocklist::{
-    FORK_PREFIX, PendingAttachment, PendingQueryState, QueuedQueryOrigin, SlashCommandRequest,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::cloud_agent_settings::CloudAgentSettings;
-#[cfg(target_family = "wasm")]
-use crate::ai::conversation_details_panel::ConversationDetailsPanel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::conversation_utils;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::execution_profiles::ExecutionProfileId;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::execution_profiles::editor::ExecutionProfileEditorManager;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::facts::view::AIFactPage;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::facts::{AIFactManager, AIFactView, AIFactViewEvent};
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::ai::llms::LLMId as HandoffLLMId;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::llms::LLMPreferences;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::persisted_workspace::PersistedWorkspace;
 use crate::ai_assistant::AI_ASSISTANT_FEATURE_NAME;
-#[cfg(feature = "agent_runtime")]
-use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::ai_assistant::panel::AIAssistantPanelEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::ai_assistant::panel::AIAssistantPanelView;
-#[cfg(feature = "agent_runtime")]
-use crate::ai_assistant::{AI_ASSISTANT_LOGO_COLOR, AskAIType};
 use crate::app_state::{
     LeafContents, LeafSnapshot, LeftPanelDisplayedTab, LeftPanelSnapshot, NotebookPaneSnapshot,
     PaneNodeSnapshot, PaneUuid, RightPanelSnapshot, SettingsPaneSnapshot, TabGroupSnapshot,
@@ -296,63 +139,25 @@ use crate::app_state::{
 };
 use crate::appearance::{Appearance, AppearanceManager};
 use crate::auth::AuthStateProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
-#[cfg(feature = "agent_runtime")]
-use crate::auth::auth_override_warning_modal::{
-    AuthOverrideWarningModal, AuthOverrideWarningModalEvent, AuthOverrideWarningModalVariant,
-};
 use crate::auth::auth_state::AuthState;
-#[cfg(feature = "agent_runtime")]
-use crate::auth::auth_view_modal::{AuthRedirectPayload, AuthView, AuthViewEvent, AuthViewVariant};
 use crate::autoupdate::{
     AutoupdateState, AutoupdateStateEvent, RelaunchModel, is_incoming_version_past_current,
 };
 use crate::banner::BannerState;
-#[cfg(feature = "agent_runtime")]
-use crate::billing::shared_objects_creation_denied_modal::{
-    SharedObjectsCreationDeniedModal, SharedObjectsCreationDeniedModalEvent,
-};
 use crate::changelog_model::{ChangelogModel, ChangelogRequestType, Event as ChangelogEvent};
-#[cfg(feature = "agent_runtime")]
-use crate::channel::Channel;
 use crate::channel::ChannelState;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::model::persistence::CloudModel;
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::toast_message::CloudObjectToastMessage;
 use crate::cloud_object::{CloudObject, Space};
-#[cfg(feature = "agent_runtime")]
-use crate::cloud_object::{GenericStringObjectFormat, JsonObjectType, ObjectType, Owner};
 use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::editor::{add_color, remove_color};
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code::editor_management::CodeManager;
 use crate::code::editor_management::CodeSource;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::CodeReviewTelemetryEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::code_review::GlobalCodeReviewModel;
 use crate::code_review::diff_state::DiffStateModel;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
 use crate::coding_panel_enablement_state::CodingPanelEnablementState;
-#[cfg(feature = "agent_runtime")]
-use crate::context_chips::ChipRuntimeCapabilities;
 use crate::default_terminal::DefaultTerminal;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::DrivePanelEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::export::ExportManager;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::import::modal::ImportModal;
 use crate::drive::import::modal::ImportModalEvent;
 use crate::drive::items::WarpDriveItemId;
 use crate::drive::settings::{WarpDriveSettings, WarpDriveSettingsChangedEvent};
 use crate::drive::workflows::arguments::ArgumentsState;
-#[cfg(feature = "agent_runtime")]
-use crate::drive::workflows::modal::{WorkflowModal, WorkflowModalEvent};
 use crate::drive::{
     CloudObjectTypeAndId, DriveObjectType, DrivePanel, OpenWarpDriveObjectSettings,
 };
@@ -361,97 +166,45 @@ use crate::editor::{
     TextOptions,
 };
 use crate::env_vars::CloudEnvVarCollection;
-#[cfg(feature = "agent_runtime")]
-use crate::env_vars::manager::{EnvVarCollectionManager, EnvVarCollectionSource};
-#[cfg(feature = "agent_runtime")]
-use crate::experiments::{BlockOnboarding, Experiment};
 use crate::launch_configs::launch_config::WindowTemplate;
 use crate::launch_configs::save_modal::{LaunchConfigModalEvent, LaunchConfigSaveModal};
 use crate::lite_i18n::choose;
-#[cfg(feature = "agent_runtime")]
-use crate::menu::MenuSelectionSource;
 use crate::menu::{
     Event as MenuEvent, MENU_VERTICAL_PADDING, Menu, MenuItem, MenuItemFields, MenuVariant,
 };
 use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::network::{NetworkStatus, NetworkStatusEvent};
-#[cfg(feature = "agent_runtime")]
-use crate::notebooks::CloudNotebook;
-#[cfg(feature = "agent_runtime")]
-use crate::notebooks::manager::{NotebookManager, NotebookSource};
 use crate::notification::NotificationContext;
 use crate::palette::PaletteMode;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::FilePane;
 use crate::pane_group::pane::ActionOrigin;
 use crate::pane_group::{
     self, AnyPaneContent, Direction as PaneGroupDirection, Direction, NewTerminalOptions,
     PaneGroup, PaneId, PanesLayout, TabBarHoverIndex, TerminalPaneId,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::{
-    AIFactPane, CodeDiffPane, CodePane, CustomRouterEditorPane, EnvironmentManagementPane,
-    ExecutionProfileEditorPane, NetworkLogPane,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::pane_group::{ChildAgentOrigin, CodeReviewPanelArg};
 use crate::persistence::ModelEvent;
-#[cfg(feature = "agent_runtime")]
-use crate::projects::ProjectManagementModel;
-#[cfg(feature = "agent_runtime")]
-use crate::prompt::editor_modal::{
-    EditorModal as PromptEditorModal, EditorModalEvent as PromptEditorModalEvent,
-    OpenSource as PromptEditorOpenSource,
-};
 use crate::quit_warning::UnsavedStateSummary;
-#[cfg(feature = "agent_runtime")]
-use crate::referral_theme_status::ReferralThemeEvent;
 use crate::remote_server::manager::RemoteServerManager;
 use crate::resource_center::{
     ResourceCenterEvent, ResourceCenterPage, ResourceCenterView, Tip, TipAction, TipsCompleted,
     mark_feature_used_and_write_to_user_defaults, skip_tips_and_write_to_user_defaults,
 };
 use crate::reward_view::RewardKind;
-#[cfg(feature = "agent_runtime")]
-use crate::reward_view::{RewardEvent, RewardView};
 use crate::root_view::{NewWorkspaceSource, OpenLaunchConfigArg, quake_mode_window_id};
 use crate::search::command_palette::view::{
     Event as CommandPaletteEvent, NavigationMode, View as CommandPalette,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::search::command_search::searcher::AcceptedWorkflow;
 use crate::search::command_search::searcher::{AcceptedHistoryItem, CommandSearchItemAction};
 use crate::search::command_search::settings::CommandSearchSettings;
 use crate::search::command_search::view::{CommandSearchEvent, CommandSearchView};
-#[cfg(target_family = "wasm")]
-use crate::search::slash_command_menu::static_commands::commands;
 use crate::search::{self, QueryFilter};
-#[cfg(feature = "agent_runtime")]
-use crate::server::cloud_objects::update_manager::{
-    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::server::ids::ObjectUid;
 use crate::server::ids::{ServerId, SyncId};
-#[cfg(feature = "agent_runtime")]
-use crate::server::network_log_pane_manager::NetworkLogPaneManager;
-#[cfg(feature = "agent_runtime")]
-use crate::server::server_api::ai::AIClient;
 use crate::server::server_api::{ServerApi, ServerApiProvider, ServerTime};
 use crate::server::telemetry::{
     AddTabWithShellSource, CloseTarget, EnvVarTelemetryMetadata, FileTreeSource,
     LaunchConfigUiLocation, MCPServerCollectionPaneEntrypoint, NotificationsTurnedOnSource,
     PaletteSource, TabRenameEvent, WarpDriveSource,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::server::telemetry::{
-    AnonymousUserSignupEntrypoint, KnowledgePaneEntrypoint, OpenedWarpAISource,
-    SharingDialogSource, TierLimitHitEvent,
-};
 use crate::session_management::{SessionNavigationData, SessionSource, TabNavigationData};
-#[cfg(feature = "agent_runtime")]
-use crate::settings::AISettingsChangedEvent;
 use crate::settings::cloud_preferences::CloudPreferencesSettings;
 use crate::settings::{
     AISettings, AccessibilitySettings, AliasExpansionSettings, AppEditorSettings,
@@ -461,18 +214,10 @@ use crate::settings::{
     SelectionSettings, Settings, SshSettings, ThemeSettings, active_theme_kind,
     respect_system_theme,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view::environments_page::EnvironmentsPage;
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view::handoff_environment_creation_modal::{
-    HandoffEnvironmentCreationModal, HandoffEnvironmentCreationModalEvent,
-};
 use crate::settings_view::keybindings::{KeybindingChangedEvent, KeybindingChangedNotifier};
-#[cfg(feature = "agent_runtime")]
-use crate::settings_view::mcp_servers_page::MCPServersSettingsPage;
 use crate::settings_view::pane_manager::SettingsPaneManager;
 use crate::settings_view::{SettingsSection, SettingsView, SettingsViewEvent, flags};
-#[cfg(all(target_os = "windows", feature = "local_tty"))]
+#[cfg(target_os = "windows")]
 use crate::shell_indicator::ShellIndicatorType;
 use crate::tab::{
     COMPACT_TAB_WIDTH_THRESHOLD, ColorPickerTarget, MOVE_TO_GROUP_LABEL, NewSessionMenuItem,
@@ -486,42 +231,21 @@ use crate::tab_configs::remove_confirmation_dialog::{
 };
 use crate::tab_configs::session_config_modal::{SessionConfigModal, SessionConfigModalEvent};
 use crate::tab_configs::telemetry::{
-    ExistingTabConfigOpenMode, GuidedModalSessionType, TabConfigsTelemetryEvent,
+    ExistingTabConfigOpenMode, GuidedModalSessionType, NewWorktreeConfigOpenSource,
+    TabConfigsTelemetryEvent, WorktreeBranchNamingMode,
 };
-#[cfg(feature = "local_fs")]
-use crate::tab_configs::telemetry::{NewWorktreeConfigOpenSource, WorktreeBranchNamingMode};
-#[cfg(feature = "agent_runtime")]
-use crate::tab_configs::{NewWorktreeModal, NewWorktreeModalEvent};
 use crate::tab_configs::{TabConfigParamsModal, TabConfigParamsModalEvent};
 use crate::terminal::alt_screen_reporting::AltScreenReporting;
 use crate::terminal::available_shells::AvailableShell;
 #[cfg(target_os = "windows")]
 use crate::terminal::available_shells::AvailableShells;
 use crate::terminal::block_list_viewport::InputMode;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent_sessions::plugin_manager::{PluginModalKind, plugin_manager_for};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::cli_agent_sessions::{CLIAgentSessionsModel, CLIAgentSessionsModelEvent};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::enable_auto_reload_modal::{
-    EnableAutoReloadModal, EnableAutoReloadModalEvent,
-};
 use crate::terminal::general_settings::GeneralSettings;
-#[cfg(not(target_family = "wasm"))]
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::input::slash_commands::fork_button_action;
 use crate::terminal::input::{Input, MenuPositioning};
 use crate::terminal::keys_settings::KeysSettings;
 use crate::terminal::ligature_settings::should_use_ligature_rendering;
-#[cfg(all(feature = "local_tty", feature = "agent_runtime"))]
-use crate::terminal::local_tty::docker_sandbox::resolve_sbx_path_from_user_shell;
 use crate::terminal::model::blockgrid::BlockGrid;
-#[cfg(feature = "local_fs")]
-use crate::terminal::model::session::Session;
-use crate::terminal::model::session::SessionId;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
+use crate::terminal::model::session::{Session, SessionId};
 use crate::terminal::resizable_data::{
     DEFAULT_LEFT_PANEL_WIDTH, DEFAULT_RIGHT_PANEL_WIDTH, ModalSizes, ModalType, ResizableData,
 };
@@ -531,21 +255,8 @@ use crate::terminal::session_settings::{
     SessionSettingsChangedEvent, WorkingDirectoryMode,
 };
 use crate::terminal::settings::{SpacingMode, TerminalSettings};
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::SharedSessionActionSource;
 use crate::terminal::shell::ShellType;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::view::ambient_agent::AmbientAgentViewModel as HandoffAmbientAgentViewModel;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::view::ambient_agent::{AuthSecretFtuxView, AuthSecretFtuxViewEvent};
-#[cfg(all(feature = "local_tty", feature = "agent_runtime"))]
-use crate::terminal::view::docker_sandbox::DEFAULT_DOCKER_SANDBOX_BASE_IMAGE;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::view::load_ai_conversation::{
-    RestorationDirState, RestoreConversationEntryBehavior, RestoredAIConversation,
-};
 use crate::terminal::view::ssh_file_upload::FileUploadId;
 use crate::terminal::view::{
     AgentOnboardingVersion, ConversationRestorationInNewPaneType, LeftPanelTargetView,
@@ -560,65 +271,33 @@ use crate::themes::theme_creator_modal::{ThemeCreatorModal, ThemeCreatorModalEve
 use crate::themes::theme_deletion_modal::{ThemeDeletionModal, ThemeDeletionModalEvent};
 use crate::tips::{TipsEvent, TipsView};
 use crate::ui_components::avatar::{Avatar, AvatarContent, StatusElementTypes};
-#[cfg(feature = "agent_runtime")]
-use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::{combo_inner_button, icon_button_with_color};
 use crate::ui_components::icons;
 use crate::ui_components::red_notification_dot::RedNotificationDot;
 use crate::ui_components::window_focus_dimming::WindowFocusDimming;
 use crate::undo_close::UndoCloseStack;
-#[cfg(target_family = "wasm")]
-use crate::uri::browser_url_handler::{parse_current_url, update_browser_url};
-use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
 use crate::user_config::{
-    ensure_default_worktree_config, find_unused_toml_path, materialize_default_worktree_config,
-    sanitize_toml_base_name,
-};
-#[cfg(feature = "local_fs")]
-use crate::user_config::{
-    find_unused_tab_config_path, find_unused_worktree_config_path, tab_configs_dir,
+    WarpConfig, WarpConfigUpdateEvent, find_unused_tab_config_path,
+    find_unused_worktree_config_path, tab_configs_dir,
 };
 use crate::util::bindings::{
     keybinding_name_to_display_string, keybinding_name_to_keystroke, trigger_to_keystroke,
 };
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::Editor;
-#[cfg(feature = "local_fs")]
-use crate::util::file::external_editor::EditorSettings;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::util::file::external_editor::settings::OpenConversationPreference;
+use crate::util::file::external_editor::{Editor, EditorSettings};
 use crate::util::links;
-use crate::util::openable_file_type::FileTarget;
-#[cfg(feature = "local_fs")]
-#[cfg(feature = "agent_runtime")]
-use crate::util::openable_file_type::resolve_file_target_to_open_in_warp;
-#[cfg(feature = "local_fs")]
-use crate::util::openable_file_type::{EditorLayout, resolve_file_target_with_editor_choice};
+use crate::util::openable_file_type::{
+    EditorLayout, FileTarget, resolve_file_target_with_editor_choice,
+};
 use crate::util::traffic_lights::{TrafficLightMouseStates, TrafficLightSide, traffic_light_data};
 use crate::util::truncation::truncate_from_end;
-#[cfg(target_family = "wasm")]
-use crate::view_components::action_button::ActionButton;
 use crate::view_components::callout_bubble::{
     CalloutArrowDirection, CalloutArrowPosition, CalloutBubbleConfig, render_callout_bubble,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::view_components::{AgentToast, AgentToastStack};
 use crate::view_components::{DismissibleToast, DismissibleToastStack, ToastLink};
-#[cfg(target_family = "wasm")]
-use crate::wasm_nux_dialog::WasmNUXDialog;
 use crate::window_settings::{WindowSettings, WindowSettingsChangedEvent, ZoomLevel};
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::manager::{WorkflowManager, WorkflowOpenSource};
 use crate::workflows::workflow::Workflow;
-#[cfg(feature = "agent_runtime")]
-use crate::workflows::{AIWorkflowOrigin, WorkflowSource, WorkflowType, WorkflowViewMode};
 use crate::workflows::{CloudWorkflow, WorkflowSelectionSource};
 use crate::workspace::action::CommandSearchOptions;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::bonus_grant_notification_model::BonusGrantNotificationEvent;
 #[cfg(target_os = "macos")]
 use crate::workspace::cli_install;
 use crate::workspace::cross_window_tab_drag::{
@@ -626,64 +305,18 @@ use crate::workspace::cross_window_tab_drag::{
 };
 use crate::workspace::header_toolbar_editor::{HeaderToolbarEditorEvent, HeaderToolbarEditorModal};
 use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::one_time_modal_model::OneTimeModalModel;
 use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::tab_group::{TabGroup, TabGroupId};
 use crate::workspace::tab_settings::TabCloseButtonPosition;
 use crate::workspace::toast_stack::{
     ToastStack, ToastStack as WorkspaceToastStack, ToastStackEvent as WorkspaceToastStackEvent,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::agent_cli_launch_modal::{
-    AgentCliLaunchModal, AgentCliLaunchModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::auto_handoff_sleep_modal::{
-    AutoHandoffSleepModal, AutoHandoffSleepModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::build_plan_migration_modal::{
-    BuildPlanMigrationModal, BuildPlanMigrationModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::cloud_agent_capacity_modal::{
-    CloudAgentCapacityModal, CloudAgentCapacityModalEvent, CloudAgentCapacityModalVariant,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::codex_modal::{CodexModal, CodexModalEvent};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::feature_intro_modal::{
-    FeatureIntroCtaTarget, FeatureIntroId, FeatureIntroModal, FeatureIntroModalEvent,
-    feature_intro_by_id,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::free_ai_removal_modal::{
-    FreeAiRemovalModal, FreeAiRemovalModalEvent, FreeAiRemovalModalTelemetryEvent,
-    FreeAiRemovalModalVariant,
-};
 use crate::workspace::view::global_search::view::GlobalSearchEntryFocus;
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::launch_modal::{LaunchModal, LaunchModalEvent, OzLaunchSlide};
 use crate::workspace::view::left_panel::{
     LeftPanelAction, LeftPanelEvent, LeftPanelView, ToolPanelView,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::openwarp_launch_modal::{
-    OpenWarpLaunchModal, OpenWarpLaunchModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::orchestration_launch_modal::{
-    OrchestrationLaunchModal, OrchestrationLaunchModalEvent,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
-#[cfg(feature = "agent_runtime")]
-use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::AdminEnablementSetting;
-#[cfg(feature = "agent_runtime")]
-use crate::{AgentNotificationsModel, BlocklistAIHistoryModel, settings};
 use crate::{GlobalResourceHandles, TelemetryEvent, autoupdate, send_telemetry_from_ctx};
 
 /// The padding that should be applied to the workspace as a whole.
@@ -722,7 +355,6 @@ const UPDATE_READY_TEXT: &str = "Update Warp";
 
 const TAB_BAR_OVERFLOW_MENU_WIDTH: f32 = 300.;
 
-#[cfg(not(target_family = "wasm"))]
 const RESOURCE_CENTER_WIDTH: f32 = 361.;
 
 // Ratio of terminal : theme chooser when theme chooser is active
@@ -823,11 +455,6 @@ const KEYBINDINGS_TO_CACHE: [&str; 4] = [
 const WORKFLOW_AND_ENV_VAR_SPLIT_RATIO: f32 = 0.56;
 const NOTEBOOK_SMART_SPLIT_RATIO: f32 = 0.42;
 
-#[cfg(target_family = "wasm")]
-const MOBILE_OVERLAY_PANEL_WIDTH_RATIO: f32 = 0.9;
-#[cfg(target_family = "wasm")]
-const MOBILE_OVERLAY_SCRIM_ALPHA: u8 = 128;
-
 pub const NEW_TAB_BUTTON_POSITION_ID: &str = "new_tab_button";
 pub const NEW_SESSION_MENU_BUTTON_POSITION_ID: &str = "new_session_menu_button";
 
@@ -841,7 +468,6 @@ const MAX_FORK_TOAST_TITLE_LENGTH: usize = 100;
 // The max length of the window title (matching conversation title truncation).
 const MAX_WINDOW_TITLE_LENGTH: usize = 80;
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 const AUTO_CLOUD_HANDOFF_PROMPT: &str =
     "Continue this local Warp Agent task in the cloud from the current conversation state.";
 
@@ -933,7 +559,6 @@ pub struct TabPaneGroupIdentifiers {
     pub terminal_ids: Vec<EntityId>,
 }
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LocalToCloudHandoffIntent {
     UserInitiated(HandoffEntryPoint),
@@ -943,7 +568,6 @@ enum LocalToCloudHandoffIntent {
     },
 }
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 impl LocalToCloudHandoffIntent {
     fn entry_point(self) -> HandoffEntryPoint {
         match self {
@@ -980,19 +604,6 @@ impl ShowTabBar {
     fn has_tab_bar(self) -> bool {
         matches!(self, ShowTabBar::Stacked)
     }
-}
-
-/// The type of content being displayed when the simplified WASM tab bar is shown.
-/// Used to determine which elements to render (e.g., icon, info button).
-#[cfg(target_family = "wasm")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SimplifiedWasmTabBarContent {
-    /// Viewing a Warp Drive object (notebook, workflow, env vars, AI facts, MCP servers)
-    WarpDriveObject,
-    /// Participating in a shared session (viewer or writer). Contains the optional ambient agent task ID.
-    SharedSession { task_id: Option<AmbientAgentTaskId> },
-    /// Viewing a conversation transcript. Contains the optional ambient agent task ID.
-    ConversationTranscript { task_id: Option<AmbientAgentTaskId> },
 }
 
 type RemoteUploadId = (TerminalPaneId, FileUploadId);
@@ -1066,14 +677,12 @@ enum DefaultSessionModeBehavior {
     Ignore,
 }
 
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 struct CodeReviewPaneContext {
     repo_path: Option<LocalOrRemotePath>,
     diff_state_model: ModelHandle<DiffStateModel>,
 }
 
 /// Parameters for updating the right panel's 'state.
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 struct RightPanelUpdateParams<'a> {
     pane_group: &'a ViewHandle<PaneGroup>,
     target_open_state: bool,
@@ -1125,10 +734,6 @@ pub struct TransferredTab {
     pub right_panel_open: bool,
     pub is_right_panel_maximized: bool,
     pub draggable_state: DraggableState,
-}
-#[cfg(all(not(target_family = "wasm"), feature = "agent_runtime"))]
-struct ThirdPartyLocalContinuationLaunch {
-    command: String,
 }
 
 /// Per-`TabGroupId` hover state for the horizontal tab bar header.
@@ -1198,12 +803,8 @@ pub struct Workspace {
     ctrl_tab_palette: ViewHandle<CommandPalette>,
     mouse_states: WorkspaceMouseStates,
     settings_pane: ViewHandle<SettingsView>,
-    #[cfg(feature = "agent_runtime")]
-    import_modal: ViewHandle<ImportModal>,
     theme_chooser_view: ViewHandle<ThemeChooser>,
     previous_theme: Option<ThemeKind>,
-    #[cfg(feature = "agent_runtime")]
-    reward_modal: ViewHandle<Modal<RewardView>>,
     reward_modal_pending: Option<RewardKind>,
     pub(crate) current_workspace_state: WorkspaceState,
     previous_workspace_state: Option<WorkspaceState>,
@@ -1221,13 +822,7 @@ pub struct Workspace {
     show_session_config_tab_config_chip: bool,
     pending_session_config_tab_config_chip_tutorial:
         Option<PendingSessionConfigTabConfigChipTutorial>,
-    #[cfg(feature = "agent_runtime")]
-    new_worktree_modal: ModalViewState<Modal<NewWorktreeModal>>,
     close_session_confirmation_dialog: ViewHandle<CloseSessionConfirmationDialog>,
-    #[cfg(feature = "agent_runtime")]
-    rewind_confirmation_dialog: ViewHandle<RewindConfirmationDialog>,
-    #[cfg(feature = "agent_runtime")]
-    delete_conversation_confirmation_dialog: ViewHandle<DeleteConversationConfirmationDialog>,
     resource_center_view: ViewHandle<ResourceCenterView>,
     command_search_view: ViewHandle<CommandSearchView>,
     autoupdate_unable_to_update_banner_dismissed: bool,
@@ -1235,21 +830,7 @@ pub struct Workspace {
     reauth_banner_dismissed: bool,
     settings_file_error: Option<crate::settings::SettingsFileError>,
     settings_error_banner_dismissed: bool,
-    #[cfg(feature = "agent_runtime")]
-    ai_assistant_panel: ViewHandle<AIAssistantPanelView>,
     should_show_ai_assistant_warm_welcome: bool,
-    #[cfg(feature = "agent_runtime")]
-    ai_assistant_close_warm_welcome_mouse_state_handle: MouseStateHandle,
-    #[cfg(feature = "agent_runtime")]
-    auth_override_warning_modal: ViewHandle<AuthOverrideWarningModal>,
-    #[cfg(feature = "agent_runtime")]
-    require_login_modal: ViewHandle<AuthView>,
-    #[cfg(feature = "agent_runtime")]
-    workflow_modal: ViewHandle<WorkflowModal>,
-    #[cfg(feature = "agent_runtime")]
-    prompt_editor_modal: ViewHandle<PromptEditorModal>,
-    #[cfg(feature = "agent_runtime")]
-    agent_toolbar_editor_modal: ViewHandle<AgentToolbarEditorModal>,
     header_toolbar_editor_modal: ViewHandle<HeaderToolbarEditorModal>,
     header_toolbar_context_menu: ViewHandle<Menu<WorkspaceAction>>,
     show_header_toolbar_context_menu: Option<Vector2F>,
@@ -1258,43 +839,11 @@ pub struct Workspace {
     show_team_switcher_menu: bool,
     theme_creator_modal: ViewHandle<ThemeCreatorModal>,
     theme_deletion_modal: ViewHandle<ThemeDeletionModal>,
-    #[cfg(feature = "agent_runtime")]
-    suggested_agent_mode_workflow_modal: ViewHandle<SuggestedAgentModeWorkflowModal>,
-    #[cfg(feature = "agent_runtime")]
-    suggested_rule_modal: ViewHandle<SuggestedRuleModal>,
-    #[cfg(feature = "agent_runtime")]
-    oz_launch_modal: ModalWithTab<LaunchModal<OzLaunchSlide>>,
-    #[cfg(feature = "agent_runtime")]
-    openwarp_launch_modal: ViewHandle<OpenWarpLaunchModal>,
-    #[cfg(feature = "agent_runtime")]
-    orchestration_launch_modal: ViewHandle<OrchestrationLaunchModal>,
-    #[cfg(feature = "agent_runtime")]
-    agent_cli_launch_modal: ViewHandle<AgentCliLaunchModal>,
-    #[cfg(feature = "agent_runtime")]
-    feature_intro_modal: ViewHandle<FeatureIntroModal>,
     /// Tab that first received the feature-intro popover. The popover stays
     /// pinned to this tab for the rest of its lifetime so switching tabs does
     /// not re-show it elsewhere.
     feature_intro_tab_pane_group_id: Option<EntityId>,
-    #[cfg(feature = "agent_runtime")]
-    auto_handoff_sleep_modal: ViewHandle<AutoHandoffSleepModal>,
-    #[cfg(feature = "agent_runtime")]
-    enable_auto_reload_modal: ViewHandle<EnableAutoReloadModal>,
-    #[cfg(feature = "agent_runtime")]
-    build_plan_migration_modal: ViewHandle<BuildPlanMigrationModal>,
-    #[cfg(feature = "agent_runtime")]
-    codex_modal: ViewHandle<CodexModal>,
-    #[cfg(feature = "agent_runtime")]
-    cloud_agent_capacity_modal: ViewHandle<CloudAgentCapacityModal>,
-    #[cfg(feature = "agent_runtime")]
-    free_ai_removal_modal: ViewHandle<FreeAiRemovalModal>,
-    /// Second instance of the free-AI-removal modal, opened on demand when a
-    /// Free user activates Prompt Suggestions while out of credits.
-    #[cfg(feature = "agent_runtime")]
-    prompt_suggestions_unavailable_modal: ViewHandle<FreeAiRemovalModal>,
     toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
-    #[cfg(feature = "agent_runtime")]
-    agent_toast_stack: ViewHandle<AgentToastStack>,
     update_toast_stack: ViewHandle<DismissibleToastStack<WorkspaceAction>>,
     /// We need to render some dynamic keybindings for our tooltips. These cannot be looked up in the
     /// render method, so look them up when the view is constructed and cache them here. Note that they
@@ -1304,42 +853,15 @@ pub struct Workspace {
     tab_bar_pinned_by_popup: bool,
     user_menu: ViewHandle<Menu<WorkspaceAction>>,
     native_modal: ViewHandle<NativeModal>,
-    #[cfg(feature = "agent_runtime")]
-    shared_objects_creation_denied_modal: ViewHandle<SharedObjectsCreationDeniedModal>,
     shown_staging_banner_count: u32,
 
-    // When user's open WEB for the first time, we ask them to select a preference of
-    // always opening in web or opening in native app.
-    #[cfg(target_family = "wasm")]
-    show_wasm_nux_dialog: bool,
-    #[cfg(target_family = "wasm")]
-    wasm_nux_dialog: ViewHandle<WasmNUXDialog>,
-    #[cfg(target_family = "wasm")]
-    open_in_warp_button: ViewHandle<ActionButton>,
-    #[cfg(target_family = "wasm")]
-    view_cloud_runs_button: ViewHandle<ActionButton>,
-    #[cfg(target_family = "wasm")]
-    transcript_info_button: ViewHandle<ActionButton>,
-    #[cfg(target_family = "wasm")]
-    transcript_details_panel: ViewHandle<ConversationDetailsPanel>,
-
     file_upload_sessions: FileUploadSessions,
-    #[cfg(feature = "agent_runtime")]
-    ai_fact_view: ViewHandle<AIFactView>,
     left_panel_open: bool,
     vertical_tabs_panel_open: bool,
     vertical_tabs_panel: VerticalTabsPanelState,
     left_panel_view: ViewHandle<LeftPanelView>,
     left_panel_views: Vec<ToolPanelView>,
-    #[cfg(feature = "agent_runtime")]
-    right_panel_view: ViewHandle<RightPanelView>,
     working_directories_model: ModelHandle<pane_group::WorkingDirectoriesModel>,
-    #[cfg(feature = "agent_runtime")]
-    agent_management_view: ViewHandle<AgentManagementView>,
-    #[cfg(feature = "agent_runtime")]
-    notification_mailbox_view: Option<ViewHandle<NotificationMailboxView>>,
-    #[cfg(feature = "agent_runtime")]
-    notification_toast_stack: Option<ViewHandle<AgentNotificationToastStack>>,
     lightbox_view: Option<ViewHandle<LightboxView>>,
     hoa_onboarding_flow: Option<ViewHandle<HoaOnboardingFlow>>,
     /// Pinned position for the vertical tabs callout so it doesn't move when
@@ -1373,13 +895,6 @@ pub struct Workspace {
     tab_config_action_sidecar_item: Option<SidecarItemKind>,
     tab_config_action_sidecar_mouse_states: crate::tab_configs::action_sidecar::SidecarMouseStates,
     remove_tab_config_confirmation_dialog: ViewHandle<RemoveTabConfigConfirmationDialog>,
-    #[cfg(feature = "agent_runtime")]
-    handoff_environment_creation_modal: Option<ViewHandle<HandoffEnvironmentCreationModal>>,
-    /// Workspace-level modal hosting `AuthSecretFtuxView` for the
-    /// orchestration cards' "New API key…" flow. Cloud mode renders the
-    /// FTUX view inline and does not use this.
-    #[cfg(feature = "agent_runtime")]
-    create_auth_secret_modal: Option<ViewHandle<Modal<AuthSecretFtuxView>>>,
 }
 
 impl Workspace {
@@ -1768,135 +1283,16 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn build_import_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<ImportModal> {
-        let modal = ctx.add_typed_action_view(ImportModal::new);
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            me.handle_import_modal_event(event, ctx);
-        });
-        modal
-    }
-
     fn handle_import_modal_event(&mut self, event: &ImportModalEvent, ctx: &mut ViewContext<Self>) {
         match event {
             ImportModalEvent::OpenTargetWithHashedId(server_id) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&server_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.current_workspace_state.is_import_modal_open = false;
-
-                        let mut id_to_force_expand = None;
-                        if let Some(notebook) =
-                            CloudModel::as_ref(ctx).get_notebook_by_uid(server_id)
-                        {
-                            // Note that we had to call each CloudModel individually here because the IDs all have different typings.
-                            // TODO: @ianhodge - clean this up once generic is cleared.
-                            id_to_force_expand = Some(notebook.id);
-                        }
-                        if let Some(id) = id_to_force_expand {
-                            self.open_notebook(
-                                &NotebookSource::Existing(id),
-                                &OpenWarpDriveObjectSettings::default(),
-                                ctx,
-                                true,
-                            );
-                            CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| {
-                                cloud_model.force_expand_object_and_ancestors(id, ctx);
-                            });
-                        }
-
-                        let mut id_to_force_expand = None;
-                        if let Some(workflow) =
-                            CloudModel::as_ref(ctx).get_workflow_by_uid(server_id)
-                        {
-                            id_to_force_expand = Some(workflow.id);
-                        }
-                        if let Some(id) = id_to_force_expand {
-                            self.open_workflow_with_existing(
-                                id,
-                                &OpenWarpDriveObjectSettings::default(),
-                                ctx,
-                            );
-                            CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| {
-                                cloud_model.force_expand_object_and_ancestors(id, ctx);
-                            });
-                        }
-
-                        let mut id_to_force_expand = None;
-                        if let Some(folder) = CloudModel::as_ref(ctx).get_folder_by_uid(server_id) {
-                            id_to_force_expand = Some(folder.id);
-                        }
-                        if let Some(id) = id_to_force_expand {
-                            CloudModel::handle(ctx).update(ctx, |cloud_model, ctx| {
-                                cloud_model.force_expand_object_and_ancestors(id, ctx);
-                            });
-                        }
-
-                        ctx.notify();
-                    }
-                }
             }
             ImportModalEvent::Close => {
                 self.current_workspace_state.is_import_modal_open = false;
                 ctx.notify();
             }
         }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_prompt_editor_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<PromptEditorModal> {
-        let modal = ctx.add_typed_action_view(PromptEditorModal::new);
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            me.handle_prompt_editor_modal_event(event, ctx);
-        });
-        modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_agent_toolbar_editor_modal(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<AgentToolbarEditorModal> {
-        let modal = ctx.add_typed_action_view(AgentToolbarEditorModal::new);
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            me.handle_agent_toolbar_editor_modal_event(event, ctx);
-        });
-        modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_reward_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<Modal<RewardView>> {
-        let reward_view = ctx.add_typed_action_view(|_| RewardView::new());
-        ctx.subscribe_to_view(&reward_view, |me, _, event, ctx| {
-            me.handle_reward_view_event(event, ctx);
-        });
-        let modal = ctx.add_typed_action_view(|ctx| {
-            Modal::new(Some(String::new()), reward_view, ctx)
-                .with_modal_style(UiComponentStyles {
-                    width: Some(316.),
-                    height: Some(389.),
-                    ..Default::default()
-                })
-                .with_body_style(UiComponentStyles {
-                    height: Some(319.),
-                    padding: Some(Coords {
-                        // Default padding values except for the top, which is too much for the
-                        // reward modal
-                        top: 0.,
-                        bottom: 28.,
-                        left: 28.,
-                        right: 28.,
-                    }),
-                    ..Default::default()
-                })
-                .with_dismiss_on_click()
-        });
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            me.handle_reward_modal_event(event, ctx);
-        });
-        modal
     }
 
     fn build_welcome_tips(
@@ -1919,22 +1315,6 @@ impl Workspace {
             WelcomeTipsViewState::Unavailable
         };
         (welcome_tips_view, welcome_tips_view_state)
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_ai_assistant_panel_view(
-        ctx: &mut ViewContext<Self>,
-        server_api: Arc<ServerApi>,
-        ai_client: Arc<dyn AIClient>,
-    ) -> ViewHandle<AIAssistantPanelView> {
-        let ai_assistant_panel =
-            ctx.add_typed_action_view(|ctx| AIAssistantPanelView::new(server_api, ai_client, ctx));
-
-        ctx.subscribe_to_view(&ai_assistant_panel, |me, _, event, ctx| {
-            me.handle_ai_assistant_panel_event(event, ctx);
-        });
-
-        ai_assistant_panel
     }
 
     fn build_resource_center_view(
@@ -1983,65 +1363,6 @@ impl Workspace {
         (settings_pane, theme_chooser_view)
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn build_require_login_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<AuthView> {
-        let require_login_modal = ctx.add_typed_action_view(|ctx| {
-            AuthView::new(AuthViewVariant::RequireLoginCloseable, ctx)
-        });
-        ctx.subscribe_to_view(&require_login_modal, move |me, _, event, ctx| {
-            me.handle_require_login_modal_event(event, ctx);
-        });
-
-        require_login_modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_auth_override_warning_modal(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<AuthOverrideWarningModal> {
-        let auth_override_warning_modal = ctx.add_typed_action_view(|ctx| {
-            AuthOverrideWarningModal::new(ctx, AuthOverrideWarningModalVariant::WorkspaceModal)
-        });
-
-        ctx.subscribe_to_view(&auth_override_warning_modal, |me, _, event, ctx| {
-            me.handle_auth_override_warning_modal_event(event, ctx);
-        });
-
-        auth_override_warning_modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_auth_override_warning_modal_event(
-        &mut self,
-        event: &AuthOverrideWarningModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AuthOverrideWarningModalEvent::Close => {
-                self.current_workspace_state.is_auth_override_modal_open = false;
-                ctx.notify();
-            }
-            AuthOverrideWarningModalEvent::BulkExport => {
-                self.export_all_warp_drive_objects(ctx);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_workflow_modal(
-        ai_client: Arc<dyn AIClient>,
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<WorkflowModal> {
-        let workflow_modal =
-            ctx.add_typed_action_view(|ctx| WorkflowModal::new(ai_client.clone(), ctx));
-
-        ctx.subscribe_to_view(&workflow_modal, |me, _, event, ctx| {
-            me.handle_workflow_modal_event(event, ctx);
-        });
-
-        workflow_modal
-    }
-
     fn build_theme_creator_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<ThemeCreatorModal> {
         let theme_creator_modal = ctx.add_typed_action_view(ThemeCreatorModal::new);
         ctx.subscribe_to_view(&theme_creator_modal, move |me, _, event, ctx| {
@@ -2060,68 +1381,6 @@ impl Workspace {
         theme_deletion_modal
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn build_suggested_agent_mode_workflow_modal(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<SuggestedAgentModeWorkflowModal> {
-        let suggested_agent_mode_workflow_modal =
-            ctx.add_typed_action_view(|_| SuggestedAgentModeWorkflowModal::default());
-
-        ctx.subscribe_to_view(&suggested_agent_mode_workflow_modal, |me, _, event, ctx| {
-            me.handle_suggested_agent_mode_workflow_modal_event(event, ctx);
-        });
-
-        suggested_agent_mode_workflow_modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_suggested_rule_modal(ctx: &mut ViewContext<Self>) -> ViewHandle<SuggestedRuleModal> {
-        let suggested_rule_modal = ctx.add_typed_action_view(SuggestedRuleModal::new);
-        ctx.subscribe_to_view(&suggested_rule_modal, |me, _, event, ctx| {
-            me.handle_suggested_rule_modal_event(event, ctx);
-        });
-        suggested_rule_modal
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_suggested_rule_modal_event(
-        &mut self,
-        event: &SuggestedRuleModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SuggestedRuleModalEvent::AddNewRule { rule } => {
-                self.current_workspace_state.is_suggested_rule_modal_open = false;
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::AISuggestedRuleAdded {
-                        rule_id: rule.logging_id.clone(),
-                    },
-                    ctx
-                );
-            }
-            SuggestedRuleModalEvent::OpenRuleForEditing { rule } => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.current_workspace_state.is_suggested_rule_modal_open = false;
-                        self.open_ai_fact_collection_pane(Some(Direction::Right), None, ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::AISuggestedRuleEdited {
-                                rule_id: rule.logging_id.clone(),
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
-            SuggestedRuleModalEvent::Close => {
-                self.current_workspace_state.is_suggested_rule_modal_open = false;
-                self.focus_active_tab(ctx);
-            }
-        }
-        ctx.notify();
-    }
-
     fn build_close_session_confirmation_dialog(
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<CloseSessionConfirmationDialog> {
@@ -2135,35 +1394,6 @@ impl Workspace {
         );
 
         close_session_confirmation_dialog
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_rewind_confirmation_dialog(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<RewindConfirmationDialog> {
-        let rewind_confirmation_dialog =
-            ctx.add_typed_action_view(|_| RewindConfirmationDialog::new());
-        ctx.subscribe_to_view(&rewind_confirmation_dialog, move |me, _, event, ctx| {
-            me.handle_rewind_confirmation_dialog_event(event, ctx);
-        });
-
-        rewind_confirmation_dialog
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_delete_conversation_confirmation_dialog(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<DeleteConversationConfirmationDialog> {
-        let delete_conversation_confirmation_dialog =
-            ctx.add_typed_action_view(DeleteConversationConfirmationDialog::new);
-        ctx.subscribe_to_view(
-            &delete_conversation_confirmation_dialog,
-            move |me, _, event, ctx| {
-                me.handle_delete_conversation_confirmation_dialog_event(event, ctx);
-            },
-        );
-
-        delete_conversation_confirmation_dialog
     }
 
     fn build_native_modal_view(ctx: &mut ViewContext<Self>) -> ViewHandle<NativeModal> {
@@ -2339,42 +1569,6 @@ impl Workspace {
         ModalViewState::new(modal)
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn build_new_worktree_modal(
-        ctx: &mut ViewContext<Self>,
-    ) -> ModalViewState<Modal<NewWorktreeModal>> {
-        let body = ctx.add_typed_action_view(NewWorktreeModal::new);
-        ctx.subscribe_to_view(&body, |me, _, event, ctx| {
-            me.handle_new_worktree_modal_body_event(event, ctx);
-        });
-        let modal = ctx.add_typed_action_view(|ctx| {
-            // We intentionally pass `None` for the title so the Modal renders
-            // no built-in header — the body view renders its own header to
-            // match the Figma mock exactly (bold title + X close + ESC badge).
-            Modal::new(None, body, ctx)
-                .with_modal_style(UiComponentStyles {
-                    width: Some(460.),
-                    height: Some(480.),
-                    ..Default::default()
-                })
-                .with_body_style(UiComponentStyles {
-                    padding: Some(Coords {
-                        top: 0.,
-                        bottom: 0.,
-                        left: 0.,
-                        right: 0.,
-                    }),
-                    height: Some(480.),
-                    background: Some(ElementFill::None),
-                    ..Default::default()
-                })
-        });
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            me.handle_new_worktree_modal_event(event, ctx);
-        });
-        ModalViewState::new(modal)
-    }
-
     fn build_remove_tab_config_confirmation_dialog(
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<RemoveTabConfigConfirmationDialog> {
@@ -2385,7 +1579,6 @@ impl Workspace {
         dialog
     }
 
-    #[cfg(feature = "local_fs")]
     fn handle_remove_tab_config_confirmation_event(
         &mut self,
         event: &RemoveTabConfigConfirmationEvent,
@@ -2435,15 +1628,6 @@ impl Workspace {
                 ctx.notify();
             }
         }
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_remove_tab_config_confirmation_event(
-        &mut self,
-        _event: &RemoveTabConfigConfirmationEvent,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-        report_error!("Cannot delete a tab config from the web");
     }
 
     fn handle_session_config_modal_event(
@@ -2528,7 +1712,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "local_fs")]
     fn handle_session_config_completed(
         &mut self,
         selection: &crate::tab_configs::session_config::SessionConfigSelection,
@@ -2575,14 +1758,6 @@ impl Workspace {
             );
             self.remove_tab_by_pane_group_id(old_pane_group_id, ctx);
         }
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_session_config_completed(
-        &mut self,
-        _selection: &crate::tab_configs::session_config::SessionConfigSelection,
-        _ctx: &mut ViewContext<Self>,
-    ) {
     }
 
     /// Opens the vertical tabs panel if the setting was enabled.
@@ -2638,11 +1813,6 @@ impl Workspace {
         event: &HoaOnboardingFlowEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-            model.mark_hoa_onboarding_dismissed(ctx);
-        });
-
         match event {
             HoaOnboardingFlowEvent::Completed(Some(selection)) => {
                 self.hoa_onboarding_flow = None;
@@ -2817,40 +1987,6 @@ impl Workspace {
             },
             appearance,
         )
-    }
-    #[cfg(feature = "agent_runtime")]
-    fn build_enable_auto_reload_modal(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<EnableAutoReloadModal> {
-        #[cfg(feature = "agent_runtime")]
-        let enable_auto_reload_modal = ctx.add_typed_action_view(EnableAutoReloadModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&enable_auto_reload_modal, move |me, _, event, ctx| {
-            me.handle_enable_auto_reload_modal_event(event, ctx);
-        });
-
-        enable_auto_reload_modal
-    }
-
-    /// Subscribe to the [`ServerApiProvider`] model to report status changes.
-    #[cfg(feature = "agent_runtime")]
-    fn observe_server_api(ctx: &mut ViewContext<Self>) {
-        let server_api_events = ServerApiProvider::handle(ctx);
-        ctx.subscribe_to_model(&server_api_events, |me, _, event, ctx| {
-            if let AuthEvent::StagingAccessBlocked = event
-                && ChannelState::uses_staging_server()
-                && me.shown_staging_banner_count < 5
-            {
-                me.shown_staging_banner_count += 1;
-                me.toast_stack.update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error(
-                        "Staging API call failed. Did your IP address change?".to_string(),
-                    )
-                    .with_object_id("staging_access_blocked_toast".to_string());
-                    toast_stack.add_ephemeral_toast(toast, ctx);
-                });
-            }
-        });
     }
 
     fn subscribe_to_workspace_toast_stack(
@@ -3060,13 +2196,10 @@ impl Workspace {
             referral_theme_status,
             settings_file_error,
         } = global_resource_handles.clone();
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&referral_theme_status,);
 
         let server_api_provider = ServerApiProvider::as_ref(ctx);
         let server_api = server_api_provider.get();
-        #[cfg(feature = "agent_runtime")]
-        let ai_client = server_api_provider.get_ai_client();
 
         // Inserting a (window, ModalSizes) pair to the ResizableData singleton. A restored window
         // reads the sizes from the window snapshot. A new window initializes with all default sizes.
@@ -3114,11 +2247,6 @@ impl Workspace {
             me.handle_palette_event(event, ctx);
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let auth_manager = AuthManager::handle(ctx);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&auth_manager, Self::handle_auth_manager_event);
-
         // Handle theme updates when there is a cloud update to themes while the picker is open.
         ctx.subscribe_to_model(&ThemeSettings::handle(ctx), |me, _, _, ctx| {
             if me.is_theme_chooser_open() {
@@ -3126,19 +2254,6 @@ impl Workspace {
                     view.handle_theme_change(ctx);
                 });
             }
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&referral_theme_status, |me, _, event, ctx| {
-            me.handle_referral_theme_status_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let referrals_client = ServerApiProvider::as_ref(ctx).get_referrals_client();
-        // On startup, check if the user has earned a referral theme by referring other users
-        #[cfg(feature = "agent_runtime")]
-        referral_theme_status.update(ctx, |model, ctx| {
-            model.query_referral_status(referrals_client, ctx);
         });
 
         let bindings_notifier = KeybindingChangedNotifier::handle(ctx);
@@ -3160,8 +2275,6 @@ impl Workspace {
             me.handle_changelog_event(event, ctx);
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let reward_modal = Self::build_reward_modal(ctx);
         let (welcome_tips_view, welcome_tips_view_state) =
             Self::build_welcome_tips(tips_completed.clone(), ctx);
         let (settings_pane, theme_chooser_view) =
@@ -3170,158 +2283,20 @@ impl Workspace {
         let resource_center_view =
             Self::build_resource_center_view(ctx, tips_completed.clone(), changelog_model.clone());
 
-        #[cfg(feature = "agent_runtime")]
-        let enable_auto_reload_modal = ctx.add_typed_action_view(EnableAutoReloadModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&enable_auto_reload_modal, |me, _, event, ctx| {
-            me.handle_enable_auto_reload_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let build_plan_migration_modal = ctx.add_typed_action_view(BuildPlanMigrationModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&build_plan_migration_modal, |me, _, event, ctx| {
-            me.handle_build_plan_migration_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let codex_modal = ctx.add_typed_action_view(CodexModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&codex_modal, |me, _, event, ctx| {
-            #[cfg(feature = "agent_runtime")]
-            me.handle_codex_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let cloud_agent_capacity_modal =
-            ctx.add_typed_action_view(|_| CloudAgentCapacityModal::new());
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&cloud_agent_capacity_modal, |me, _, event, ctx| {
-            me.handle_cloud_agent_capacity_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let free_ai_removal_modal = ctx.add_typed_action_view(|ctx| {
-            FreeAiRemovalModal::new(FreeAiRemovalModalVariant::Notice, ctx)
-        });
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&free_ai_removal_modal, |me, _, event, ctx| {
-            me.handle_free_ai_removal_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let prompt_suggestions_unavailable_modal = ctx.add_typed_action_view(|ctx| {
-            FreeAiRemovalModal::new(FreeAiRemovalModalVariant::PromptSuggestions, ctx)
-        });
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(
-            &prompt_suggestions_unavailable_modal,
-            |me, _, event, ctx| {
-                me.handle_prompt_suggestions_unavailable_modal_event(event, ctx);
-            },
-        );
-
-        #[cfg(feature = "agent_runtime")]
-        let require_login_modal = Self::build_require_login_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let auth_override_warning_modal = Self::build_auth_override_warning_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let workflow_modal = Self::build_workflow_modal(ai_client.clone(), ctx);
-
         let theme_creator_modal = Self::build_theme_creator_modal(ctx);
 
         let theme_deletion_modal = Self::build_theme_deletion_modal(ctx);
 
-        #[cfg(feature = "agent_runtime")]
-        let suggested_agent_mode_workflow_modal =
-            Self::build_suggested_agent_mode_workflow_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let suggested_rule_modal = Self::build_suggested_rule_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let oz_launch_view = ctx.add_typed_action_view(LaunchModal::<OzLaunchSlide>::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&oz_launch_view, |me, _, event, ctx| {
-            me.handle_oz_launch_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let openwarp_launch_view = ctx.add_typed_action_view(OpenWarpLaunchModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&openwarp_launch_view, |me, _, event, ctx| {
-            me.handle_openwarp_launch_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let orchestration_launch_view = ctx.add_typed_action_view(OrchestrationLaunchModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&orchestration_launch_view, |me, _, event, ctx| {
-            me.handle_orchestration_launch_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let agent_cli_launch_view = ctx.add_typed_action_view(AgentCliLaunchModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&agent_cli_launch_view, |me, _, event, ctx| {
-            me.handle_agent_cli_launch_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let feature_intro_view = ctx.add_typed_action_view(FeatureIntroModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&feature_intro_view, |me, _, event, ctx| {
-            me.handle_feature_intro_modal_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let auto_handoff_sleep_view = ctx.add_typed_action_view(AutoHandoffSleepModal::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&auto_handoff_sleep_view, |me, _, event, ctx| {
-            me.handle_auto_handoff_sleep_modal_event(event, ctx);
-        });
-
         let launch_config_save_modal = Self::build_launch_config_save_modal(ctx);
 
         let tab_config_params_modal = Self::build_tab_config_params_modal(ctx);
-        #[cfg(feature = "agent_runtime")]
-        let new_worktree_modal = Self::build_new_worktree_modal(ctx);
 
         let session_config_modal = Self::build_session_config_modal(ctx);
 
-        #[cfg(feature = "agent_runtime")]
-        let enable_auto_reload_modal = Self::build_enable_auto_reload_modal(ctx);
-
         let close_session_confirmation_dialog = Self::build_close_session_confirmation_dialog(ctx);
-        #[cfg(feature = "agent_runtime")]
-        let rewind_confirmation_dialog = Self::build_rewind_confirmation_dialog(ctx);
-        #[cfg(feature = "agent_runtime")]
-        let delete_conversation_confirmation_dialog =
-            Self::build_delete_conversation_confirmation_dialog(ctx);
-        let command_search_view = ctx.add_typed_action_view(|ctx| {
-            CommandSearchView::new(
-                #[cfg(feature = "agent_runtime")]
-                ai_client.clone(),
-                ctx,
-            )
-        });
+        let command_search_view = ctx.add_typed_action_view(|ctx| CommandSearchView::new(ctx));
         ctx.subscribe_to_view(&command_search_view, |me, _, event, ctx| {
             me.handle_command_search_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let ai_fact_view = ctx.add_typed_action_view(AIFactView::new);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&ai_fact_view, move |me, _, event, ctx| {
-            #[cfg(feature = "agent_runtime")]
-            me.handle_ai_fact_view_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        AIFactManager::handle(ctx).update(ctx, |manager, _| {
-            manager.register_view(window_id, ai_fact_view.clone());
         });
 
         let working_directories_model =
@@ -3341,81 +2316,6 @@ impl Workspace {
             me.handle_left_panel_event(event, ctx);
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let right_panel_view = ctx.add_typed_action_view(|ctx| {
-            RightPanelView::new(working_directories_model.clone(), ctx)
-        });
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&right_panel_view, |me, _, event, ctx| {
-            me.handle_right_panel_event(event.clone(), ctx);
-        });
-
-        // Get persisted filters from window snapshot if restoring.
-        #[cfg(feature = "agent_runtime")]
-        let agent_management_filters = match workspace_setting {
-            NewWorkspaceSource::Restored {
-                ref window_snapshot,
-                ..
-            } => window_snapshot.agent_management_filters.clone(),
-            _ => None,
-        };
-        #[cfg(feature = "agent_runtime")]
-        let agent_management_view = ctx
-            .add_typed_action_view(|ctx| AgentManagementView::new(agent_management_filters, ctx));
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(&agent_management_view, |me, _, event, ctx| {
-            #[cfg(feature = "agent_runtime")]
-            me.handle_agent_management_view_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        let notification_mailbox_view = if FeatureFlag::HOANotifications.is_enabled() {
-            let view = ctx.add_typed_action_view(NotificationMailboxView::new);
-            ctx.subscribe_to_view(&view, move |me, _, event, ctx| match event {
-                NotificationMailboxViewEvent::NavigateToTerminal {
-                    terminal_view_id, ..
-                } => {
-                    me.current_workspace_state.is_notification_mailbox_open = false;
-                    me.tab_bar_pinned_by_popup = false;
-                    me.sync_window_button_visibility(ctx);
-                    if let Some(stack) = &me.notification_toast_stack {
-                        stack.update(ctx, |stack, ctx| stack.set_mailbox_open(false, ctx));
-                    }
-                    me.handle_action(
-                        &WorkspaceAction::FocusTerminalViewInWorkspace {
-                            terminal_view_id: *terminal_view_id,
-                        },
-                        ctx,
-                    );
-                    ctx.notify();
-                }
-                NotificationMailboxViewEvent::Dismissed => {
-                    me.current_workspace_state.is_notification_mailbox_open = false;
-                    me.tab_bar_pinned_by_popup = false;
-                    me.sync_window_button_visibility(ctx);
-                    if let Some(stack) = &me.notification_toast_stack {
-                        stack.update(ctx, |stack, ctx| stack.set_mailbox_open(false, ctx));
-                    }
-                    me.focus_active_tab(ctx);
-                    ctx.notify();
-                }
-            });
-            Some(view)
-        } else {
-            None
-        };
-
-        #[cfg(feature = "agent_runtime")]
-        let notification_toast_stack = if FeatureFlag::HOANotifications.is_enabled() {
-            Some(ctx.add_typed_action_view(AgentNotificationToastStack::new))
-        } else {
-            None
-        };
-
-        #[cfg(feature = "agent_runtime")]
-        let ai_assistant_panel =
-            Self::build_ai_assistant_panel_view(ctx, server_api.clone(), ai_client.clone());
-
         ctx.observe(&tips_completed, Workspace::on_tips_model_changed);
 
         let autoupdate_handle = AutoupdateState::handle(ctx);
@@ -3424,22 +2324,6 @@ impl Workspace {
                 ctx.notify();
             }
         });
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(
-            &BlocklistAIHistoryModel::handle(ctx),
-            Self::handle_history_model_event,
-        );
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&CLIAgentSessionsModel::handle(ctx), |me, _, event, ctx| {
-            me.handle_cli_agent_sessions_event(event, ctx);
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(
-            &AgentNotificationsModel::handle(ctx),
-            Self::handle_agent_management_event,
-        );
 
         ctx.subscribe_to_model(
             &SessionSettings::handle(ctx),
@@ -3450,31 +2334,7 @@ impl Workspace {
             me.handle_window_settings_changed_event(event, ctx);
         });
 
-        // Show the Warp AI warm welcome iff the user hasn't dismissed it nor interacted with Warp AI before.
-        // Also, avoid showing it in integration tests to prevent interaction with other tests.
-        #[cfg(feature = "agent_runtime")]
-        let mut should_show_ai_assistant_warm_welcome: bool = !FeatureFlag::AgentMode.is_enabled()
-            && AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-            && !matches!(ChannelState::channel(), Channel::Integration)
-            && ctx
-                .private_user_preferences()
-                .read_value(settings::DISMISSED_AI_ASSISTANT_WELCOME_KEY)
-                .unwrap_or_default()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .map(|dismissed: bool| !dismissed)
-                .unwrap_or(true);
-        #[cfg(not(feature = "agent_runtime"))]
         let should_show_ai_assistant_warm_welcome = false;
-
-        // Don't automatically show the Warp AI welcome during onboarding if the block onboarding flow is being used.
-        // This way, we can delay the reveal until the end of the onboarding flow so as not to overwhelm the user.
-        #[cfg(feature = "agent_runtime")]
-        if matches!(
-            BlockOnboarding::get_group(ctx),
-            Some(BlockOnboarding::VariantOne) | Some(BlockOnboarding::VariantTwo)
-        ) {
-            should_show_ai_assistant_warm_welcome = false;
-        }
 
         let tab_settings_handle = TabSettings::handle(ctx);
         ctx.subscribe_to_model(&tab_settings_handle, |me, _, event, ctx| {
@@ -3502,52 +2362,8 @@ impl Workspace {
         let toast_stack =
             ctx.add_typed_action_view(|_| DismissibleToastStack::new(Duration::from_secs(4)));
 
-        #[cfg(feature = "agent_runtime")]
-        let agent_toast_stack =
-            ctx.add_typed_action_view(|ctx| AgentToastStack::new(Duration::from_secs(4), ctx));
-
         let update_toast_stack =
             ctx.add_typed_action_view(|_| DismissibleToastStack::new(Duration::from_secs(4)));
-
-        #[cfg(target_family = "wasm")]
-        let wasm_nux_dialog = Self::build_wasm_nux_dialog(ctx);
-
-        #[cfg(target_family = "wasm")]
-        let open_in_warp_button = Self::build_open_in_warp_button(ctx);
-
-        #[cfg(target_family = "wasm")]
-        let transcript_info_button = Self::build_transcript_info_button(ctx);
-
-        #[cfg(target_family = "wasm")]
-        let view_cloud_runs_button = Self::build_view_cloud_runs_button(ctx);
-
-        #[cfg(target_family = "wasm")]
-        let transcript_details_panel = Self::build_transcript_details_panel(ctx);
-
-        // Subscribe to task updates so the transcript details panel can refresh when task data arrives
-        #[cfg(target_family = "wasm")]
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(
-            &AgentConversationsModel::handle(ctx),
-            |me, _, event, ctx| match event {
-                // Update transcript details if task or conversation data is updated
-                AgentConversationsModelEvent::NewTasksReceived
-                | AgentConversationsModelEvent::TasksUpdated
-                | AgentConversationsModelEvent::ConversationUpdated { .. }
-                | AgentConversationsModelEvent::ConversationArtifactsUpdated { .. } => {
-                    me.update_transcript_details_panel_data(ctx);
-                }
-                _ => {}
-            },
-        );
-
-        #[cfg(feature = "agent_runtime")]
-        let update_manager = UpdateManager::handle(ctx);
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&update_manager, |me, _handle, event, ctx| {
-            #[cfg(feature = "agent_runtime")]
-            me.handle_update_manager_event(event, ctx);
-        });
 
         let cached_keybindings = KEYBINDINGS_TO_CACHE
             .iter()
@@ -3559,22 +2375,9 @@ impl Workspace {
             })
             .collect();
 
-        #[cfg(feature = "agent_runtime")]
-        let prompt_editor_modal = Self::build_prompt_editor_modal(ctx);
-        #[cfg(feature = "agent_runtime")]
-        let agent_toolbar_editor_modal = Self::build_agent_toolbar_editor_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let import_modal = Self::build_import_modal(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        Self::observe_server_api(ctx);
-
         Self::subscribe_to_workspace_toast_stack(toast_stack.clone(), ctx);
         Self::subscribe_to_tab_config_errors(toast_stack.clone(), ctx);
         Self::subscribe_to_settings_errors(ctx);
-        #[cfg(feature = "agent_runtime")]
-        Self::subscribe_to_shared_session_manager(ctx);
 
         let user_menu = ctx.add_typed_action_view(|_| {
             Menu::new()
@@ -3589,96 +2392,6 @@ impl Workspace {
         });
 
         let native_modal = Self::build_native_modal_view(ctx);
-
-        #[cfg(feature = "agent_runtime")]
-        let shared_objects_creation_denied_modal =
-            ctx.add_typed_action_view(|ctx| SharedObjectsCreationDeniedModal::new(None, ctx));
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_view(
-            &shared_objects_creation_denied_modal,
-            |me, _, event, ctx| match event {
-                SharedObjectsCreationDeniedModalEvent::Close => {
-                    me.current_workspace_state
-                        .is_shared_objects_creation_denied_modal_open = false;
-                    ctx.notify();
-                }
-                SharedObjectsCreationDeniedModalEvent::TeamSettings => {
-                    me.show_settings_with_section(Some(SettingsSection::Teams), ctx);
-                    me.current_workspace_state
-                        .is_shared_objects_creation_denied_modal_open = false;
-                    ctx.notify();
-                }
-            },
-        );
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |me, _, event, ctx| match event {
-            AISettingsChangedEvent::IsAnyAIEnabled { .. }
-            | AISettingsChangedEvent::ShowConversationHistory { .. } => {
-                me.update_left_panel_available_views(ctx);
-                ctx.notify();
-            }
-            AISettingsChangedEvent::IsActiveAIEnabled { .. }
-            | AISettingsChangedEvent::ThinkingDisplayMode { .. }
-            | AISettingsChangedEvent::PromptSubmissionMode { .. }
-            | AISettingsChangedEvent::AutoApproveBypassesCommandDenylist { .. } => {
-                ctx.notify();
-            }
-            AISettingsChangedEvent::ShowAgentNotifications { .. } => {
-                // When agent notifications are turned off, close the mailbox if it's open.
-                if !*AISettings::as_ref(ctx).show_agent_notifications {
-                    me.current_workspace_state.is_notification_mailbox_open = false;
-                }
-                ctx.notify();
-            }
-            _ => (),
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(&OneTimeModalModel::handle(ctx), |me, model, event, ctx| {
-            let OneTimeModalEvent::VisibilityChanged { is_open } = event;
-            if *is_open {
-                // Only trigger modal actions if this is the target window.
-                // The model has already determined which window should show the modal.
-                let model_ref = model.as_ref(ctx);
-                if model_ref.target_window_id() == Some(ctx.window_id()) {
-                    if model_ref.is_oz_launch_modal_open() {
-                        me.open_tab_and_focus_oz_launch_modal(ctx);
-                    } else if model_ref.is_openwarp_launch_modal_open() {
-                        me.focus_openwarp_launch_modal(ctx);
-                    } else if model_ref.is_orchestration_launch_modal_open() {
-                        me.focus_orchestration_launch_modal(ctx);
-                    } else if model_ref.is_agent_cli_launch_modal_open() {
-                        me.focus_agent_cli_launch_modal(ctx);
-                    } else if model_ref.is_auto_handoff_sleep_modal_open() {
-                        me.focus_auto_handoff_sleep_modal(ctx);
-                    } else if model_ref.is_free_ai_removal_modal_open() {
-                        me.focus_free_ai_removal_modal(ctx);
-                    } else if model_ref.is_hoa_onboarding_open() {
-                        me.show_hoa_onboarding_flow(ctx);
-                    } else if model_ref.is_build_plan_migration_modal_open() {
-                        me.focus_build_plan_migration_modal(ctx);
-                    } else if let Some(id) = model_ref.active_feature_intro() {
-                        me.show_feature_intro_modal(id, ctx);
-                    }
-                }
-            }
-            ctx.notify();
-        });
-
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(
-            &crate::workspace::bonus_grant_notification_model::BonusGrantNotificationModel::handle(
-                ctx,
-            ),
-            |me, _, event, ctx| {
-                let BonusGrantNotificationEvent::ShowNotification { message, .. } = event;
-                me.toast_stack.update(ctx, |toast_stack, ctx| {
-                    toast_stack
-                        .add_persistent_toast(DismissibleToast::success(message.clone()), ctx);
-                });
-            },
-        );
 
         let mut ws = Self {
             tabs: Vec::new(),
@@ -3715,8 +2428,6 @@ impl Workspace {
             previous_theme: None,
             settings_pane,
             theme_chooser_view,
-            #[cfg(feature = "agent_runtime")]
-            reward_modal,
             reward_modal_pending: None,
             current_workspace_state: Default::default(),
             previous_workspace_state: None,
@@ -3729,13 +2440,7 @@ impl Workspace {
             pending_session_config_tab_config_chip: false,
             show_session_config_tab_config_chip: false,
             pending_session_config_tab_config_chip_tutorial: None,
-            #[cfg(feature = "agent_runtime")]
-            new_worktree_modal,
             close_session_confirmation_dialog,
-            #[cfg(feature = "agent_runtime")]
-            rewind_confirmation_dialog,
-            #[cfg(feature = "agent_runtime")]
-            delete_conversation_confirmation_dialog,
             resource_center_view,
             command_search_view,
             autoupdate_unable_to_update_banner_dismissed: false,
@@ -3743,37 +2448,13 @@ impl Workspace {
             reauth_banner_dismissed: false,
             settings_file_error,
             settings_error_banner_dismissed: false,
-            #[cfg(feature = "agent_runtime")]
-            ai_assistant_panel,
             should_show_ai_assistant_warm_welcome,
-            #[cfg(feature = "agent_runtime")]
-            ai_assistant_close_warm_welcome_mouse_state_handle: Default::default(),
-            #[cfg(feature = "agent_runtime")]
-            auth_override_warning_modal,
-            #[cfg(feature = "agent_runtime")]
-            suggested_agent_mode_workflow_modal,
-            #[cfg(feature = "agent_runtime")]
-            suggested_rule_modal,
-            #[cfg(feature = "agent_runtime")]
-            build_plan_migration_modal,
-            #[cfg(feature = "agent_runtime")]
-            require_login_modal,
-            #[cfg(feature = "agent_runtime")]
-            workflow_modal,
             theme_creator_modal,
             theme_deletion_modal,
-            #[cfg(feature = "agent_runtime")]
-            import_modal,
             window_id: ctx.window_id(),
             toast_stack,
-            #[cfg(feature = "agent_runtime")]
-            agent_toast_stack,
             update_toast_stack,
             cached_keybindings,
-            #[cfg(feature = "agent_runtime")]
-            prompt_editor_modal,
-            #[cfg(feature = "agent_runtime")]
-            agent_toolbar_editor_modal,
             header_toolbar_editor_modal: Self::build_header_toolbar_editor_modal(ctx),
             header_toolbar_context_menu: Self::build_header_toolbar_context_menu(ctx),
             show_header_toolbar_context_menu: None,
@@ -3783,66 +2464,17 @@ impl Workspace {
             tab_bar_pinned_by_popup: false,
             user_menu,
             native_modal,
-            #[cfg(feature = "agent_runtime")]
-            shared_objects_creation_denied_modal,
             file_upload_sessions: Default::default(),
-            #[cfg(feature = "agent_runtime")]
-            ai_fact_view,
             left_panel_open: false,
             vertical_tabs_panel_open: false,
             vertical_tabs_panel: Default::default(),
             left_panel_view,
             left_panel_views,
-            #[cfg(feature = "agent_runtime")]
-            right_panel_view,
             working_directories_model,
             shown_staging_banner_count: 0,
 
-            #[cfg(target_family = "wasm")]
-            show_wasm_nux_dialog: WasmNUXDialog::should_display(ctx),
-            #[cfg(target_family = "wasm")]
-            wasm_nux_dialog,
-            #[cfg(target_family = "wasm")]
-            open_in_warp_button,
-            #[cfg(target_family = "wasm")]
-            transcript_info_button,
-            #[cfg(target_family = "wasm")]
-            view_cloud_runs_button,
-            #[cfg(target_family = "wasm")]
-            transcript_details_panel,
             tab_fixed_width: None,
-            #[cfg(feature = "agent_runtime")]
-            oz_launch_modal: ModalWithTab {
-                view: oz_launch_view,
-                tab_pane_group_id: None,
-            },
-            #[cfg(feature = "agent_runtime")]
-            openwarp_launch_modal: openwarp_launch_view,
-            #[cfg(feature = "agent_runtime")]
-            orchestration_launch_modal: orchestration_launch_view,
-            #[cfg(feature = "agent_runtime")]
-            agent_cli_launch_modal: agent_cli_launch_view,
-            #[cfg(feature = "agent_runtime")]
-            feature_intro_modal: feature_intro_view,
             feature_intro_tab_pane_group_id: None,
-            #[cfg(feature = "agent_runtime")]
-            auto_handoff_sleep_modal: auto_handoff_sleep_view,
-            #[cfg(feature = "agent_runtime")]
-            enable_auto_reload_modal,
-            #[cfg(feature = "agent_runtime")]
-            agent_management_view,
-            #[cfg(feature = "agent_runtime")]
-            notification_mailbox_view,
-            #[cfg(feature = "agent_runtime")]
-            notification_toast_stack,
-            #[cfg(feature = "agent_runtime")]
-            codex_modal,
-            #[cfg(feature = "agent_runtime")]
-            cloud_agent_capacity_modal,
-            #[cfg(feature = "agent_runtime")]
-            free_ai_removal_modal,
-            #[cfg(feature = "agent_runtime")]
-            prompt_suggestions_unavailable_modal,
             lightbox_view: None,
             hoa_onboarding_flow: None,
             hoa_vtabs_callout_pinned_position: None,
@@ -3861,10 +2493,6 @@ impl Workspace {
             tab_config_action_sidecar_mouse_states: Default::default(),
             remove_tab_config_confirmation_dialog:
                 Self::build_remove_tab_config_confirmation_dialog(ctx),
-            #[cfg(feature = "agent_runtime")]
-            handoff_environment_creation_modal: None,
-            #[cfg(feature = "agent_runtime")]
-            create_auth_secret_modal: None,
         };
 
         ws.configure_new_workspace(workspace_setting, ctx);
@@ -3889,12 +2517,6 @@ impl Workspace {
         self.palette.clone()
     }
 
-    #[cfg(any(test, feature = "integration_tests"))]
-    #[cfg(feature = "agent_runtime")]
-    pub fn ai_fact_view(&self) -> ViewHandle<AIFactView> {
-        self.ai_fact_view.clone()
-    }
-
     fn handle_task_status_reset(&mut self, pane_group_id: EntityId, ctx: &mut ViewContext<Self>) {
         // Re-render the workspace so the tab indicator picks up the new state.
         let has_tab = self
@@ -3902,120 +2524,6 @@ impl Workspace {
             .iter()
             .any(|tab| tab.pane_group.id() == pane_group_id);
         if has_tab {
-            ctx.notify();
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_agent_management_event(
-        &mut self,
-        _handle: ModelHandle<AgentNotificationsModel>,
-        event: &AgentManagementEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Only process events for the active window.
-        if ctx
-            .windows()
-            .active_window()
-            .is_none_or(|id| id != ctx.window_id())
-        {
-            return;
-        }
-
-        match event {
-            AgentManagementEvent::ConversationNeedsAttention {
-                window_id: source_window_id,
-                tab_index,
-                terminal_view_id,
-                conversation_id,
-            } => {
-                if FeatureFlag::HOANotifications.is_enabled() {
-                    return;
-                }
-
-                let history_model = BlocklistAIHistoryModel::as_ref(ctx);
-                let Some(conversation) = history_model.conversation(conversation_id) else {
-                    return;
-                };
-
-                let Some(latest_query) = conversation
-                    .latest_user_query()
-                    .map(|latest_query| latest_query.to_owned())
-                else {
-                    return;
-                };
-                let icon = conversation.status().render_icon(Appearance::as_ref(ctx));
-
-                self.agent_toast_stack
-                    .update(ctx, |agent_toast_stack, ctx| {
-                        let toast = AgentToast::new(
-                            latest_query,
-                            icon,
-                            *source_window_id,
-                            *tab_index,
-                            *terminal_view_id,
-                        );
-                        agent_toast_stack.add_toast(toast.clone(), ctx)
-                    });
-                ctx.notify();
-            }
-            AgentManagementEvent::NotificationAdded { .. }
-            | AgentManagementEvent::NotificationUpdated
-            | AgentManagementEvent::AllNotificationsMarkedRead => {
-                // Re-render so the vertical tabs panel can update unread-activity dots.
-                ctx.notify();
-            }
-        }
-    }
-
-    /// Handles updating the tab status when an agent task status changes.
-    #[cfg(feature = "agent_runtime")]
-    fn handle_history_model_event(
-        &mut self,
-        _: ModelHandle<BlocklistAIHistoryModel>,
-        event: &BlocklistAIHistoryEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        #[cfg(target_family = "wasm")]
-        if self
-            .current_workspace_state
-            .is_transcript_details_panel_open
-        {
-            let focused_terminal_view_id = self
-                .active_tab_pane_group()
-                .as_ref(ctx)
-                .focused_session_view(ctx)
-                .map(|view| view.id());
-
-            let is_relevant_update = matches!(
-                event,
-                BlocklistAIHistoryEvent::SetActiveConversation { .. }
-                    | BlocklistAIHistoryEvent::UpdatedConversationTitle { .. }
-                    | BlocklistAIHistoryEvent::UpdatedConversationMetadata { .. }
-                    | BlocklistAIHistoryEvent::RestoredConversations { .. }
-                    | BlocklistAIHistoryEvent::UpdatedConversationArtifacts { .. }
-                    | BlocklistAIHistoryEvent::UpdatedConversationStatus { .. }
-                    | BlocklistAIHistoryEvent::UpdatedStreamingExchange { .. }
-            );
-
-            if is_relevant_update
-                && event.terminal_surface_id().is_some_and(|event_id| {
-                    focused_terminal_view_id.is_some_and(|id| id == event_id)
-                })
-            {
-                self.update_transcript_details_panel_data(ctx);
-                ctx.notify();
-            }
-        }
-
-        if matches!(
-            event,
-            BlocklistAIHistoryEvent::UpdatedConversationStatus { .. }
-        ) {
-            ctx.notify();
-        }
-
-        if self.agent_conversation_event_affects_vertical_tabs(event, ctx) {
             ctx.notify();
         }
     }
@@ -4052,24 +2560,6 @@ impl Workspace {
         ) && event.terminal_surface_id().is_some_and(|terminal_view_id| {
             self.workspace_contains_terminal_view(terminal_view_id, ctx)
         })
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_cli_agent_sessions_event(
-        &mut self,
-        event: &CLIAgentSessionsModelEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if matches!(
-            event,
-            CLIAgentSessionsModelEvent::Started { .. }
-                | CLIAgentSessionsModelEvent::StatusChanged { .. }
-                | CLIAgentSessionsModelEvent::Ended { .. }
-                | CLIAgentSessionsModelEvent::SessionUpdated { .. }
-        ) && self.workspace_contains_terminal_view(event.terminal_view_id(), ctx)
-        {
-            ctx.notify();
-        }
     }
 
     /// Handle session settings changes.
@@ -4361,32 +2851,15 @@ impl Workspace {
                 self.check_and_trigger_onboarding(ctx);
             }
             NewWorkspaceSource::SharedSessionAsViewer { session_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&session_id,);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Generic session link: ambient-ness (if any) is discovered at SessionJoined.
-                        self.add_tab_for_joining_shared_session(session_id, false, ctx);
-                    }
-                }
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     self.configure_empty_workspace(None, None, ctx);
                 }
             }
             NewWorkspaceSource::FromCloudConversationId { conversation_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&conversation_id,);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_cloud_conversation_from_server_token(conversation_id, ctx);
-                    }
-                }
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     self.configure_empty_workspace(None, None, ctx);
                 }
@@ -4395,51 +2868,14 @@ impl Workspace {
                 options,
                 initial_query,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&initial_query, &options);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.add_tab_with_pane_layout(
-                            PanesLayout::SingleTerminal(options),
-                            Arc::new(HashMap::new()),
-                            None,
-                            ctx,
-                        );
-                        // Enter agent mode with the environment creation query.
-                        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                            pane_group.start_agent_mode_in_new_pane(
-                                initial_query.as_deref(),
-                                None,
-                                ctx,
-                            );
-                        });
-                        self.check_and_trigger_onboarding(ctx);
-                    }
-                }
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     self.configure_empty_workspace(None, None, ctx);
                 }
             }
             NewWorkspaceSource::AmbientAgent => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.add_tab_with_pane_layout(
-                            PanesLayout::AmbientAgent,
-                            Arc::new(HashMap::new()),
-                            None,
-                            ctx,
-                        );
-                        self.check_and_trigger_onboarding(ctx);
-                    }
-                }
-                #[cfg(not(feature = "agent_runtime"))]
-                {
-                    self.configure_empty_workspace(None, None, ctx);
-                }
+                self.configure_empty_workspace(None, None, ctx);
             }
             NewWorkspaceSource::TeamSwitched { .. } => {
                 self.configure_empty_workspace(
@@ -4455,17 +2891,8 @@ impl Workspace {
                 self.add_tab_for_cloud_notebook(id, &settings, ctx);
             }
             NewWorkspaceSource::WorkflowById { id, settings } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&id, &settings);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_workflow_from_intent(id, &settings, ctx);
-                    }
-                }
             }
-            #[cfg(feature = "local_fs")]
             NewWorkspaceSource::TransferredTab {
                 tab_color,
                 custom_title,
@@ -4475,40 +2902,8 @@ impl Workspace {
                 is_tab_drag_preview,
                 ..
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&is_right_panel_maximized, &right_panel_open);
 
-                self.set_is_tab_drag_preview(is_tab_drag_preview);
-                self.add_tab_with_pane_layout(
-                    Default::default(),
-                    Arc::new(HashMap::new()),
-                    custom_title,
-                    ctx,
-                );
-                if let (Some(color), Some(tab)) = (tab_color, self.tabs.last_mut()) {
-                    tab.selected_color = SelectedTabColor::Color(color);
-                }
-                if self.left_panel_visibility_across_tabs_enabled(ctx) {
-                    self.left_panel_open = left_panel_open;
-                }
-                #[cfg(feature = "agent_runtime")]
-                if right_panel_open {
-                    #[cfg(feature = "agent_runtime")]
-                    self.right_panel_view.update(ctx, |rp, ctx| {
-                        rp.set_maximized(is_right_panel_maximized, ctx);
-                    });
-                    self.setup_code_review_panel(None, ctx);
-                }
-                self.pending_pane_group_transfer = true;
-            }
-            #[cfg(not(feature = "local_fs"))]
-            NewWorkspaceSource::TransferredTab {
-                tab_color,
-                custom_title,
-                left_panel_open,
-                is_tab_drag_preview,
-                ..
-            } => {
                 self.set_is_tab_drag_preview(is_tab_drag_preview);
                 self.add_tab_with_pane_layout(
                     Default::default(),
@@ -4573,20 +2968,10 @@ impl Workspace {
             | NewWorkspaceSource::AmbientAgent
             | NewWorkspaceSource::TeamSwitched { .. }
             | NewWorkspaceSource::NotebookFromFilePath { .. } => should_default_open,
-            #[cfg(not(target_family = "wasm"))]
             NewWorkspaceSource::SharedSessionAsViewer { .. }
             | NewWorkspaceSource::FromCloudConversationId { .. }
             | NewWorkspaceSource::NotebookById { .. }
             | NewWorkspaceSource::WorkflowById { .. } => should_default_open,
-            #[cfg(target_family = "wasm")]
-            NewWorkspaceSource::SharedSessionAsViewer { .. }
-            | NewWorkspaceSource::FromCloudConversationId { .. }
-            | NewWorkspaceSource::NotebookById { .. }
-            | NewWorkspaceSource::WorkflowById { .. } => {
-                // Web opens these as single-purpose views without exposed multi-tab UI, so keep
-                // the tabs panel closed even though native windows still expose workspace chrome.
-                false
-            }
         }
     }
 
@@ -4596,9 +2981,7 @@ impl Workspace {
         left_panel_snapshot: &LeftPanelSnapshot,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         pane_group.update(ctx, |pg, ctx| {
             pg.set_left_panel_open(true, ctx);
         });
@@ -4633,31 +3016,6 @@ impl Workspace {
         right_panel_snapshot: &RightPanelSnapshot,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if cfg!(feature = "warp_lite") {
-                return;
-            }
-            pane_group.update(ctx, |pg, _| {
-                pg.right_panel_open = true;
-                pg.is_right_panel_maximized = right_panel_snapshot.is_maximized;
-            });
-
-            let resizable = ResizableData::handle(ctx);
-            if let Some(modal_sizes) = resizable.as_ref(ctx).get_all_handles(self.window_id)
-                && let Ok(mut handle) = modal_sizes.right_panel_width.lock()
-            {
-                handle.set_size(right_panel_snapshot.width as f32);
-            }
-
-            self.right_panel_view.update(ctx, |rp, ctx| {
-                rp.set_active_pane_group(pane_group.clone(), &self.working_directories_model, ctx);
-                rp.set_maximized(right_panel_snapshot.is_maximized, ctx);
-            });
-
-            ctx.notify();
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = right_panel_snapshot;
             pane_group.update(ctx, |pg, _| {
@@ -4674,86 +3032,6 @@ impl Workspace {
         shell: Option<AvailableShell>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let show_warp_home = !ContextFlag::CreateNewSession.is_enabled();
-            let mut placeholder_pane = None;
-            let open_warp_drive = if !show_warp_home {
-                if self.should_trigger_get_started_onboarding(ctx) {
-                    self.trigger_get_started_onboarding(ctx);
-                } else {
-                    self.add_new_session_tab_with_default_mode(
-                        NewSessionSource::Window,
-                        previous_active_window,
-                        shell,
-                        None,  /* ai_conversation */
-                        false, /* hide_homepage */
-                        ctx,
-                    );
-                    self.check_and_trigger_onboarding(ctx);
-                }
-                false
-            } else {
-                let home_pane = super::home::create_home_pane(ctx);
-                placeholder_pane = Some(home_pane.as_pane().id());
-                self.add_tab_from_existing_pane(home_pane, 0, None, ctx);
-
-                // If we can't start a terminal session to run the onboarding flow, show the Warp Home
-                // placeholder along with Warp Drive.
-                true
-            };
-            let initial_tab = self.active_tab_pane_group().clone();
-
-            if open_warp_drive {
-                // We open Warp Drive automatically in two cases:
-                // * The user is new to Warp, and went through the overall onboarding flow
-                // * The user is on the web, so we can't open a terminal session.
-                let initial_load_complete = UpdateManager::as_ref(ctx).initial_load_complete();
-                ctx.spawn(initial_load_complete, move |me, _, ctx| {
-                    // New Warp users can have non-welcome objects if they were directly invited OR if
-                    // linked objects were copied over from an anonymous user.
-                    if CloudModel::as_ref(ctx).has_non_welcome_objects() {
-                        me.open_or_toggle_warp_drive(false, false, ctx);
-
-                        // After opening Warp Drive, if we rendered the Warp Home placeholder panel, replace it with one of
-                        // the user's own objects.
-                        if show_warp_home {
-                            let cloud_model = CloudModel::as_ref(ctx);
-                            let candidate_objects = cloud_model
-                                .cloud_objects()
-                                .filter(|object| {
-                                    !object.is_trashed(cloud_model)
-                                        && object.renders_in_warp_drive()
-                                        && !object.metadata().is_welcome_object
-                                })
-                                .map(|object| object.cloud_object_type_and_id())
-                                .collect_vec();
-                            // Collect into a temporary Vec so that we can create a pane for the first
-                            // supported object.
-                            let target_object_pane = candidate_objects
-                                .into_iter()
-                                .find_map(|object_id| me.create_cloud_object_pane(object_id, ctx));
-
-                            if let Some((target_object_pane, placeholder_pane)) =
-                                target_object_pane.zip(placeholder_pane)
-                            {
-                                initial_tab.update(ctx, |pane_group, ctx| {
-                                    pane_group.add_pane_sibling(
-                                        placeholder_pane,
-                                        Direction::Left,
-                                        target_object_pane,
-                                        true,
-                                        ctx,
-                                    );
-                                    pane_group.close_pane(placeholder_pane, ctx);
-                                });
-                            }
-                        }
-                    }
-                });
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             self.add_new_session_tab_with_default_mode(
                 NewSessionSource::Window,
@@ -4764,308 +3042,6 @@ impl Workspace {
                 ctx,
             );
         }
-    }
-
-    /// Joins a shared session as a viewer in a new tab. `is_ambient_agent` should be `true`
-    /// only when the caller already knows the session is an ambient (cloud) run (the
-    /// attach-to-running path). Generic link joins pass `false`; if such a session turns out
-    /// to be ambient, the ambient view model is created lazily at `SessionJoined`.
-    #[cfg(feature = "agent_runtime")]
-    pub fn add_tab_for_joining_shared_session(
-        &mut self,
-        session_id: SharedSessionId,
-        is_ambient_agent: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let new_pane_group = ctx.add_typed_action_view(|ctx| {
-            PaneGroup::new_for_shared_session_viewer(
-                session_id,
-                self.tips_completed.clone(),
-                self.user_default_shell_unsupported_banner_model_handle
-                    .clone(),
-                self.server_api.clone(),
-                self.model_event_sender.clone(),
-                is_ambient_agent,
-                ctx,
-            )
-        });
-
-        ctx.subscribe_to_view(&new_pane_group, move |me, pane_group, event, ctx| {
-            me.handle_file_tree_event(pane_group, event, ctx)
-        });
-
-        self.tabs.push(TabData::new(new_pane_group));
-        self.activate_tab_internal(self.tab_count() - 1, ctx);
-    }
-
-    /// Opens a cloud conversation by server token.
-    /// If the current user owns or created it, navigate to its open pane or restore it
-    /// into a new tab. Otherwise, open the read-only transcript viewer.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_cloud_conversation_from_server_token(
-        &mut self,
-        server_token: ServerConversationToken,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let history = BlocklistAIHistoryModel::as_ref(ctx);
-        let Some(conversation_id) = history.find_conversation_id_by_server_token(&server_token)
-        else {
-            #[cfg(feature = "agent_runtime")]
-            self.load_cloud_conversation_into_new_transcript_viewer(server_token, None, ctx);
-            return;
-        };
-
-        // Check whether the conversation was started/is owned by by the current user.
-        let user_id = AuthStateProvider::as_ref(ctx).get().user_id();
-        let server_metadata = history.get_server_conversation_metadata(&conversation_id);
-        let conversation_is_owned_by_current_user = match (user_id, server_metadata) {
-            (Some(user_uid), Some(metadata)) => {
-                let is_creator =
-                    metadata.metadata.creator_uid.as_deref() == Some(&*user_uid.to_string());
-                let is_owner = matches!(
-                    metadata.permissions.space,
-                    Owner::User { user_uid: ref owner } if *owner == user_uid
-                );
-                is_creator || is_owner
-            }
-            _ => false,
-        };
-
-        if !conversation_is_owned_by_current_user {
-            #[cfg(feature = "agent_runtime")]
-            self.load_cloud_conversation_into_new_transcript_viewer(server_token, None, ctx);
-            return;
-        }
-
-        match AgentConversationsModel::resolve_open_action(
-            AgentConversationNavigationSubject::ServerToken(server_token.clone()),
-            Some(RestoreConversationLayout::NewTab),
-            ctx,
-        ) {
-            Some(action) => {
-                ctx.dispatch_typed_action_deferred(action);
-            }
-            _ => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.load_cloud_conversation_into_new_transcript_viewer(
-                            server_token,
-                            None,
-                            ctx,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    /// Load the conversation into a transcript viewer in a new tab (with no input/backing shell)
-    #[cfg(feature = "agent_runtime")]
-    pub fn load_cloud_conversation_into_new_transcript_viewer(
-        &mut self,
-        conversation_id: ServerConversationToken,
-        ambient_agent_task_id: Option<AmbientAgentTaskId>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Create the tab immediately with a loading state
-        let new_pane_group = ctx.add_typed_action_view(|ctx| {
-            PaneGroup::new_for_conversation_transcript_viewer_loading(
-                self.tips_completed.clone(),
-                self.user_default_shell_unsupported_banner_model_handle
-                    .clone(),
-                self.server_api.clone(),
-                self.model_event_sender.clone(),
-                ctx,
-            )
-        });
-
-        ctx.subscribe_to_view(&new_pane_group, move |me, pane_group, event, ctx| {
-            me.handle_file_tree_event(pane_group, event, ctx)
-        });
-
-        self.tabs.push(TabData::new(new_pane_group.clone()));
-        let new_tab_index = self.tab_count() - 1;
-        self.tab_mru_order
-            .push(self.tabs[new_tab_index].pane_group.id());
-        self.activate_tab_internal(new_tab_index, ctx);
-
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let server_token = conversation_id;
-        let local_conversation_id =
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, _| {
-                history.get_or_set_canonical_conversation_id_for_server_token(&server_token)
-            });
-
-        ctx.spawn(
-            async move {
-                load_conversation_from_server(local_conversation_id, server_token, ai_client).await
-            },
-            move |me, cloud_conversation, ctx| {
-                let Some(cloud_conversation) = cloud_conversation else {
-                    report_error!("Failed to load conversation from server");
-                    me.toast_stack.update(ctx, |view, ctx| {
-                        let new_toast = DismissibleToast::error(
-                            "Failed to load conversation data.".to_string(),
-                        );
-                        view.add_ephemeral_toast(new_toast, ctx);
-                    });
-                    return;
-                };
-
-                // Update the pane group with the loaded conversation
-                new_pane_group.update(ctx, |pane_group, ctx| {
-                    pane_group.load_data_into_conversation_transcript_viewer(
-                        cloud_conversation,
-                        ambient_agent_task_id,
-                        ctx,
-                    );
-                });
-
-                // Open the transcript details panel by default on WASM (unless on mobile)
-                #[cfg(target_family = "wasm")]
-                {
-                    if !warpui::platform::wasm::is_mobile_device() {
-                        me.current_workspace_state.is_transcript_details_panel_open = true;
-                        me.transcript_info_button.update(ctx, |button, ctx| {
-                            button.set_active(true, ctx);
-                        });
-                    }
-                    me.update_transcript_details_panel_data(ctx);
-                }
-
-                // Refresh the focused conversation state.
-                if me.active_tab_pane_group().id() == new_pane_group.id() {
-                    let focused_terminal_view_id = me
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .active_session_view(ctx)
-                        .map(|view| view.id());
-                    let ambient_agent_task_id =
-                        me.ambient_agent_task_id_for_focused_terminal_view(ctx);
-                    me.notify_terminal_focus_change(
-                        focused_terminal_view_id,
-                        ambient_agent_task_id,
-                        ctx,
-                    );
-                }
-            },
-        );
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_share_session_modal(&mut self, index: usize, ctx: &mut ViewContext<Self>) {
-        // Focus on the clicked tab
-        if index >= self.tab_count() {
-            return;
-        }
-        self.set_active_tab_index(index, ctx);
-
-        // Open the share session modal
-        if let Some(terminal_view) = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .focused_session_view(ctx)
-        {
-            terminal_view.update(ctx, |view, ctx| {
-                view.open_share_session_modal(SharedSessionActionSource::Tab, ctx);
-            });
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn stop_sharing_all_panes_in_tab(
-        &mut self,
-        pane_group: &WeakViewHandle<PaneGroup>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(pane_group) = pane_group.upgrade(ctx) {
-            let shared_views = pane_group.as_ref(ctx).shared_session_view_ids(ctx);
-            for shared_view_id in shared_views {
-                self.stop_sharing_session(&shared_view_id, SharedSessionActionSource::Tab, ctx);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn stop_sharing_session(
-        &mut self,
-        terminal_view_id: &EntityId,
-        source: SharedSessionActionSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        use terminal::shared_session::manager::Manager;
-
-        let manager = Manager::as_ref(ctx);
-        if let Some(terminal_view) = manager.shared_view_by_id(terminal_view_id, ctx) {
-            terminal_view.update(ctx, |view, ctx| {
-                #[cfg(feature = "agent_runtime")]
-                view.stop_sharing_session(source, ctx);
-            });
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn copy_shared_session_link_from_tab(&mut self, tab_index: usize, ctx: &mut ViewContext<Self>) {
-        // Get the pane group for the specified tab
-        let Some(pane_group) = self.tabs.get(tab_index).map(|tab| tab.pane_group.clone()) else {
-            return;
-        };
-
-        // Get the focused terminal view in that tab
-        let Some(terminal_view) = pane_group.as_ref(ctx).focused_session_view(ctx) else {
-            return;
-        };
-
-        // Copy the shared session link from that terminal view
-        terminal_view.update(ctx, |view, ctx| {
-            view.copy_shared_session_link(SharedSessionActionSource::Tab, ctx);
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn subscribe_to_shared_session_manager(ctx: &mut ViewContext<Self>) {
-        use terminal::shared_session::manager::{Manager, ManagerEvent};
-
-        let manager = Manager::handle(ctx);
-        ctx.subscribe_to_model(&manager, move |me, _, event, ctx| {
-            match event {
-                ManagerEvent::StartedShare {
-                    window_id,
-                    session_id,
-                } => {
-                    if *window_id == ctx.window_id() {
-                        me.copy_shared_session_link(session_id, ctx);
-                    }
-                }
-                #[cfg(target_family = "wasm")]
-                ManagerEvent::JoinedSession { view_id, .. } => {
-                    // Check if this session is in the current window and has an ambient agent task
-                    let manager = Manager::as_ref(ctx);
-                    if let Some(terminal_view) = manager.joined_view_by_id(view_id, ctx) {
-                        let task_id = terminal_view
-                            .as_ref(ctx)
-                            .model
-                            .lock()
-                            .ambient_agent_task_id();
-                        if task_id.is_some() {
-                            // Open the details panel for shared ambient agent sessions (unless on mobile)
-                            if !warpui::platform::wasm::is_mobile_device() {
-                                me.current_workspace_state.is_transcript_details_panel_open = true;
-                                me.transcript_info_button.update(ctx, |button, ctx| {
-                                    button.set_active(true, ctx);
-                                });
-                            }
-                            me.update_transcript_details_panel_data(ctx);
-                        }
-                    }
-                }
-                #[cfg(not(target_family = "wasm"))]
-                ManagerEvent::JoinedSession { .. } => {}
-                _ => {}
-            }
-            ctx.notify();
-        });
     }
 
     fn copy_shared_session_link(
@@ -5109,43 +3085,6 @@ impl Workspace {
             })
     }
 
-    /// Returns the type of simplified WASM tab bar content to display, if any.
-    /// Used to determine whether to show the simplified tab bar layout on WASM.
-    #[cfg(target_family = "wasm")]
-    fn get_simplified_wasm_tab_bar_content(
-        &self,
-        ctx: &AppContext,
-    ) -> Option<SimplifiedWasmTabBarContent> {
-        let pane_group = self.active_tab_pane_group().as_ref(ctx);
-
-        // Check if focused pane is a terminal with special state
-        if let Some(terminal_view) = pane_group.focused_session_view(ctx) {
-            let model = terminal_view.as_ref(ctx).model.lock();
-
-            // Conversation transcript viewer takes priority
-            if model.is_conversation_transcript_viewer() {
-                return Some(SimplifiedWasmTabBarContent::ConversationTranscript {
-                    task_id: model.ambient_agent_task_id(),
-                });
-            }
-
-            // Check for shared session (viewer or writer)
-            if model.shared_session_status().is_sharer_or_viewer() {
-                return Some(SimplifiedWasmTabBarContent::SharedSession {
-                    task_id: model.ambient_agent_task_id(),
-                });
-            }
-        }
-
-        // Check if focused pane is a Warp Drive object
-        let focused_pane_id = pane_group.focused_pane_id(ctx);
-        if focused_pane_id.is_warp_drive_object_pane() {
-            return Some(SimplifiedWasmTabBarContent::WarpDriveObject);
-        }
-
-        None
-    }
-
     pub fn check_for_changelog(
         &self,
         request_type: ChangelogRequestType,
@@ -5157,23 +3096,12 @@ impl Workspace {
         });
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn dismiss_ai_assistant_warm_welcome(&mut self, ctx: &mut ViewContext<Self>) {
-        self.should_show_ai_assistant_warm_welcome = false;
-        let _ = ctx.private_user_preferences().write_value(
-            settings::DISMISSED_AI_ASSISTANT_WELCOME_KEY,
-            true.to_string(),
-        );
-        ctx.notify();
-    }
-
     /// Add and focus a new terminal pane in AI mode in a new tab.
     fn add_terminal_tab_in_ai_mode(
         &mut self,
         zero_state_prompt_suggestion_type: Option<ZeroStatePromptSuggestionType>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&zero_state_prompt_suggestion_type,);
 
         self.add_new_session_tab_internal_with_default_session_mode_behavior(
@@ -5186,11 +3114,7 @@ impl Workspace {
             ctx,
         );
         self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            #[cfg(not(feature = "agent_runtime"))]
             let _ = (&ctx, &pane_group);
-
-            #[cfg(feature = "agent_runtime")]
-            pane_group.start_agent_mode_in_new_pane(None, zero_state_prompt_suggestion_type, ctx);
         });
     }
 
@@ -5201,95 +3125,11 @@ impl Workspace {
         zero_state_prompt_suggestion_type: Option<ZeroStatePromptSuggestionType>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&zero_state_prompt_suggestion_type,);
 
         self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            #[cfg(not(feature = "agent_runtime"))]
             let _ = (&ctx, &pane_group);
-
-            #[cfg(feature = "agent_runtime")]
-            pane_group.add_terminal_pane_in_agent_mode(
-                None,
-                zero_state_prompt_suggestion_type,
-                ctx,
-            );
         });
-    }
-
-    /// Add a new terminal tab and enter the agent view with a new conversation.
-    #[cfg(feature = "agent_runtime")]
-    fn add_terminal_tab_with_new_agent_view(&mut self, ctx: &mut ViewContext<Self>) {
-        let was_left_panel_open = self.active_tab_pane_group().as_ref(ctx).left_panel_open;
-        self.add_new_session_tab_internal_with_default_session_mode_behavior(
-            NewSessionSource::Tab,
-            Some(ctx.window_id()),
-            None,
-            None,
-            false,
-            DefaultSessionModeBehavior::Ignore,
-            ctx,
-        );
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            if was_left_panel_open {
-                pane_group.set_left_panel_open(true, ctx);
-            }
-            if let Some(terminal_view) = pane_group.active_session_view(ctx) {
-                terminal_view.update(ctx, |view, ctx| {
-                    view.enter_agent_view_for_new_conversation(
-                        None,
-                        AgentViewEntryOrigin::ConversationListView,
-                        ctx,
-                    );
-                });
-            }
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn toggle_ai_assistant_panel(&mut self, ctx: &mut ViewContext<Self>) {
-        // Now that the user has interacted with the panel, we can close
-        // the dialogue and mark it as dismissed.
-        if self.should_show_ai_assistant_warm_welcome {
-            self.dismiss_ai_assistant_warm_welcome(ctx);
-        }
-
-        self.tips_completed.update(ctx, |tips_completed, ctx| {
-            mark_feature_used_and_write_to_user_defaults(
-                Tip::Action(TipAction::WarpAI),
-                tips_completed,
-                ctx,
-            );
-            ctx.notify();
-        });
-
-        // The panel is already open and no models are open, so just refocus the panel.
-        // If there is a modal open, it would sit above the Warp AI panel and we would end up
-        // focusing the Warp AI panel _behind_ the floating modal. Instead, we opt for the normal
-        // toggle behavior which will close the current modal view and then toggle Warp AI.
-        if self.current_workspace_state.is_ai_assistant_panel_open
-            && !self.is_ai_assistant_focused(ctx)
-            && !self.current_workspace_state.is_any_modal_open(ctx)
-        {
-            ctx.focus(&self.ai_assistant_panel);
-            return;
-        }
-
-        // Otherwise, open / close the panel accordingly.
-        self.current_workspace_state.is_ai_assistant_panel_open =
-            !self.current_workspace_state.is_ai_assistant_panel_open;
-
-        // Close any other modals that could be floating on top of the Warp AI panel.
-        self.current_workspace_state.close_all_modals();
-
-        if self.current_workspace_state.is_ai_assistant_panel_open {
-            // Close the resource center panel if we open the AI Assistant panel.
-            self.current_workspace_state.is_resource_center_open = false;
-            ctx.focus(&self.ai_assistant_panel);
-        } else {
-            self.focus_active_tab(ctx);
-        }
-        ctx.notify();
     }
 
     /// Sets focused to the index of either the selected object or the first item in WD
@@ -5309,18 +3149,9 @@ impl Workspace {
         &self,
         app: &AppContext,
     ) -> impl Future<Output = ()> + use<> {
-        #[cfg(feature = "warp_lite")]
         {
             let _ = app;
             std::future::ready(())
-        }
-        #[cfg(not(feature = "warp_lite"))]
-        {
-            self.left_panel_view
-                .as_ref(app)
-                .warp_drive_view()
-                .as_ref(app)
-                .has_warp_drive_initialized_sections(app)
         }
     }
 
@@ -5332,11 +3163,6 @@ impl Workspace {
     }
 
     fn is_ai_assistant_focused(&self, ctx: &mut AppContext) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            self.ai_assistant_panel.is_self_or_child_focused(ctx)
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             false
@@ -5356,24 +3182,10 @@ impl Workspace {
             return FocusRegion::RightPanel;
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.ai_assistant_panel.is_self_or_child_focused(app)
-                || self.resource_center_view.is_self_or_child_focused(app)
-            {
-                return FocusRegion::RightPanel;
-            }
-        }
-
         FocusRegion::Other
     }
 
     fn is_code_review_panel_focused(&self, ctx: &mut AppContext) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            self.right_panel_view.is_self_or_child_focused(ctx)
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             false
@@ -5385,18 +3197,9 @@ impl Workspace {
     }
 
     fn has_right_region(&self, app: &AppContext) -> bool {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&app,);
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            let group = self.active_tab_pane_group().as_ref(app);
-            group.right_panel_open || self.current_workspace_state.is_right_panel_open()
-        }
-        #[cfg(not(feature = "agent_runtime"))]
-        {
-            self.current_workspace_state.is_right_panel_open()
-        }
+        { self.current_workspace_state.is_right_panel_open() }
     }
 
     fn focus_next_pane_in_group(&mut self, ctx: &mut ViewContext<Self>) -> bool {
@@ -5429,19 +3232,9 @@ impl Workspace {
 
     fn focus_right_region_entry(&mut self, ctx: &mut ViewContext<Self>) {
         let group = self.active_tab_pane_group().as_ref(ctx);
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&group,);
 
-        #[cfg(feature = "agent_runtime")]
-        if group.right_panel_open {
-            ctx.focus(&self.right_panel_view);
-            return;
-        }
         if self.current_workspace_state.is_ai_assistant_panel_open {
-            #[cfg(feature = "agent_runtime")]
-            {
-                ctx.focus(&self.ai_assistant_panel);
-            }
         } else if self.current_workspace_state.is_resource_center_open {
             ctx.focus(&self.resource_center_view);
         }
@@ -5580,10 +3373,6 @@ impl Workspace {
             } else if self.is_theme_chooser_open() {
                 ctx.focus(&self.theme_chooser_view);
             } else if self.current_workspace_state.is_ai_assistant_panel_open {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    ctx.focus(&self.ai_assistant_panel);
-                }
             } else if self.current_workspace_state.is_resource_center_open {
                 ctx.focus(&self.resource_center_view);
             }
@@ -5599,10 +3388,6 @@ impl Workspace {
             if self.current_workspace_state.is_right_panel_open() {
                 self.set_selected_object(None, ctx);
                 if self.current_workspace_state.is_ai_assistant_panel_open {
-                    #[cfg(feature = "agent_runtime")]
-                    {
-                        ctx.focus(&self.ai_assistant_panel);
-                    }
                 } else if self.current_workspace_state.is_resource_center_open {
                     ctx.focus(&self.resource_center_view);
                 }
@@ -5614,10 +3399,6 @@ impl Workspace {
         else if self.theme_chooser_view.is_self_or_child_focused(ctx) {
             if self.current_workspace_state.is_right_panel_open() {
                 if self.current_workspace_state.is_ai_assistant_panel_open {
-                    #[cfg(feature = "agent_runtime")]
-                    {
-                        ctx.focus(&self.ai_assistant_panel);
-                    }
                 } else if self.current_workspace_state.is_resource_center_open {
                     ctx.focus(&self.resource_center_view);
                 }
@@ -5636,10 +3417,6 @@ impl Workspace {
         // Starts from terminal
         if self.active_tab_pane_group().is_self_or_child_focused(ctx) {
             if self.current_workspace_state.is_ai_assistant_panel_open {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    ctx.focus(&self.ai_assistant_panel);
-                }
             } else if self.current_workspace_state.is_resource_center_open {
                 ctx.focus(&self.resource_center_view);
             } else if self.current_workspace_state.is_warp_drive_open {
@@ -5775,40 +3552,6 @@ impl Workspace {
         task_id: AmbientAgentTaskId,
         ctx: &AppContext,
     ) -> Option<(usize, PaneViewLocator)> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            // First, check ActiveAgentViewsModel for the terminal view that has this task registered.
-            // This is the authoritative source since it's updated when the session is joined.
-            let active_terminal_view_id =
-                ActiveAgentViewsModel::as_ref(ctx).get_terminal_view_id_for_ambient_task(task_id);
-
-            self.tabs.iter().enumerate().find_map(|(index, tab)| {
-                let pane_group = tab.pane_group.as_ref(ctx);
-                let pane_id = pane_group.visible_pane_ids().into_iter().find(|pane_id| {
-                    pane_group
-                        .terminal_view_from_pane_id(*pane_id, ctx)
-                        .is_some_and(|tv| {
-                            // Check if this is the terminal view registered in ActiveAgentViewsModel
-                            if active_terminal_view_id == Some(tv.id()) {
-                                return true;
-                            }
-                            // Fall back to checking the terminal view directly.
-                            tv.as_ref(ctx).ambient_agent_task_id_for_details_panel(ctx)
-                                == Some(task_id)
-                        })
-                });
-                pane_id.map(|pane_id| {
-                    (
-                        index,
-                        PaneViewLocator {
-                            pane_group_id: tab.pane_group.id(),
-                            pane_id,
-                        },
-                    )
-                })
-            })
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (task_id, ctx);
             None
@@ -5838,16 +3581,6 @@ impl Workspace {
     pub fn active_tab_pane_group(&self) -> &ViewHandle<PaneGroup> {
         self.get_pane_group_view(self.active_tab_index)
             .expect("Active tab index entry should exist")
-    }
-
-    /// Attempts to get selected text from the focused pane.
-    /// Returns None if there is no selection, multiple selections, or an empty selection.
-    /// Supports code, notebook, AI document, and terminal panes.
-    #[cfg(not(feature = "warp_lite"))]
-    fn get_selected_text_from_focused_view(&self, ctx: &AppContext) -> Option<String> {
-        self.active_tab_pane_group()
-            .as_ref(ctx)
-            .selected_text_from_focused_pane(ctx)
     }
 
     /// This is meant to be dispatched directly by actions.
@@ -5924,27 +3657,6 @@ impl Workspace {
         ambient_agent_task_id: Option<AmbientAgentTaskId>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let window_id = ctx.window_id();
-            ActiveAgentViewsModel::handle(ctx).update(ctx, |model, ctx| {
-                model.handle_pane_focus_change(
-                    window_id,
-                    focused_terminal_view_id,
-                    ambient_agent_task_id,
-                    ctx,
-                );
-            });
-            if let Some(terminal_view_id) = focused_terminal_view_id {
-                let is_active_window = ctx.windows().active_window() == Some(ctx.window_id());
-                if is_active_window {
-                    AgentNotificationsModel::handle(ctx).update(ctx, |model, ctx| {
-                        model.mark_items_from_terminal_view_read(terminal_view_id, ctx);
-                    });
-                }
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (focused_terminal_view_id, ambient_agent_task_id, ctx);
         }
@@ -5986,21 +3698,11 @@ impl Workspace {
         }
 
         let left_active_pane_group = self.active_tab_pane_group().clone();
-        #[cfg(feature = "agent_runtime")]
-        let right_active_pane_group = self.active_tab_pane_group().clone();
         let working_directories_model = self.working_directories_model.clone();
 
         self.left_panel_view.update(ctx, |left_panel, ctx| {
             left_panel.set_active_pane_group(
                 left_active_pane_group,
-                &working_directories_model,
-                ctx,
-            );
-        });
-        #[cfg(feature = "agent_runtime")]
-        self.right_panel_view.update(ctx, |right_pane, ctx| {
-            right_pane.set_active_pane_group(
-                right_active_pane_group,
                 &working_directories_model,
                 ctx,
             );
@@ -6499,91 +4201,6 @@ impl Workspace {
         }
     }
 
-    /// Handle the close event from the reward modal
-    #[cfg(feature = "agent_runtime")]
-    fn handle_reward_modal_event(&mut self, event: &ModalEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            ModalEvent::Close => {
-                self.current_workspace_state.is_reward_modal_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_suggested_agent_mode_workflow_modal_event(
-        &mut self,
-        event: &SuggestedAgentModeWorkflowModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            SuggestedAgentModeWorkflowModalEvent::Close
-            | SuggestedAgentModeWorkflowModalEvent::WorkflowCreated => {
-                self.current_workspace_state
-                    .is_suggested_agent_mode_workflow_modal_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-            SuggestedAgentModeWorkflowModalEvent::RunWorkflow {
-                workflow,
-                source,
-                argument_override,
-                workflow_selection_source,
-            } => {
-                self.run_workflow_in_active_input(
-                    workflow,
-                    *source.clone(),
-                    *workflow_selection_source,
-                    argument_override.clone(),
-                    TerminalSessionFallbackBehavior::default(),
-                    ctx,
-                );
-            }
-        }
-    }
-
-    /// Handle the call-to-action event from the reward modal view
-    #[cfg(feature = "agent_runtime")]
-    fn handle_reward_view_event(&mut self, event: &RewardEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            RewardEvent::OpenThemePicker => {
-                self.current_workspace_state.is_reward_modal_open = false;
-                self.show_theme_chooser_for_active_theme(ctx);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_prompt_editor_modal_event(
-        &mut self,
-        event: &PromptEditorModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            PromptEditorModalEvent::Close => {
-                self.current_workspace_state.is_prompt_editor_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_agent_toolbar_editor_modal_event(
-        &mut self,
-        event: &AgentToolbarEditorEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AgentToolbarEditorEvent::Close => {
-                self.current_workspace_state.is_agent_toolbar_editor_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
     fn build_header_toolbar_editor_modal(
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<HeaderToolbarEditorModal> {
@@ -6645,18 +4262,8 @@ impl Workspace {
         } else {
             PanelPosition::Right
         };
-        #[cfg(feature = "agent_runtime")]
-        let code_review_position = if left_items.contains(&HeaderToolbarItemKind::CodeReview) {
-            PanelPosition::Left
-        } else {
-            PanelPosition::Right
-        };
         self.left_panel_view.update(ctx, |view, ctx| {
             view.set_panel_position(tools_position, ctx);
-        });
-        #[cfg(feature = "agent_runtime")]
-        self.right_panel_view.update(ctx, |view, ctx| {
-            view.set_panel_position(code_review_position, ctx);
         });
     }
 
@@ -6834,101 +4441,6 @@ impl Workspace {
         ctx.focus(&self.header_toolbar_editor_modal);
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn handle_ai_fact_view_event(&mut self, event: &AIFactViewEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            AIFactViewEvent::OpenSettings => {
-                self.show_settings_with_section(Some(SettingsSection::WarpAgent), ctx);
-            }
-            #[allow(unused_variables)]
-            AIFactViewEvent::OpenFile(location) => {
-                #[cfg(feature = "local_fs")]
-                {
-                    match location {
-                        LocalOrRemotePath::Local(path) => {
-                            let settings = EditorSettings::as_ref(ctx);
-                            let target = resolve_file_target_with_editor_choice(
-                                path,
-                                *settings.open_file_editor,
-                                *settings.prefer_markdown_viewer,
-                                *settings.open_file_layout,
-                                None,
-                            );
-                            self.open_file_with_target(
-                                path.clone(),
-                                target,
-                                None,
-                                CodeSource::ProjectRules {
-                                    location: location.clone(),
-                                },
-                                ctx,
-                            );
-                        }
-                        LocalOrRemotePath::Remote(_) => {
-                            self.open_code(
-                                CodeSource::ProjectRules {
-                                    location: location.clone(),
-                                },
-                                EditorLayout::SplitPane,
-                                None,
-                                false,
-                                &[],
-                                ctx,
-                            );
-                        }
-                    }
-                }
-            }
-            AIFactViewEvent::InitializeProject(path) => {
-                let active_terminal_view = self
-                    .active_tab_pane_group()
-                    .as_ref(ctx)
-                    .active_session_view(ctx);
-
-                if let Some(terminal_view) = active_terminal_view {
-                    terminal_view.update(ctx, |terminal_view, ctx| {
-                        terminal_view.open_repo_folder(
-                            path.to_string_lossy().to_string(),
-                            true,
-                            ctx,
-                        );
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_agent_management_view_event(
-        &mut self,
-        event: &AgentManagementViewEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AgentManagementViewEvent::OpenNewTabAndRunWorkflow(workflow) => {
-                self.add_terminal_tab(false, ctx);
-                self.run_workflow_in_active_input(
-                    workflow,
-                    WorkflowSource::App,
-                    WorkflowSelectionSource::Undefined,
-                    None,
-                    TerminalSessionFallbackBehavior::default(),
-                    ctx,
-                );
-            }
-            AgentManagementViewEvent::OpenPlanNotebook { notebook_uid } => {
-                self.open_notebook(
-                    &NotebookSource::Existing((*notebook_uid).into()),
-                    &OpenWarpDriveObjectSettings::default(),
-                    ctx,
-                    false,
-                );
-            }
-        }
-    }
-
-    #[cfg(feature = "local_fs")]
     fn get_active_session(&self, ctx: &mut ViewContext<Self>) -> Option<Arc<Session>> {
         let pane_group = self.active_tab_pane_group();
         pane_group
@@ -6946,18 +4458,6 @@ impl Workspace {
             })
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    pub fn open_file_with_target(
-        &mut self,
-        _path: PathBuf,
-        _target: FileTarget,
-        _line_col: Option<LineAndColumnArg>,
-        _code_source: CodeSource,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-    }
-
-    #[cfg(feature = "local_fs")]
     pub fn open_file_with_target(
         &mut self,
         path: PathBuf,
@@ -6966,7 +4466,6 @@ impl Workspace {
         code_source: CodeSource,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&code_source,);
 
         // Handle directories for CodeEditor(NewTab) target by opening a new terminal tab
@@ -6986,25 +4485,8 @@ impl Workspace {
 
         match target {
             FileTarget::MarkdownViewer(layout) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&layout,);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let session = self.get_active_session(ctx);
-
-                        self.open_file_notebook(
-                            LocalOrRemotePath::Local(path.clone()),
-                            session,
-                            layout,
-                            Some(code_source),
-                            ctx,
-                        );
-                    }
-                }
-
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     crate::util::file::open_file_path_with_editor(
                         line_col,
@@ -7070,18 +4552,8 @@ impl Workspace {
                 crate::util::file::open_file_path_in_external_editor(line_col, path.clone(), ctx);
             }
             FileTarget::CodeEditor(layout) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&layout,);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let open_as_preview = false;
-                        self.open_code(code_source, layout, line_col, open_as_preview, &[], ctx);
-                    }
-                }
-
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     crate::util::file::open_file_path_with_editor(
                         line_col,
@@ -7108,207 +4580,9 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "warp_lite")]
     fn handle_left_panel_event(&mut self, event: &LeftPanelEvent, ctx: &mut ViewContext<Self>) {
         let _ = ctx;
         match *event {}
-    }
-
-    #[cfg(not(feature = "warp_lite"))]
-    fn handle_left_panel_event(&mut self, event: &LeftPanelEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            LeftPanelEvent::FileTree(pane_group_event) => {
-                let pane_group = self.active_tab_pane_group().clone();
-                self.handle_file_tree_event(pane_group, pane_group_event, ctx);
-            }
-            LeftPanelEvent::WarpDrive(drive_event) => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.handle_warp_drive_event(drive_event, ctx);
-                    }
-                }
-            }
-            LeftPanelEvent::OpenFileWithTarget {
-                location,
-                target,
-                line_col,
-            } => {
-                let code_source = CodeSource::FileTree {
-                    location: location.clone(),
-                };
-                match location {
-                    LocalOrRemotePath::Local(path) => {
-                        self.open_file_with_target(
-                            path.clone(),
-                            target.clone(),
-                            *line_col,
-                            code_source,
-                            ctx,
-                        );
-                    }
-                    LocalOrRemotePath::Remote(_) => {
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                #[cfg(feature = "local_fs")]
-                                {
-                                    // Honor a notebook-viewer target (e.g. a remote
-                                    // Jupyter notebook) instead of always opening remote
-                                    // files as raw code in the editor.
-                                    if let FileTarget::MarkdownViewer(layout) = target {
-                                        self.open_file_notebook(
-                                            location.clone(),
-                                            None,
-                                            *layout,
-                                            Some(code_source),
-                                            ctx,
-                                        );
-                                    } else {
-                                        self.open_code(
-                                    code_source,
-                                    crate::util::openable_file_type::EditorLayout::SplitPane,
-                                    *line_col,
-                                    false,
-                                    &[],
-                                    ctx,
-                                );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            LeftPanelEvent::NewConversationInNewTab => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.add_terminal_tab_with_new_agent_view(ctx);
-                    }
-                }
-            }
-            LeftPanelEvent::ShowDeleteConfirmationDialog {
-                conversation_id,
-                conversation_title,
-                terminal_view_id,
-            } => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.show_delete_conversation_confirmation_dialog(
-                            DeleteConversationDialogSource {
-                                conversation_id: *conversation_id,
-                                conversation_title: conversation_title.clone(),
-                                terminal_view_id: *terminal_view_id,
-                            },
-                            ctx,
-                        );
-                    }
-                }
-            }
-            LeftPanelEvent::SignInRequested => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_require_login_modal(AuthViewVariant::RequireLoginCloseable, ctx);
-                        self.require_login_modal.update(ctx, |modal, ctx| {
-                            modal.start_sign_in(ctx);
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_right_panel_event(&mut self, event: RightPanelEvent, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "local_fs")]
-        match event {
-            RightPanelEvent::ToggleMaximize => {
-                self.toggle_right_panel_maximized(ctx);
-            }
-            RightPanelEvent::OpenFileWithTarget {
-                path,
-                target,
-                line_col,
-            } => {
-                // Exit maximized mode so the opened file is visible.
-                if self
-                    .active_tab_pane_group()
-                    .as_ref(ctx)
-                    .is_right_panel_maximized
-                {
-                    self.toggle_right_panel_maximized(ctx);
-                }
-
-                self.open_file_with_target(
-                    path.clone(),
-                    target,
-                    line_col,
-                    CodeSource::Link {
-                        path,
-                        range_start: line_col,
-                        range_end: None,
-                    },
-                    ctx,
-                );
-            }
-            RightPanelEvent::OpenFileInNewTab {
-                path,
-                line_and_column,
-            } => match path {
-                LocalOrRemotePath::Local(path) => {
-                    #[cfg(feature = "agent_runtime")]
-                    {
-                        {
-                            self.add_tab_for_code_file(path, line_and_column, ctx);
-                        }
-                    }
-                }
-                path @ LocalOrRemotePath::Remote(_) => {
-                    #[cfg(feature = "agent_runtime")]
-                    {
-                        {
-                            self.open_code(
-                                CodeSource::FileTree { location: path },
-                                EditorLayout::NewTab,
-                                line_and_column,
-                                false,
-                                &[],
-                                ctx,
-                            );
-                        }
-                    }
-                }
-            },
-            #[cfg(not(target_family = "wasm"))]
-            RightPanelEvent::OpenLspLogs { log_path } => {
-                self.open_lsp_logs(&log_path, ctx);
-            }
-        }
-        #[cfg(not(feature = "local_fs"))]
-        let _ = (event, ctx);
-    }
-
-    /// Show the referral reward modal page, informing the user they have earned a theme reward
-    #[cfg(feature = "agent_runtime")]
-    fn show_reward_modal(&mut self, kind: RewardKind, ctx: &mut ViewContext<Self>) {
-        // For certain context, like landing on a shared session, we don't want to show the reward modal
-        // or side panel.
-        if !ContextFlag::ShowRewardModal.is_enabled() {
-            return;
-        }
-        self.reward_modal.update(ctx, |modal, modal_ctx| {
-            modal.body().update(modal_ctx, |view, view_ctx| {
-                view.update_reward_kind(kind, view_ctx);
-            });
-        });
-
-        ctx.focus(&self.reward_modal);
-        self.reward_modal_pending = None;
-        self.current_workspace_state.is_reward_modal_open = true;
-        ctx.notify();
     }
 
     fn join_slack(&mut self, ctx: &mut ViewContext<Self>) {
@@ -7342,7 +4616,6 @@ impl Workspace {
         ctx.open_url(&links::feedback_form_url());
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn view_logs(&mut self, ctx: &mut ViewContext<Self>) {
         ctx.spawn(
             async { tokio::task::spawn_blocking(warp_logging::create_log_bundle_zip).await },
@@ -7373,16 +4646,6 @@ impl Workspace {
     fn copy_version(&mut self, version: &str, ctx: &mut ViewContext<Self>) {
         ctx.clipboard()
             .write(ClipboardContent::plain_text(version.to_string()));
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn export_all_warp_drive_objects(&mut self, ctx: &mut ViewContext<Self>) {
-        let window_id = ctx.window_id();
-        let cloud_model = CloudModel::as_ref(ctx);
-        let exportable_objects = cloud_model.get_all_exportable_object_ids();
-        ExportManager::handle(ctx).update(ctx, move |export_manager, ctx| {
-            export_manager.export(window_id, &exportable_objects, ctx);
-        });
     }
 
     /// Builds the unified new-session menu items
@@ -7429,7 +4692,6 @@ impl Workspace {
                 }
                 menu_items.push(terminal_item.into_item());
 
-                #[cfg(feature = "local_tty")]
                 if FeatureFlag::ShellSelector.is_enabled() {
                     AvailableShells::handle(ctx).read(ctx, |model, _| {
                         for shell in model.get_available_shells() {
@@ -7507,7 +4769,7 @@ impl Workspace {
 
             for tab_config in tab_configs {
                 let is_worktree = tab_config.is_worktree();
-                if cfg!(feature = "warp_lite") && is_worktree {
+                if true && is_worktree {
                     continue;
                 }
                 let icon = if is_worktree {
@@ -7546,12 +4808,6 @@ impl Workspace {
         // 5. Separator + worktree config entry + new tab config
         if FeatureFlag::TabConfigs.is_enabled() {
             menu_items.push(MenuItem::Separator);
-            #[cfg(not(feature = "warp_lite"))]
-            menu_items.push(
-                MenuItemFields::new_submenu("New worktree config")
-                    .with_icon(icons::Icon::Dataflow02)
-                    .into_item(),
-            );
 
             // 6. New tab config — V0: opens the TOML template.
             menu_items.push(
@@ -7728,12 +4984,9 @@ impl Workspace {
             NewSessionMenuItem::OpenLaunchConfigDocs => {
                 ctx.open_url("https://docs.warp.dev/terminal/sessions/launch-configurations")
             }
-            #[cfg(feature = "local_fs")]
             NewSessionMenuItem::CreateNewTabConfig => {
                 self.create_and_open_new_tab_config(ctx);
             }
-            #[cfg(not(feature = "local_fs"))]
-            NewSessionMenuItem::CreateNewTabConfig => {}
             NewSessionMenuItem::CreateNewTabGroup => {
                 if FeatureFlag::GroupedTabs.is_enabled() {
                     self.create_new_tab_group(ctx);
@@ -7813,7 +5066,6 @@ impl Workspace {
 
     /// Writes the default tab config template to an unused path in `~/.warp/tab_configs/`
     /// and opens it respecting the user's configured editor setting.
-    #[cfg(feature = "local_fs")]
     fn create_and_open_new_tab_config(&mut self, ctx: &mut ViewContext<Self>) {
         let dir = tab_configs_dir();
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -7851,7 +5103,6 @@ impl Workspace {
 
     /// Snapshots the given tab's pane layout and writes it as a new tab config
     /// TOML to `~/.warp/tab_configs/`, then opens the file in the user's editor.
-    #[cfg(feature = "local_fs")]
     fn save_current_tab_as_new_config(&mut self, tab_index: usize, ctx: &mut ViewContext<Self>) {
         use crate::tab_configs::session_config::{tab_config_from_pane_snapshot, write_tab_config};
 
@@ -7888,9 +5139,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    fn save_current_tab_as_new_config(&mut self, _tab_index: usize, _ctx: &mut ViewContext<Self>) {}
-
     /// Creates a new tab group containing a single new tab.
     fn create_new_tab_group(&mut self, ctx: &mut ViewContext<Self>) {
         let group = TabGroup::new();
@@ -7918,9 +5166,6 @@ impl Workspace {
 
         ctx.dispatch_global_action("workspace:save_app", ());
         ctx.notify();
-
-        #[cfg(not(feature = "warp_lite"))]
-        ctx.dispatch_typed_action_deferred(WorkspaceAction::RenameTabGroup(group_id));
     }
 
     /// Closes every tab in the given group and removes the group.
@@ -8047,9 +5292,6 @@ impl Workspace {
 
         ctx.dispatch_global_action("workspace:save_app", ());
         ctx.notify();
-
-        #[cfg(not(feature = "warp_lite"))]
-        ctx.dispatch_typed_action_deferred(WorkspaceAction::RenameTabGroup(group_id));
     }
 
     /// Moves the tab into `group_id`, appending it to the end of the
@@ -8740,38 +5982,6 @@ impl Workspace {
         object_id: CloudObjectTypeAndId,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.auth_state.is_anonymous_or_logged_out() {
-                return;
-            }
-
-            if *WarpDriveSettings::as_ref(ctx)
-                .sharing_onboarding_block_shown
-                .value()
-            {
-                return;
-            }
-
-            if let Some(terminal_view_handle) = self.active_session_view(ctx) {
-                let terminal_view_id = terminal_view_handle.id();
-
-                // Don't show onboarding block while agent is actively streaming
-                let is_agent_in_progress = BlocklistAIHistoryModel::handle(ctx)
-                    .as_ref(ctx)
-                    .active_conversation(terminal_view_id)
-                    .is_some_and(|conversation| conversation.status().is_in_progress());
-
-                if is_agent_in_progress {
-                    return;
-                }
-
-                terminal_view_handle.update(ctx, |terminal_view, ctx| {
-                    terminal_view.insert_drive_sharing_onboarding_block(object_id, ctx);
-                });
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (object_id, ctx);
         }
@@ -8781,53 +5991,12 @@ impl Workspace {
         &mut self,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if FeatureFlag::GlobalAIAnalyticsBanner.is_enabled()
-                && PrivacySettings::as_ref(ctx).is_telemetry_enabled
-                && let Some(terminal_view_handle) = self.active_session_view(ctx)
-            {
-                terminal_view_handle.update(ctx, |terminal_view, ctx| {
-                    terminal_view.insert_telemetry_banner(true, ctx);
-                });
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
         }
     }
 
     fn should_trigger_get_started_onboarding(&self, ctx: &mut ViewContext<Self>) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            // Onboarding requires a real user to interact with it; suppress when
-            // running in a headless mode like the SDK/CLI.
-            if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
-                return false;
-            }
-
-            if !FeatureFlag::GetStartedTab.is_enabled() {
-                return false;
-            }
-
-            if self.auth_state.is_onboarded().unwrap_or_default() {
-                return false;
-            }
-
-            if self.auth_state.is_anonymous_or_logged_out() {
-                return false;
-            }
-
-            // If AgentOnboarding is enabled and the user is NOT in the control group for the
-            // AgentOnboarding experiment, don't show Get Started onboarding.
-            if self.should_show_agent_onboarding(ctx) {
-                return false;
-            }
-
-            true
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             false
@@ -8835,15 +6004,6 @@ impl Workspace {
     }
 
     fn trigger_get_started_onboarding(&mut self, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            self.add_get_started_tab(ctx);
-            // After onboarding is triggered, mark the user as onboarded
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                auth_manager.set_user_onboarded(ctx);
-            });
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
         }
@@ -8852,42 +6012,6 @@ impl Workspace {
     /// If the user is new and therefore has not seen the in app onboarding,
     /// triggers the welcome block to be shown after bootstrapping is completed.
     fn check_and_trigger_onboarding(&mut self, ctx: &mut ViewContext<Self>) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            // Onboarding requires a real user to interact with it; suppress when
-            // running in a headless mode like the SDK/CLI.
-            if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
-                return false;
-            }
-
-            if !self.auth_state.is_onboarded().unwrap_or_default() {
-                if self.should_show_agent_onboarding(ctx) {
-                    // If the user is anonymous, we shouldn't trigger agent onboarding.
-                    // It will not display anyway, and we don't want to mark the user as onboarded.
-                    if self.auth_state.is_anonymous_or_logged_out() {
-                        return false;
-                    }
-                    self.trigger_agent_onboarding(ctx);
-                }
-
-                // Add telemetry banner for new users BEFORE the agentic onboarding blocks.
-                if let Some(terminal_view_handle) = self.active_session_view(ctx) {
-                    terminal_view_handle.update(ctx, |terminal_view, ctx| {
-                        terminal_view.insert_telemetry_banner(false, ctx);
-                    });
-                }
-
-                // After onboarding is triggered, mark the user as onboarded
-                AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                    auth_manager.set_user_onboarded(ctx);
-                });
-
-                return true;
-            }
-
-            false
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
             false
@@ -8924,355 +6048,6 @@ impl Workspace {
                     );
                 }
             });
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_suggested_agent_mode_workflow_modal(
-        &mut self,
-        workflow_and_id: &SuggestedAgentModeWorkflowAndId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.current_workspace_state
-            .is_suggested_agent_mode_workflow_modal_open = true;
-        self.suggested_agent_mode_workflow_modal.update(
-            ctx,
-            |suggested_agent_mode_workflow_modal, ctx| {
-                suggested_agent_mode_workflow_modal.open_workflow(workflow_and_id, ctx);
-            },
-        );
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_suggested_rule_modal(
-        &mut self,
-        rule_and_id: &SuggestedRuleAndId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.current_workspace_state.is_suggested_rule_modal_open = true;
-        self.suggested_rule_modal
-            .update(ctx, |suggested_rule_modal, ctx| {
-                suggested_rule_modal.set_rule_and_id(rule_and_id, ctx);
-                ctx.notify();
-            });
-        ctx.notify();
-    }
-
-    /// Opens the Warp Drive object identified by `uid` in a new pane
-    /// if it has a pane representation.
-    #[cfg(feature = "agent_runtime")]
-    fn open_warp_drive_object_in_new_pane(&mut self, uid: &ObjectUid, ctx: &mut ViewContext<Self>) {
-        let Some(object) = CloudModel::as_ref(ctx).get_by_uid(uid) else {
-            return;
-        };
-
-        let sync_id = object.sync_id();
-        match object.object_type() {
-            ObjectType::Notebook => {
-                self.open_notebook(
-                    &NotebookSource::Existing(sync_id),
-                    &OpenWarpDriveObjectSettings::default(),
-                    ctx,
-                    true,
-                );
-            }
-            ObjectType::Workflow => {
-                self.open_workflow_in_pane(
-                    &WorkflowOpenSource::Existing(sync_id),
-                    &OpenWarpDriveObjectSettings::default(),
-                    WorkflowViewMode::View,
-                    ctx,
-                );
-            }
-            ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
-                JsonObjectType::EnvVarCollection,
-            )) => {
-                self.open_env_var_collection(
-                    &EnvVarCollectionSource::Existing(sync_id),
-                    false,
-                    ctx,
-                );
-            }
-            ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
-                JsonObjectType::AIFact,
-            )) => {
-                self.open_ai_fact_collection_pane(None, None, ctx);
-            }
-            _ => {}
-        }
-    }
-
-    /// Open the notebook identified by `source`. If the notebook is already open in another pane,
-    /// that pane is focused. If the notebook is not open, the notebook will be opened in a new
-    /// pane if default_to_new_pane is true; otherwise, it'll be opened in a new tab.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_notebook(
-        &mut self,
-        source: &NotebookSource,
-        settings: &OpenWarpDriveObjectSettings,
-        ctx: &mut ViewContext<Self>,
-        default_to_new_pane: bool,
-    ) {
-        let notebook_manager = NotebookManager::handle(ctx);
-        let mut notebook_already_open = false;
-        if let Some((window_id, locator)) = notebook_manager.as_ref(ctx).find_pane(source) {
-            // If the notebook is already open in _this_ workspace, we can switch to it directly.
-            // Otherwise, dispatch an action to the appropriate window. We can't unconditionally
-            // dispatch an action, because that will cause a circular view update.
-            notebook_already_open = true;
-            if window_id == ctx.window_id() {
-                self.focus_pane(locator, ctx);
-            } else if let Some(root_view) = ctx.root_view_id(window_id) {
-                ctx.dispatch_action_for_view(
-                    window_id,
-                    root_view,
-                    "root_view:handle_pane_navigation_event",
-                    &locator,
-                );
-            }
-            // If the was an invitee email, open the share dialog as well after focusing the pane.
-            if let Some(invitee_email) = settings.invitee_email.clone()
-                && let NotebookSource::Existing(sync_id) = source
-            {
-                self.open_object_sharing_settings(
-                    CloudObjectTypeAndId::from_id_and_type(*sync_id, ObjectType::Notebook),
-                    Some(invitee_email),
-                    SharingDialogSource::InviteeRequest,
-                    ctx,
-                );
-            }
-        } else if default_to_new_pane {
-            let window_id = ctx.window_id();
-            let pane = notebook_manager.update(ctx, |manager, ctx| {
-                manager.create_pane(source, settings, window_id, ctx)
-            });
-            self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                let smart_split_direction =
-                    pane_group.smart_split_direction(ctx, NOTEBOOK_SMART_SPLIT_RATIO);
-                pane_group.add_pane_with_direction(
-                    smart_split_direction,
-                    pane,
-                    true, /* focus_new_pane */
-                    ctx,
-                );
-            });
-        }
-
-        // Get notebook ID to set Warp drive index selected state
-        if let NotebookSource::Existing(notebook_id) = source {
-            let focused_folder_id = settings.focused_folder_id.map(SyncId::ServerId);
-            if !notebook_already_open && !default_to_new_pane {
-                self.add_tab_for_cloud_notebook(*notebook_id, settings, ctx);
-            }
-
-            if let Some(focused_folder_id) = focused_folder_id {
-                // Only focus the notebook if we don't want to focus a parent folder instead
-                self.open_or_toggle_warp_drive(false, false, ctx);
-                self.set_selected_object(
-                    Some(WarpDriveItemId::Object(
-                        CloudObjectTypeAndId::from_id_and_type(
-                            focused_folder_id,
-                            ObjectType::Folder,
-                        ),
-                    )),
-                    ctx,
-                );
-            } else {
-                self.set_selected_object(
-                    Some(WarpDriveItemId::Object(
-                        CloudObjectTypeAndId::from_id_and_type(*notebook_id, ObjectType::Notebook),
-                    )),
-                    ctx,
-                );
-            }
-        }
-    }
-
-    /// Open a Warp Drive workflow in response to an intent URL.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_workflow_from_intent(
-        &mut self,
-        workflow_id: SyncId,
-        settings: &OpenWarpDriveObjectSettings,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // If running workflows is supported, do so. Otherwise, or if the workflow isn't in memory,
-        // fall back to the workflow pane.
-        // We don't want to run the workflow if the invitee email is set, as we want to open the share dialog instead with the
-        // workflow open in a pane.
-        if ContextFlag::RunWorkflow.is_enabled() && settings.invitee_email.is_none() {
-            match CloudModel::as_ref(ctx).get_workflow(&workflow_id).cloned() {
-                Some(workflow) => {
-                    self.open_or_toggle_warp_drive(false, false, ctx);
-                    self.run_cloud_workflow_in_active_input(
-                        workflow,
-                        WorkflowSelectionSource::Undefined,
-                        TerminalSessionFallbackBehavior::OpenIfNeeded,
-                        ctx,
-                    );
-
-                    // If there's a parent folder to focus, do so after running the workflow, as
-                    // that will focus the workflow instead.
-                    if let Some(focused_folder) = settings.focused_folder_id.map(SyncId::ServerId) {
-                        self.set_selected_object(
-                            Some(WarpDriveItemId::Object(
-                                CloudObjectTypeAndId::from_id_and_type(
-                                    focused_folder,
-                                    ObjectType::Folder,
-                                ),
-                            )),
-                            ctx,
-                        );
-                    }
-                }
-                None => self.add_tab_for_cloud_workflow(workflow_id, settings, ctx),
-            }
-        } else {
-            self.add_tab_for_cloud_workflow(workflow_id, settings, ctx);
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_workflow_in_pane(
-        &mut self,
-        source: &WorkflowOpenSource,
-        settings: &OpenWarpDriveObjectSettings,
-        mode: WorkflowViewMode,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let workflow_manager = WorkflowManager::handle(ctx);
-
-        if let Some((window_id, locator)) = workflow_manager.as_ref(ctx).find_pane(source) {
-            if window_id == ctx.window_id() {
-                self.focus_pane(locator, ctx);
-            } else if let Some(root_view) = ctx.root_view_id(window_id) {
-                ctx.dispatch_action_for_view(
-                    window_id,
-                    root_view,
-                    "root_view:handle_pane_navigation_event",
-                    &locator,
-                );
-            }
-        } else {
-            let window_id = ctx.window_id();
-            let pane = workflow_manager.update(ctx, |manager, ctx| {
-                manager.create_pane(source, settings, mode, window_id, ctx)
-            });
-            self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                let smart_split_direction =
-                    pane_group.smart_split_direction(ctx, WORKFLOW_AND_ENV_VAR_SPLIT_RATIO);
-                pane_group.add_pane_with_direction(
-                    smart_split_direction,
-                    pane,
-                    true, /* focus_new_pane */
-                    ctx,
-                );
-            });
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_env_var_collection(
-        &mut self,
-        source: &EnvVarCollectionSource,
-        reload: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let env_var_collection_manager = EnvVarCollectionManager::handle(ctx);
-
-        if let Some((window_id, locator)) = env_var_collection_manager.as_ref(ctx).find_pane(source)
-        {
-            if reload {
-                env_var_collection_manager
-                    .update(ctx, |manager, ctx| manager.reload_collection(source, ctx));
-            }
-            if window_id == ctx.window_id() {
-                self.focus_pane(locator, ctx);
-            } else if let Some(root_view) = ctx.root_view_id(window_id) {
-                ctx.dispatch_action_for_view(
-                    window_id,
-                    root_view,
-                    "root_view:handle_pane_navigation_event",
-                    &locator,
-                );
-            }
-        } else {
-            let window_id = ctx.window_id();
-            let pane = env_var_collection_manager.update(ctx, |manager, ctx| {
-                manager.create_pane(source, window_id, ctx)
-            });
-            self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                let smart_split_direction =
-                    pane_group.smart_split_direction(ctx, WORKFLOW_AND_ENV_VAR_SPLIT_RATIO);
-                pane_group.add_pane_with_direction(
-                    smart_split_direction,
-                    pane,
-                    true, /* focus_new_pane */
-                    ctx,
-                );
-            });
-        }
-
-        if let EnvVarCollectionSource::Existing(env_var_collection_id) = source {
-            self.set_selected_object(
-                Some(WarpDriveItemId::Object(
-                    CloudObjectTypeAndId::from_generic_string_object(
-                        GenericStringObjectFormat::Json(
-                            crate::cloud_object::JsonObjectType::EnvVarCollection,
-                        ),
-                        *env_var_collection_id,
-                    ),
-                )),
-                ctx,
-            );
-        }
-    }
-
-    /// Create a pane from a cloud object. Returns `None` if the object cannot be opened in a
-    /// pane. The pane will not be associated with any tab - the caller is responsible for
-    /// inserting it.
-    #[cfg(feature = "agent_runtime")]
-    fn create_cloud_object_pane(
-        &self,
-        cloud_object: CloudObjectTypeAndId,
-        ctx: &mut ViewContext<Self>,
-    ) -> Option<Box<dyn AnyPaneContent>> {
-        let window_id = ctx.window_id();
-        let object_settings = Default::default();
-        match cloud_object {
-            CloudObjectTypeAndId::Notebook(sync_id) => Some(Box::new(
-                NotebookManager::handle(ctx).update(ctx, |notebook_manager, ctx| {
-                    notebook_manager.create_pane(
-                        &NotebookSource::Existing(sync_id),
-                        &object_settings,
-                        window_id,
-                        ctx,
-                    )
-                }),
-            )),
-            CloudObjectTypeAndId::Workflow(sync_id) => Some(Box::new(
-                WorkflowManager::handle(ctx).update(ctx, |workflow_manager, ctx| {
-                    workflow_manager.create_pane(
-                        &WorkflowOpenSource::Existing(sync_id),
-                        &object_settings,
-                        WorkflowViewMode::Edit,
-                        window_id,
-                        ctx,
-                    )
-                }),
-            )),
-            CloudObjectTypeAndId::Folder(_) => None,
-            CloudObjectTypeAndId::GenericStringObject {
-                object_type: GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection),
-                id,
-            } => Some(Box::new(EnvVarCollectionManager::handle(ctx).update(
-                ctx,
-                |evc_manager, ctx| {
-                    evc_manager.create_pane(&EnvVarCollectionSource::Existing(id), window_id, ctx)
-                },
-            ))),
-            CloudObjectTypeAndId::GenericStringObject { .. } => None,
         }
     }
 
@@ -9333,9 +6108,6 @@ impl Workspace {
     }
 
     fn ensure_settings_tab_at_end(&mut self, ctx: &mut ViewContext<Self>) {
-        if !cfg!(feature = "warp_lite") {
-            return;
-        }
         let index = self.active_tab_index;
         let Some(tab) = self.tabs.get_mut(index) else {
             return;
@@ -9348,66 +6120,6 @@ impl Workspace {
         }
         ctx.dispatch_global_action("workspace:save_app", ());
         ctx.notify();
-    }
-
-    /// Open a file from the given session as a notebook pane.
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn open_file_notebook(
-        &mut self,
-        path: LocalOrRemotePath,
-        session: Option<Arc<Session>>,
-        layout: EditorLayout,
-        code_source: Option<CodeSource>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let existing_file_pane = {
-            let pane_group = self.active_tab_pane_group();
-            pane_group
-                .as_ref(ctx)
-                .file_notebook_panes(ctx)
-                .find(|(pane_id, file_view)| {
-                    !pane_group.as_ref(ctx).is_pane_hidden_for_close(*pane_id)
-                        && file_view.as_ref(ctx).path() == Some(&path)
-                })
-                .map(|(pane_id, _)| pane_id)
-        };
-
-        if let Some(pane_id) = existing_file_pane {
-            self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                pane_group.focus_pane_by_id(pane_id, ctx);
-            });
-            return;
-        }
-        // The notebook viewer renders markdown rather than raw lines, but it
-        // hands this source back when the user toggles to the raw code view, so
-        // keeping it preserves the requested line for that view.
-        let pane = FilePane::new(
-            Some(path),
-            session,
-            #[cfg(feature = "local_fs")]
-            code_source,
-            ctx,
-        );
-
-        match layout {
-            EditorLayout::NewTab => {
-                // File notebooks join the active tab's group (if any)
-                // and stay contiguous instead of splitting it.
-                let (new_idx, group_id) = self.new_tab_index_and_group(ctx);
-                self.add_tab_from_existing_pane(Box::new(pane), new_idx, group_id, ctx);
-            }
-            EditorLayout::SplitPane => {
-                self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                    pane_group.add_pane_with_direction(
-                        Direction::Right,
-                        pane,
-                        true, /* focus_new_pane */
-                        ctx,
-                    );
-                });
-            }
-        }
     }
 
     fn attach_path_as_context(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
@@ -9446,315 +6158,6 @@ impl Workspace {
             None,
             ctx,
         );
-    }
-
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn open_code(
-        &mut self,
-        source: CodeSource,
-        layout: EditorLayout,
-        line_col: Option<LineAndColumnArg>,
-        preview: bool,
-        additional_paths: &[PathBuf],
-        ctx: &mut ViewContext<Self>,
-    ) {
-        send_telemetry_from_ctx!(
-            TelemetryEvent::CodePaneOpened {
-                source: source.clone(),
-                layout,
-                preview
-            },
-            ctx
-        );
-
-        let grouping_on = FeatureFlag::TabbedEditorView.is_enabled()
-            && *EditorSettings::as_ref(ctx)
-                .prefer_tabbed_editor_view
-                .value();
-
-        if grouping_on {
-            let code_view = self
-                .active_tab_pane_group()
-                .as_ref(ctx)
-                .code_panes(ctx)
-                .find(|(pane_id, _)| {
-                    !self
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .is_pane_hidden_for_close(*pane_id)
-                });
-            // If the tabbed editor view is enabled and there is an existing CodeView, we should group the newly opened file into this view.
-            if let (Some(location), Some((pane_id, code_view))) = (source.location(), code_view) {
-                code_view.update(ctx, |code_view, ctx| {
-                    // Preview (single-click = light open, double-click = promote to
-                    // full tab) is only supported for local files because it relies
-                    // on `open_in_preview_or_promote` which takes a local `PathBuf`.
-                    // Remote files skip preview and open normally.
-                    if preview {
-                        if let Some(path) = location.to_local_path() {
-                            code_view.open_in_preview_or_promote_and_jump(
-                                path.to_path_buf(),
-                                line_col,
-                                ctx,
-                            );
-                        } else {
-                            code_view.open_or_focus_existing(Some(location.clone()), line_col, ctx);
-                        }
-                    } else {
-                        code_view.open_or_focus_existing(Some(location.clone()), line_col, ctx);
-                    }
-                    for extra in additional_paths {
-                        code_view.open_or_focus_existing(
-                            Some(LocalOrRemotePath::Local(extra.clone())),
-                            None,
-                            ctx,
-                        );
-                    }
-                });
-                // Only focus the pane for non-preview opens
-                if !preview {
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.focus_pane(pane_id, true, ctx);
-                    });
-                }
-                return;
-            }
-        } else {
-            // When grouping is off, avoid opening duplicate code panes for the same file in the
-            // current pane group. Instead, focus the existing pane and jump.
-            if let Some(location) = source.location() {
-                let pane_group_id = self.active_tab_pane_group().id();
-                let existing_locator = CodeManager::handle(ctx).read(ctx, |manager, _| {
-                    manager.get_locator_for_location_in_tab(pane_group_id, &location)
-                });
-
-                if let Some(locator) = existing_locator {
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.focus_pane_by_id(locator.pane_id, ctx);
-
-                        if let Some(code_view) =
-                            pane_group.code_view_from_pane_id(locator.pane_id, ctx)
-                        {
-                            code_view.update(ctx, |code_view, ctx| {
-                                // Preview is local-only (see comment above).
-                                if preview {
-                                    if let Some(path) = location.to_local_path() {
-                                        code_view.open_in_preview_or_promote_and_jump(
-                                            path.to_path_buf(),
-                                            line_col,
-                                            ctx,
-                                        );
-                                    } else {
-                                        code_view.open_or_focus_existing(
-                                            Some(location.clone()),
-                                            line_col,
-                                            ctx,
-                                        );
-                                    }
-                                } else {
-                                    code_view.open_or_focus_existing(
-                                        Some(location.clone()),
-                                        line_col,
-                                        ctx,
-                                    );
-                                }
-
-                                for extra in additional_paths {
-                                    code_view.open_or_focus_existing(
-                                        Some(LocalOrRemotePath::Local(extra.clone())),
-                                        None,
-                                        ctx,
-                                    );
-                                }
-                            });
-                        }
-                    });
-
-                    return;
-                }
-            }
-        }
-
-        let pane = if preview {
-            CodePane::new_preview(source, ctx)
-        } else {
-            CodePane::new(source, line_col, ctx)
-        };
-
-        match layout {
-            EditorLayout::NewTab => {
-                // A code file opened in a new tab joins the active tab's group
-                // (if any) and stays contiguous instead of splitting it.
-                let (new_idx, group_id) = self.new_tab_index_and_group(ctx);
-                self.add_tab_from_existing_pane(Box::new(pane), new_idx, group_id, ctx);
-            }
-            EditorLayout::SplitPane => {
-                self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                    pane_group.add_pane_with_direction(
-                        Direction::Right,
-                        pane,
-                        !preview, /* focus_new_pane */
-                        ctx,
-                    );
-                });
-            }
-        }
-
-        // Open any additional paths as tabs in the code view we just created.
-        if !additional_paths.is_empty() {
-            let code_view_handle = self
-                .active_tab_pane_group()
-                .as_ref(ctx)
-                .code_panes(ctx)
-                .find(|(pane_id, _)| {
-                    !self
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .is_pane_hidden_for_close(*pane_id)
-                })
-                .map(|(_, view)| view);
-            if let Some(code_view) = code_view_handle {
-                code_view.update(ctx, |code_view, ctx| {
-                    for path in additional_paths {
-                        code_view.open_or_focus_existing(
-                            Some(LocalOrRemotePath::Local(path.clone())),
-                            None,
-                            ctx,
-                        );
-                    }
-                });
-            }
-        }
-    }
-
-    /// Open a code diff view by temporarily replacing the current pane or in a new tab.
-    #[cfg(feature = "agent_runtime")]
-    fn open_code_diff(&mut self, view: ViewHandle<CodeDiffView>, ctx: &mut ViewContext<Self>) {
-        let focused_pane_id = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .focused_pane_id(ctx);
-        view.update(ctx, |view, _| {
-            view.set_original_pane_id(Some(focused_pane_id));
-        });
-
-        // Check if the ExpandEditToPane feature flag is enabled
-        if FeatureFlag::ExpandEditToPane.is_enabled() {
-            // Try to temporarily replace the current pane with the diff view
-            let new_pane = CodeDiffPane::from_view(view.clone(), ctx);
-            self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                if !pane_group.replace_pane(focused_pane_id, new_pane, true, ctx) {
-                    // If replacement failed, remove the pane we just added and fall back
-                    //pane_group.close_pane(new_pane_id, ctx);
-                    log::warn!("Failed to temporarily replace pane, falling back to new tab");
-                }
-            });
-        } else {
-            // Feature flag disabled: use the original behavior of opening in a new tab
-            let new_pane = CodeDiffPane::from_view(view, ctx);
-            let (new_idx, group_id) = self.new_tab_index_and_group(ctx);
-            self.add_tab_from_existing_pane(Box::new(new_pane), new_idx, group_id, ctx);
-        }
-    }
-
-    /// Open the AI Fact Collection pane in a split pane (default direction is left).
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_ai_fact_collection_pane(
-        &mut self,
-        direction: Option<Direction>,
-        page: Option<AIFactPage>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Ensure there is only one AI Fact Collection pane per window
-        let manager = AIFactManager::handle(ctx);
-
-        // Navigate to and focus existing pane
-        if let Some(locator) = manager.as_ref(ctx).find_pane(ctx.window_id()) {
-            if let Some(page) = page {
-                self.ai_fact_view.update(ctx, |view, ctx| {
-                    view.update_page(page, ctx);
-                });
-            }
-            self.focus_pane(locator, ctx);
-            return;
-        }
-
-        let pane = AIFactPane::from_view(self.ai_fact_view.clone(), ctx);
-        self.ai_fact_view.update(ctx, |view, ctx| {
-            view.update_page(page.unwrap_or_default(), ctx);
-        });
-        let direction = direction.unwrap_or(Direction::Left);
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            pane_group
-                .add_pane_with_direction(direction, pane, true /* focus_new_pane */, ctx);
-        });
-
-        // Focus WD index item
-        self.set_selected_object(Some(WarpDriveItemId::AIFactCollection), ctx);
-    }
-
-    /// Open the Execution Profile Editor pane
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_execution_profile_editor_pane(
-        &mut self,
-        direction: Option<Direction>,
-        profile_id: ExecutionProfileId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let manager = ExecutionProfileEditorManager::handle(ctx);
-
-        if let Some(locator) = manager.as_ref(ctx).find_pane(ctx.window_id(), &profile_id) {
-            self.focus_pane(locator, ctx);
-            return;
-        }
-
-        let pane = ExecutionProfileEditorPane::new(profile_id, ctx);
-        let direction = direction.unwrap_or(Direction::Right);
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            pane_group
-                .add_pane_with_direction(direction, pane, true /* focus_new_pane */, ctx);
-        });
-    }
-
-    /// Opens a custom model router editor pane in a right-split.
-    ///
-    /// Pass `existing = None` to create a new router or `existing = Some(router)` to edit one.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_custom_router_editor_pane(
-        &mut self,
-        direction: Option<Direction>,
-        existing: Option<crate::ai::custom_model_routers::CustomModelRouter>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let pane = CustomRouterEditorPane::new(existing, ctx);
-        let direction = direction.unwrap_or(Direction::Right);
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            pane_group
-                .add_pane_with_direction(direction, pane, true /* focus_new_pane */, ctx);
-        });
-    }
-
-    /// Open the Environment Management pane in a split pane (default direction is right).
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_environment_management_pane(
-        &mut self,
-        direction: Option<Direction>,
-        mode: EnvironmentsPage,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let direction = direction.unwrap_or(Direction::Right);
-        let environments_page_view = self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            let pane = EnvironmentManagementPane::new(ctx);
-            let view = pane.environments_page_view(ctx);
-            pane_group
-                .add_pane_with_direction(direction, pane, true /* focus_new_pane */, ctx);
-            view
-        });
-        // Update page after the pane is added so focus works correctly
-        environments_page_view.update(ctx, |view, ctx| {
-            view.update_page(mode, ctx);
-        });
     }
 
     pub(super) fn active_session_view(
@@ -9926,18 +6329,6 @@ impl Workspace {
         );
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn undo_revert_in_code_review_pane(
-        &mut self,
-        window_id: WindowId,
-        view_id: EntityId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        GlobalCodeReviewModel::handle(ctx).update(ctx, |global_code_review_model, ctx| {
-            global_code_review_model.undo_revert_in_code_review_pane(window_id, view_id, ctx);
-        });
-    }
-
     fn toggle_recording_mode(&self, ctx: &mut ViewContext<Self>) {
         DebugSettings::handle(ctx).update(ctx, |debug_settings, settings_ctx| {
             report_if_error!(
@@ -9977,73 +6368,6 @@ impl Workspace {
         })
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_import_modal(
-        &mut self,
-        owner: Owner,
-        initial_folder_id: &Option<SyncId>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // TODO: This should take either an owner OR a folder.
-        self.current_workspace_state.is_import_modal_open = true;
-        self.import_modal.update(ctx, |import_modal, ctx| {
-            import_modal.open_with_target(owner, *initial_folder_id, ctx);
-        });
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_or_toggle_warp_drive(
-        &mut self,
-        toggle: bool,
-        explicit_user_action: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Closing all left panels will also close warp drive so we need to retrieve
-        // whether warp drive was open first, and toggle based on the initial value.
-        let was_warp_drive_open = self.current_workspace_state.is_warp_drive_open;
-        self.current_workspace_state.close_all_left_panels();
-        self.current_workspace_state.is_warp_drive_open =
-            if toggle { !was_warp_drive_open } else { true };
-
-        // Set selected object to None upon toggle close of Warp Drive
-        if !self.current_workspace_state.is_warp_drive_open {
-            self.set_selected_object(None, ctx);
-            self.focus_active_tab(ctx);
-        }
-
-        // Reset focused index when opening/toggling Warp Drive open
-        if self.current_workspace_state.is_warp_drive_open {
-            self.reset_focused_index_in_warp_drive(true, ctx);
-        }
-
-        ctx.notify();
-
-        // Telemetry and welcome tip logic is only for when the user explicitly opens Warp Drive
-        // AND warp drive wasn't open before. There are other scenarios where we open Warp Drive like:
-        // new user onboarding, user joins a team, etc so we want to avoid counting those.
-        if explicit_user_action
-            && !was_warp_drive_open
-            && self.current_workspace_state.is_warp_drive_open
-        {
-            send_telemetry_from_ctx!(
-                TelemetryEvent::WarpDriveOpened {
-                    source: WarpDriveSource::Legacy,
-                    is_code_mode_v2: false
-                },
-                ctx
-            );
-            self.tips_completed.update(ctx, |tips_completed, ctx| {
-                mark_feature_used_and_write_to_user_defaults(
-                    Tip::Action(TipAction::OpenWarpDrive),
-                    tips_completed,
-                    ctx,
-                );
-                ctx.notify();
-            });
-        }
-    }
-
     fn open_resource_center_main_page(&mut self, ctx: &mut ViewContext<Self>) {
         // Set current page to Main
         self.resource_center_view
@@ -10075,9 +6399,7 @@ impl Workspace {
     }
 
     fn open_left_panel(&mut self, ctx: &mut ViewContext<Self>) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         self.left_panel_open = true;
 
         let active_pane_group = self.active_tab_pane_group().clone();
@@ -10113,35 +6435,6 @@ impl Workspace {
         self.vertical_tabs_panel.show_settings_popup = false;
     }
 
-    /// Sets the visibility state of the agent management view
-    /// and updates the AgentConversationsModel to reflect the new state.
-    #[cfg(feature = "agent_runtime")]
-    fn set_is_agent_management_view_open(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
-        let was_open = self.current_workspace_state.is_agent_management_view_open;
-        if was_open == is_open {
-            return;
-        }
-        self.current_workspace_state.is_agent_management_view_open = is_open;
-        let window_id = self.window_id;
-        let view_id = self.agent_management_view.id();
-        AgentConversationsModel::handle(ctx).update(ctx, |model, ctx| {
-            if is_open {
-                model.register_view_open(window_id, view_id, ctx);
-            } else {
-                model.register_view_closed(window_id, view_id, ctx);
-            }
-        });
-
-        // Notify panels about the agent management view state change so they can
-        // update their top border visibility accordingly.
-        self.left_panel_view.update(ctx, |panel, ctx| {
-            panel.set_agent_management_view_open(is_open, ctx);
-        });
-        self.right_panel_view.update(ctx, |panel, ctx| {
-            panel.set_agent_management_view_open(is_open, ctx);
-        });
-    }
-    #[cfg(not(feature = "agent_runtime"))]
     fn set_is_agent_management_view_open(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
         let _ = (is_open, ctx);
         self.current_workspace_state.is_agent_management_view_open = false;
@@ -10205,187 +6498,21 @@ impl Workspace {
         ctx.notify();
     }
 
-    #[cfg(feature = "local_fs")]
     fn setup_code_review_panel(
         &mut self,
         context: Option<&CodeReviewPaneContext>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            // If context is provided, use it directly. Otherwise, derive from active pane group.
-            let context_data: Option<(Option<LocalOrRemotePath>, ModelHandle<DiffStateModel>)> =
-                if let Some(context) = context {
-                    Some((context.repo_path.clone(), context.diff_state_model.clone()))
-                } else {
-                    let active_pane_group = self.active_tab_pane_group().clone();
-                    // Read repo_path and preferred session from the pane group (immutable context).
-                    let read_result = active_pane_group.read(ctx, |pane_group, ctx| {
-                        pane_group.active_session_view(ctx).map(|terminal_view| {
-                            let repo_path = terminal_view.as_ref(ctx).current_repo_path().cloned();
-                            let preferred_session =
-                                terminal_view.as_ref(ctx).active_block_session_id();
-                            (repo_path, preferred_session)
-                        })
-                    });
-                    // Resolve DiffStateModel outside the read closure (needs mutable context).
-                    read_result.and_then(|(repo_path, preferred_session)| {
-                        let diff_state_model = repo_path.as_ref().and_then(|rp| {
-                            self.working_directories_model.update(ctx, |model, ctx| {
-                                model.get_or_create_diff_state_model(
-                                    rp.clone(),
-                                    preferred_session,
-                                    ctx,
-                                )
-                            })
-                        })?;
-                        Some((repo_path, diff_state_model))
-                    })
-                };
-
-            if let Some((repo, diff_state_model)) = context_data {
-                self.right_panel_view.update(ctx, |right_pane_view, ctx| {
-                    right_pane_view.open_code_review(repo, diff_state_model, ctx);
-                });
-            } else {
-                self.right_panel_view.update(ctx, |right_panel_view, ctx| {
-                    right_panel_view.close_code_review(ctx);
-                })
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (context, ctx);
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_code_review_panel_from_arg(
-        &mut self,
-        panel_context: &CodeReviewPanelArg,
-        pane_group: ViewHandle<PaneGroup>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Skip the full panel setup when the panel is already open for the target repo.
-        let panel_already_showing_repo = pane_group.as_ref(ctx).right_panel_open
-            && panel_context
-                .repo_path
-                .as_ref()
-                .is_some_and(|target_repo_path| {
-                    self.right_panel_view.as_ref(ctx).selected_repo_path() == Some(target_repo_path)
-                });
-        if panel_already_showing_repo {
-            return;
-        }
-
-        let repo_location = panel_context.repo_path.clone();
-        let preferred_session = panel_context
-            .terminal_view
-            .upgrade(ctx)
-            .and_then(|tv| tv.as_ref(ctx).active_block_session_id());
-        let diff_state_model = repo_location.as_ref().and_then(|rp| {
-            self.working_directories_model.update(ctx, |model, ctx| {
-                model.get_or_create_diff_state_model(rp.clone(), preferred_session, ctx)
-            })
-        });
-        let Some(diff_state_model) = diff_state_model else {
-            return;
-        };
-        let context = CodeReviewPaneContext {
-            repo_path: repo_location,
-            diff_state_model,
-        };
-
-        self.open_right_panel(
-            &context,
-            &pane_group,
-            panel_context.entrypoint,
-            panel_context.cli_agent,
-            ctx,
-        );
-
-        let active_conversation_id = panel_context
-            .terminal_view
-            .upgrade(ctx)
-            .and_then(|tv| BlocklistAIHistoryModel::as_ref(ctx).active_conversation_id(tv.id()));
-
-        if let Some(conversation_id) = active_conversation_id {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, _| {
-                history_model.set_has_code_review_opened_to_true(conversation_id);
-            });
-        }
-    }
-
     fn update_right_panel_open_state(
         &mut self,
-        #[cfg_attr(target_family = "wasm", allow(unused_variables))]
         panel_update_params: RightPanelUpdateParams,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let should_open = panel_update_params.target_open_state;
-            let should_close = !panel_update_params.target_open_state;
-
-            let new_is_maximized = panel_update_params.pane_group.update(ctx, |pane_group, _| {
-                pane_group.right_panel_open = should_open;
-                pane_group.is_right_panel_maximized
-            });
-
-            self.right_panel_view.update(ctx, |view, ctx| {
-                view.set_maximized(new_is_maximized, ctx);
-                if should_close {
-                    view.close_code_review(ctx);
-                }
-            });
-
-            if should_open {
-                #[cfg(feature = "local_fs")]
-                {
-                    let window_id = ctx.window_id();
-                    let resizable_data = ResizableData::handle(ctx);
-                    if let Some(handle) = resizable_data
-                        .as_ref(ctx)
-                        .get_handle(window_id, ModalType::RightPanelWidth)
-                        && let Ok(mut state) = handle.lock()
-                    {
-                        // Get the current width from ResizableData - this reflects the most recent tab's width
-                        let current_width = state.size();
-
-                        // Only recompute default if the current width is at the default value
-                        // This preserves the width from the most recent tab
-                        if current_width == DEFAULT_RIGHT_PANEL_WIDTH {
-                            let has_horizontal_split = panel_update_params
-                                .pane_group
-                                .read(ctx, |pane_group, _| pane_group.has_horizontal_split());
-                            let (_left_width, right_width) =
-                                compute_default_panel_widths(ctx, window_id, has_horizontal_split);
-                            state.set_size(right_width);
-                        }
-                        // If current_width is not the default, it means we have a width from a previous tab,
-                        // so we don't need to do anything - the width is already preserved
-                    }
-                    send_telemetry_from_ctx!(
-                        CodeReviewTelemetryEvent::PaneOpened {
-                            is_local: panel_update_params
-                                .review_pane_context
-                                .and_then(|context| context.repo_path.as_ref())
-                                .map(LocalOrRemotePath::is_local),
-                            entrypoint: panel_update_params.entrypoint.unwrap_or_default(),
-                            is_code_mode_v2: true,
-                            cli_agent: panel_update_params.cli_agent.map(Into::into),
-                        },
-                        ctx
-                    );
-                    self.setup_code_review_panel(panel_update_params.review_pane_context, ctx);
-                }
-            } else {
-                self.focus_active_tab(ctx);
-            }
-
-            ctx.notify();
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             panel_update_params.pane_group.update(ctx, |pg, _| {
                 pg.right_panel_open = false;
@@ -10399,52 +6526,11 @@ impl Workspace {
         pane_group_handle: &ViewHandle<PaneGroup>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let target_open_state =
-                pane_group_handle.read(ctx, |pane_group, _| !pane_group.right_panel_open);
-
-            // Read repo_path and preferred session from pane group (immutable context).
-            let read_result = pane_group_handle.read(ctx, |pane_group, ctx| {
-                pane_group.active_session_view(ctx).map(|terminal_view| {
-                    let repo_path = terminal_view.as_ref(ctx).current_repo_path().cloned();
-                    let preferred_session = terminal_view.as_ref(ctx).active_block_session_id();
-                    (repo_path, preferred_session)
-                })
-            });
-            // Resolve DiffStateModel outside the read closure (needs mutable context).
-            let context = read_result.and_then(
-                |(repo_path, preferred_session): (Option<LocalOrRemotePath>, Option<SessionId>)| {
-                    let diff_state_model = repo_path.as_ref().and_then(|rp| {
-                        self.working_directories_model.update(ctx, |model, ctx| {
-                            model.get_or_create_diff_state_model(rp.clone(), preferred_session, ctx)
-                        })
-                    })?;
-                    Some(CodeReviewPaneContext {
-                        repo_path,
-                        diff_state_model,
-                    })
-                },
-            );
-
-            self.update_right_panel_open_state(
-                RightPanelUpdateParams {
-                    pane_group: pane_group_handle,
-                    target_open_state,
-                    entrypoint: Some(CodeReviewPaneEntrypoint::RightPanel),
-                    cli_agent: None,
-                    review_pane_context: context.as_ref(),
-                },
-                ctx,
-            );
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (pane_group_handle, ctx);
         }
     }
 
-    #[cfg(feature = "local_fs")]
     fn open_right_panel(
         &mut self,
         context: &CodeReviewPaneContext,
@@ -10453,48 +6539,9 @@ impl Workspace {
         cli_agent: Option<crate::terminal::CLIAgent>,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if pane_group_handle.as_ref(ctx).right_panel_open {
-                if let Some(repo_path) = &context.repo_path {
-                    self.right_panel_view.update(ctx, |right_panel, ctx| {
-                        right_panel.update_selected_repo(repo_path.clone(), ctx);
-                    });
-                }
-                return;
-            }
-
-            self.update_right_panel_open_state(
-                RightPanelUpdateParams {
-                    pane_group: pane_group_handle,
-                    target_open_state: true,
-                    entrypoint: Some(entrypoint),
-                    cli_agent,
-                    review_pane_context: Some(context),
-                },
-                ctx,
-            );
-            if let Some(repo_path) = &context.repo_path {
-                self.right_panel_view.update(ctx, |right_panel, ctx| {
-                    right_panel.update_selected_repo(repo_path.clone(), ctx);
-                });
-            }
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (context, pane_group_handle, entrypoint, cli_agent, ctx);
         }
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    fn open_right_panel(
-        &mut self,
-        _context: &CodeReviewPaneContext,
-        _pane_group_handle: &ViewHandle<PaneGroup>,
-        _entrypoint: CodeReviewPaneEntrypoint,
-        _cli_agent: Option<crate::terminal::CLIAgent>,
-        _ctx: &mut ViewContext<Self>,
-    ) {
     }
 
     pub fn close_right_panel(
@@ -10514,28 +6561,7 @@ impl Workspace {
         );
     }
 
-    #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     fn toggle_right_panel_maximized(&mut self, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let pane_group = self.active_tab_pane_group().clone();
-            let is_maximized = pane_group.update(ctx, |pane_group, _| {
-                pane_group.is_right_panel_maximized = !pane_group.is_right_panel_maximized;
-                pane_group.is_right_panel_maximized
-            });
-
-            self.right_panel_view.update(ctx, |view, ctx| {
-                view.set_maximized(is_maximized, ctx);
-                if is_maximized {
-                    view.focus_active_code_review_view(ctx);
-                }
-            });
-            if !is_maximized {
-                self.focus_active_tab(ctx);
-            }
-            ctx.notify();
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = ctx;
         }
@@ -10615,7 +6641,6 @@ impl Workspace {
                 .into_item(),
         ]);
 
-        #[cfg(not(target_family = "wasm"))]
         items.push(
             MenuItemFields::new(choose("View Warp logs", "查看日志"))
                 .with_on_select_action(WorkspaceAction::ViewLogs)
@@ -10692,20 +6717,11 @@ impl Workspace {
         selection: NewSessionSidecarSelection,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&ctx,);
 
         match selection {
             NewSessionSidecarSelection::OpenWorktreeRepo { repo_path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&repo_path,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_worktree_in_repo(repo_path, ctx);
-                    }
-                }
             }
         }
     }
@@ -11132,13 +7148,6 @@ impl Workspace {
     }
 
     fn should_include_worktree_sidecar_repo(repo_path: &Path, ctx: &AppContext) -> bool {
-        #[cfg(not(feature = "local_fs"))]
-        {
-            let _ = (repo_path, ctx);
-            true
-        }
-
-        #[cfg(feature = "local_fs")]
         {
             // This performs one repo-metadata lookup per persisted workspace while the
             // sidecar items are rebuilt. That's acceptable for now given the expected
@@ -11154,172 +7163,6 @@ impl Workspace {
 
             repository.as_ref(ctx).external_git_directory().is_none()
         }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn build_worktree_sidecar_items(
-        &self,
-        ctx: &AppContext,
-    ) -> Vec<MenuItem<NewSessionSidecarSelection>> {
-        let search_editor = self.worktree_sidecar_search_editor.clone();
-        let search_item = MenuItemFields::new_with_custom_label(
-            Arc::new(move |_, _, appearance, _| {
-                let theme = appearance.theme();
-                let search_icon = ConstrainedBox::new(
-                    icons::Icon::SearchSmall
-                        .to_warpui_icon(theme.sub_text_color(theme.surface_2()))
-                        .finish(),
-                )
-                .with_width(16.)
-                .with_height(16.)
-                .finish();
-                let search_row = Flex::row()
-                    .with_child(Container::new(search_icon).with_margin_right(8.).finish())
-                    .with_child(
-                        Shrinkable::new(1., ChildView::new(&search_editor).finish()).finish(),
-                    )
-                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_main_axis_size(MainAxisSize::Max)
-                    .finish();
-
-                ConstrainedBox::new(
-                    Container::new(search_row)
-                        .with_padding_left(NEW_SESSION_SIDECAR_SEARCH_BOX_HORIZONTAL_PADDING)
-                        .with_padding_right(NEW_SESSION_SIDECAR_SEARCH_BOX_HORIZONTAL_PADDING)
-                        .with_padding_top(NEW_SESSION_SIDECAR_SEARCH_BOX_VERTICAL_PADDING)
-                        .with_padding_bottom(NEW_SESSION_SIDECAR_SEARCH_BOX_VERTICAL_PADDING)
-                        .with_border(Border::all(1.).with_border_fill(theme.surface_3()))
-                        .with_corner_radius(CornerRadius::with_top(Radius::Pixels(4.)))
-                        .finish(),
-                )
-                .with_height(NEW_SESSION_SIDECAR_SEARCH_BOX_HEIGHT)
-                .finish()
-            }),
-            Some("Search repos".to_string()),
-        )
-        .with_no_interaction_on_hover()
-        .no_highlight_on_hover()
-        .with_padding_override(0., 0.)
-        .into_item();
-        let query = self.worktree_sidecar_search_query.trim().to_lowercase();
-        let home = dirs::home_dir().map(|p| p.display().to_string());
-        let mut items = vec![search_item];
-        items.extend(
-            PersistedWorkspace::as_ref(ctx)
-                .workspaces()
-                .filter(|ws| ws.path.exists())
-                .filter(|ws| Self::should_include_worktree_sidecar_repo(&ws.path, ctx))
-                .filter(|ws| {
-                    if query.is_empty() {
-                        true
-                    } else {
-                        ws.path
-                            .to_string_lossy()
-                            .to_lowercase()
-                            .contains(query.as_str())
-                    }
-                })
-                .map(|ws| {
-                    let path_str = ws.path.to_string_lossy().into_owned();
-                    let display = user_friendly_path(&path_str, home.as_deref()).into_owned();
-                    MenuItemFields::new(display)
-                        .with_on_select_action(NewSessionSidecarSelection::OpenWorktreeRepo {
-                            repo_path: path_str.clone(),
-                        })
-                        .with_icon(icons::Icon::Folder)
-                        .with_clip_config(ClipConfig::start())
-                        .with_tooltip(path_str)
-                        .into_item()
-                })
-                .collect::<Vec<_>>(),
-        );
-        items
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn configure_worktree_new_session_sidecar(
-        &mut self,
-        hovered_index: usize,
-        auto_select_first_repo: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let items = self.build_worktree_sidecar_items(ctx);
-        let repo_count = items.len().saturating_sub(1);
-        log::info!(
-            "Configuring worktree sidecar: hovered_index={hovered_index}, query={:?}, repo_count={repo_count}",
-            self.worktree_sidecar_search_query
-        );
-        let add_repo_mouse_state = self.new_session_sidecar_add_repo_mouse_state.clone();
-
-        self.new_session_sidecar_menu.update(ctx, |menu, view_ctx| {
-            menu.set_items(items, view_ctx);
-            menu.clear_pinned_header_builder();
-            menu.set_content_padding_overrides(Some(0.), None);
-            menu.set_pinned_footer_builder(move |app| {
-                let appearance = Appearance::as_ref(app);
-                let theme = appearance.theme();
-                let font_family = appearance.ui_font_family();
-                let font_size = appearance.ui_font_size();
-                let border_fill = theme.outline();
-                let mouse_state = add_repo_mouse_state.clone();
-                Hoverable::new(mouse_state, move |state| {
-                    let bg = if state.is_hovered() {
-                        theme.accent_button_color()
-                    } else {
-                        theme.surface_2()
-                    };
-                    let text_color = theme.main_text_color(bg);
-                    ConstrainedBox::new(
-                        Container::new(
-                            Flex::row()
-                                .with_main_axis_size(MainAxisSize::Max)
-                                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                                .with_child(
-                                    Text::new_inline(" + Add new repo", font_family, font_size)
-                                        .with_color(text_color.into())
-                                        .finish(),
-                                )
-                                .finish(),
-                        )
-                        .with_padding_left(NEW_SESSION_SIDECAR_FOOTER_HORIZONTAL_PADDING)
-                        .with_padding_right(NEW_SESSION_SIDECAR_FOOTER_HORIZONTAL_PADDING)
-                        .with_padding_top(NEW_SESSION_SIDECAR_FOOTER_VERTICAL_PADDING)
-                        .with_padding_bottom(NEW_SESSION_SIDECAR_FOOTER_VERTICAL_PADDING)
-                        .with_background(bg)
-                        .with_border(Border::top(1.).with_border_fill(border_fill))
-                        .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(5.)))
-                        .finish(),
-                    )
-                    .with_width(NEW_SESSION_SIDECAR_WIDTH)
-                    .finish()
-                })
-                .with_cursor(Cursor::PointingHand)
-                .on_click(|ctx: &mut warpui::elements::EventContext, _, _| {
-                    ctx.dispatch_typed_action(WorkspaceAction::OpenWorktreeAddRepoPicker);
-                    ctx.dispatch_typed_action(crate::menu::MenuAction::Close(true));
-                })
-                .finish()
-            });
-        });
-        if auto_select_first_repo {
-            self.select_first_worktree_sidecar_repo(ctx);
-        } else {
-            self.reset_worktree_sidecar_repo_selection(ctx);
-        }
-
-        self.worktree_sidecar_active = true;
-        self.show_new_session_sidecar = true;
-        let sidecar_rect = ctx
-            .element_position_by_id_at_last_frame(self.window_id, NEW_SESSION_SIDECAR_POSITION_ID);
-        log::info!(
-            "Worktree sidecar safe-zone target from previous frame available: {}",
-            sidecar_rect.is_some()
-        );
-        self.new_session_dropdown_menu.update(ctx, |menu, _| {
-            menu.set_safe_zone_target(sidecar_rect);
-            menu.set_submenu_being_shown_for_item_index(Some(hovered_index));
-        });
-        ctx.focus(&self.worktree_sidecar_search_editor);
     }
 
     fn configure_action_sidecar_for_hovered_item(
@@ -11428,11 +7271,7 @@ impl Workspace {
         else {
             return;
         };
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&hovered_index,);
-
-        #[cfg(feature = "agent_runtime")]
-        self.configure_worktree_new_session_sidecar(hovered_index, true, ctx);
     }
 
     /// Updates the sidecar menu based on which item is hovered in the main
@@ -11476,23 +7315,7 @@ impl Workspace {
         };
 
         match label.as_str() {
-            "New worktree config" => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.tab_config_action_sidecar_item = None;
-                        let auto_select_first_repo =
-                            self.new_session_dropdown_menu.read(ctx, |menu, _| {
-                                menu.last_selection_source() != Some(MenuSelectionSource::Pointer)
-                            });
-                        self.configure_worktree_new_session_sidecar(
-                            hovered_index,
-                            auto_select_first_repo,
-                            ctx,
-                        );
-                    }
-                }
-            }
+            "New worktree config" => {}
             // Items that don't get any sidecar.
             "New tab config" => {
                 self.tab_config_action_sidecar_item = None;
@@ -11544,7 +7367,6 @@ impl Workspace {
                 });
                 ctx.notify();
             }
-            #[cfg(feature = "local_fs")]
             LaunchConfigModalEvent::OpenFileWithTarget {
                 path,
                 target,
@@ -11672,84 +7494,10 @@ impl Workspace {
         }
     }
 
-    /// Opens a native folder picker and, when the user selects a folder, upserts it
-    /// into `PersistedWorkspace` and notifies the modal's repo picker at `param_index`.
-    #[cfg(feature = "agent_runtime")]
-    fn open_repo_picker_for_tab_config_modal(
-        &mut self,
-        param_index: usize,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let modal_view = self.tab_config_params_modal.view.clone();
-        ctx.open_file_picker(
-            move |result, ctx| {
-                let Ok(paths) = result else { return };
-                let Some(path) = paths.into_iter().next() else {
-                    return;
-                };
-                // Register the chosen directory as a workspace so it appears in
-                // PersistedWorkspace (which is the data source for the repo picker
-                // and also triggers codebase indexing / project rules scanning).
-                let path_buf: PathBuf = path.clone().into();
-                PersistedWorkspace::handle(ctx).update(ctx, |persisted, ctx| {
-                    persisted.user_added_workspace(path_buf.clone(), ctx);
-                });
-                // Refresh the repo picker and pre-select the new path.
-                modal_view.update(ctx, |modal, ctx| {
-                    modal.body().update(ctx, |body, ctx| {
-                        body.on_new_repo_selected(path_buf, param_index, ctx);
-                    });
-                });
-            },
-            warpui::platform::FilePickerConfiguration::new().folders_only(),
-        );
-    }
-
     fn close_tab_config_params_modal(&mut self, ctx: &mut ViewContext<Self>) {
         self.current_workspace_state.is_tab_config_params_modal_open = false;
         self.tab_config_params_modal.close();
         self.tab_config_params_modal.view.update(ctx, |modal, ctx| {
-            modal.body().update(ctx, |body, ctx| {
-                body.on_close(ctx);
-            });
-        });
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_new_worktree_modal_event(&mut self, event: &ModalEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            ModalEvent::Close => self.close_new_worktree_modal(ctx),
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_new_worktree_modal_body_event(
-        &mut self,
-        event: &NewWorktreeModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            NewWorktreeModalEvent::Close => self.close_new_worktree_modal(ctx),
-            NewWorktreeModalEvent::Submit {
-                repo,
-                branch,
-                worktree_branch_name,
-            } => {
-                self.handle_new_worktree_submit(repo, branch, worktree_branch_name.as_deref(), ctx);
-                self.close_new_worktree_modal(ctx);
-            }
-            NewWorktreeModalEvent::PickNewRepo => {
-                ctx.dispatch_typed_action_deferred(WorkspaceAction::OpenNewWorktreeRepoPicker);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn close_new_worktree_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        self.current_workspace_state.is_new_worktree_modal_open = false;
-        self.new_worktree_modal.close();
-        self.new_worktree_modal.view.update(ctx, |modal, ctx| {
             modal.body().update(ctx, |body, ctx| {
                 body.on_close(ctx);
             });
@@ -11764,7 +7512,7 @@ impl Workspace {
         &self,
         config: &crate::tab_configs::TabConfig,
     ) -> Option<String> {
-        if cfg!(feature = "warp_lite") || !config.uses_autogenerated_branch_name() {
+        if true || !config.uses_autogenerated_branch_name() {
             return None;
         }
         let pane = config
@@ -11791,7 +7539,6 @@ impl Workspace {
     /// substituted with a fresh name on every open.
     /// When `Some(name)` (manual naming), the commands are baked in and a
     /// `worktree_branch_name` param is added so re-opens show the params modal.
-    #[cfg(feature = "local_fs")]
     fn handle_new_worktree_submit(
         &mut self,
         repo: &str,
@@ -11876,164 +7623,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(not(feature = "local_fs"))]
-    fn handle_new_worktree_submit(
-        &mut self,
-        _repo: &str,
-        _base_branch: &str,
-        _worktree_branch_name: Option<&str>,
-        _ctx: &mut ViewContext<Self>,
-    ) {
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_repo_picker_for_new_worktree_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        let modal_view = self.new_worktree_modal.view.clone();
-        ctx.open_file_picker(
-            move |result, ctx| {
-                let Ok(paths) = result else { return };
-                let Some(path) = paths.into_iter().next() else {
-                    return;
-                };
-                let path_buf: PathBuf = path.clone().into();
-                PersistedWorkspace::handle(ctx).update(ctx, |persisted, ctx| {
-                    persisted.user_added_workspace(path_buf.clone(), ctx);
-                });
-                modal_view.update(ctx, |modal, ctx| {
-                    modal.body().update(ctx, |body, ctx| {
-                        body.on_new_repo_selected(path_buf, ctx);
-                    });
-                });
-            },
-            warpui::platform::FilePickerConfiguration::new().folders_only(),
-        );
-    }
-
-    /// Opens a worktree in the given repo using the default worktree tab config,
-    /// saving the materialized config to `~/.warp/tab_configs/` first.
-    /// The branch name is auto-generated.
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn open_worktree_in_repo(&mut self, repo_path: String, ctx: &mut ViewContext<Self>) {
-        log::info!("open_worktree_in_repo requested: repo_path={repo_path:?}");
-        let config_path = ensure_default_worktree_config();
-        log::info!("Reading default worktree config from {config_path:?}");
-        let template_toml = match std::fs::read_to_string(&config_path) {
-            Ok(s) => s,
-            Err(e) => {
-                log::warn!("Failed to read default worktree config from {config_path:?}: {e:?}");
-                return;
-            }
-        };
-        let branches = crate::util::git::list_local_branches_sync(Path::new(&repo_path));
-        let branch_refs: HashSet<&str> = branches.iter().map(|s| s.as_str()).collect();
-        let branch_name = warp_util::worktree_names::generate_worktree_branch_name(&branch_refs);
-        let repo_display_name = Path::new(&repo_path)
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| repo_path.clone());
-        let config_name = format!("Worktree: {repo_display_name}");
-        // Use the user's default session mode to decide pane type.
-        let pane_type = if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-            && AISettings::as_ref(ctx).default_session_mode(ctx) == DefaultSessionMode::Agent
-        {
-            "agent"
-        } else {
-            "terminal"
-        };
-        log::info!(
-            "Materializing default worktree config: repo_path={repo_path:?}, branch_name={branch_name:?}, pane_type={pane_type}"
-        );
-
-        let (toml_content, tab_config) = match materialize_default_worktree_config(
-            &template_toml,
-            &config_name,
-            &repo_path,
-            pane_type,
-        ) {
-            Ok(materialized) => materialized,
-            Err(e) => {
-                log::warn!(
-                    "Failed to materialize default worktree config from {config_path:?}: {e}"
-                );
-                return;
-            }
-        };
-
-        let dir = tab_configs_dir();
-        if let Err(e) = std::fs::create_dir_all(&dir) {
-            log::warn!("Failed to create tab_configs dir: {e:?}");
-            return;
-        }
-
-        let saved_config_path =
-            find_unused_toml_path(&dir, &sanitize_toml_base_name(&repo_display_name));
-        if let Err(e) = std::fs::write(&saved_config_path, &toml_content) {
-            log::warn!("Failed to write worktree tab config to {saved_config_path:?}: {e:?}");
-            return;
-        }
-
-        log::info!(
-            "Saved default worktree config to {saved_config_path:?}: config_name={:?}",
-            tab_config.name
-        );
-
-        let param_values = tab_config.default_param_values();
-        log::info!("Opening tab from saved worktree config");
-        self.open_tab_config_with_params(tab_config, param_values, Some(&branch_name), ctx);
-        send_telemetry_from_ctx!(
-            TabConfigsTelemetryEvent::NewWorktreeConfigOpened {
-                source: NewWorktreeConfigOpenSource::Submenu,
-                naming_mode: WorktreeBranchNamingMode::Auto,
-            },
-            ctx
-        );
-    }
-
-    #[cfg(not(feature = "local_fs"))]
-    #[cfg(feature = "agent_runtime")]
-    fn open_worktree_in_repo(&mut self, _repo_path: String, _ctx: &mut ViewContext<Self>) {}
-
-    /// Opens a native folder picker to add a new repo to PersistedWorkspace,
-    /// triggered from the "+ Add new repo..." item in the New worktree config submenu.
-    #[cfg(feature = "agent_runtime")]
-    fn open_folder_picker_for_worktree_submenu(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.open_file_picker(
-            move |result, ctx| {
-                let Ok(paths) = result else { return };
-                let Some(path) = paths.into_iter().next() else {
-                    return;
-                };
-                let path_buf: PathBuf = path.into();
-                PersistedWorkspace::handle(ctx).update(ctx, |persisted, ctx| {
-                    persisted.user_added_workspace(path_buf, ctx);
-                });
-            },
-            warpui::platform::FilePickerConfiguration::new().folders_only(),
-        );
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_enable_auto_reload_modal_event(
-        &mut self,
-        event: &EnableAutoReloadModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            EnableAutoReloadModalEvent::Close => {
-                self.current_workspace_state
-                    .is_enable_auto_reload_modal_open = false;
-                ctx.notify();
-            }
-            EnableAutoReloadModalEvent::ShowToast { message, flavor } => {
-                self.toast_stack.update(ctx, |toast_stack, ctx| {
-                    toast_stack
-                        .add_ephemeral_toast(DismissibleToast::new(message.clone(), *flavor), ctx);
-                });
-            }
-        }
-    }
-
     fn handle_welcome_tips_event(&mut self, event: &TipsEvent, ctx: &mut ViewContext<Self>) {
         match event {
             TipsEvent::Close => {
@@ -12051,48 +7640,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn handle_workflow_modal_event(
-        &mut self,
-        event: &WorkflowModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            WorkflowModalEvent::Close => {
-                self.current_workspace_state.is_workflow_modal_open = false;
-                ctx.notify();
-            }
-            WorkflowModalEvent::AiAssistError(message) => {
-                self.toast_stack.update(ctx, |view, ctx| {
-                    let new_toast = DismissibleToast::error(message.clone());
-                    view.add_ephemeral_toast(new_toast, ctx);
-                });
-            }
-            WorkflowModalEvent::UpdatedWorkflow(workflow_id) => {
-                // If saved workflow id matches the one that is currently displayed, then refresh workflow info box + input
-                self.maybe_refresh_workflow_info_box_and_input(workflow_id, ctx);
-            }
-            WorkflowModalEvent::ViewInWarpDrive(id) => {
-                self.view_in_and_focus_warp_drive(*id, ctx);
-            }
-            WorkflowModalEvent::AiAssistUpgradeError(team_uid, user_id) => {
-                let upgrade_link = team_uid
-                    .map(UserWorkspaces::upgrade_link_for_team)
-                    .unwrap_or_else(|| UserWorkspaces::upgrade_link(*user_id));
-
-                self.toast_stack.update(ctx, |view, ctx| {
-                    let new_toast =
-                        DismissibleToast::error("Looks like you're out of AI credits.".into())
-                            .with_link(
-                                ToastLink::new("Upgrade for more credits.".into())
-                                    .with_href(upgrade_link),
-                            );
-                    view.add_ephemeral_toast(new_toast, ctx);
-                });
-            }
-        }
-    }
-
     fn is_input_box_visible(&self, app: &AppContext) -> bool {
         match (
             self.get_active_session_terminal_model(app),
@@ -12104,63 +7651,6 @@ impl Workspace {
                 view.is_input_box_visible(&terminal_model.lock(), ctx)
             }),
             _ => false,
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn maybe_refresh_workflow_info_box_and_input(
-        &mut self,
-        workflow_id: &SyncId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let Some(terminal_view_handle) = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx)
-        else {
-            return;
-        };
-        let terminal_input =
-            terminal_view_handle.read(ctx, |terminal_view, _| terminal_view.input().clone());
-
-        if self.is_input_box_visible(ctx) {
-            let open_workflow_id = terminal_input.update(ctx, |input, _| {
-                // We only care to refresh if workflow info box is visible
-                if input.is_workflows_info_box_open() {
-                    input.workflows_info_box_open_workflow_cloud_id()
-                } else {
-                    None
-                }
-            });
-
-            // Check if workflow displayed in info box matches the one that was just updated.
-            if open_workflow_id == Some(*workflow_id) {
-                // Fetch latest version of workflow and update info box with fresh contents
-                let cloud_model = CloudModel::as_ref(ctx);
-                if let Some(workflow) = cloud_model.get_workflow(workflow_id) {
-                    // Proc same behavior as DrivePanelEvent::RunWorkflow
-                    self.run_cloud_workflow_in_active_input(
-                        workflow.clone(),
-                        WorkflowSelectionSource::WarpDrive,
-                        TerminalSessionFallbackBehavior::default(),
-                        ctx,
-                    );
-                }
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_require_login_modal_event(
-        &mut self,
-        event: &AuthViewEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AuthViewEvent::Close => {
-                self.current_workspace_state.is_require_login_modal_open = false;
-                ctx.notify();
-            }
         }
     }
 
@@ -12248,16 +7738,14 @@ impl Workspace {
             CloseSessionConfirmationEvent::Cancel => {
                 self.current_workspace_state
                     .is_close_session_confirmation_dialog_open = false;
-                if cfg!(feature = "warp_lite") {
-                    ctx.focus_self();
-                }
+                ctx.focus_self();
                 ctx.notify();
             }
             CloseSessionConfirmationEvent::CloseSession {
                 dont_show_again,
                 open_confirmation_source,
             } => {
-                if !cfg!(feature = "warp_lite")
+                if !true
                     && *dont_show_again
                     && let Err(e) = SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
                         settings.should_confirm_close_session.set_value(false, ctx)
@@ -12289,68 +7777,7 @@ impl Workspace {
                 }
                 self.current_workspace_state
                     .is_close_session_confirmation_dialog_open = false;
-                if cfg!(feature = "warp_lite") {
-                    ctx.focus_self();
-                }
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_rewind_confirmation_dialog_event(
-        &mut self,
-        event: &RewindConfirmationEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            RewindConfirmationEvent::Cancel => {
-                self.current_workspace_state
-                    .is_rewind_confirmation_dialog_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-            RewindConfirmationEvent::Confirm { rewind_source } => {
-                self.current_workspace_state
-                    .is_rewind_confirmation_dialog_open = false;
-                self.handle_action(
-                    &WorkspaceAction::ExecuteRewindAIConversation {
-                        ai_block_view_id: rewind_source.ai_block_view_id,
-                        exchange_id: rewind_source.exchange_id,
-                        conversation_id: rewind_source.conversation_id,
-                    },
-                    ctx,
-                );
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_delete_conversation_confirmation_dialog_event(
-        &mut self,
-        event: &DeleteConversationConfirmationEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            DeleteConversationConfirmationEvent::Cancel => {
-                self.current_workspace_state
-                    .is_delete_conversation_confirmation_dialog_open = false;
-                ctx.focus(&self.left_panel_view);
-                ctx.notify();
-            }
-            DeleteConversationConfirmationEvent::Confirm { source } => {
-                self.current_workspace_state
-                    .is_delete_conversation_confirmation_dialog_open = false;
-                self.handle_action(
-                    &WorkspaceAction::ExecuteDeleteConversation {
-                        conversation_id: source.conversation_id,
-                        terminal_view_id: source.terminal_view_id,
-                    },
-                    ctx,
-                );
-                ctx.focus(&self.left_panel_view);
+                ctx.focus_self();
                 ctx.notify();
             }
         }
@@ -12363,43 +7790,6 @@ impl Workspace {
         ctx: &mut ViewContext<Self>,
     ) {
         ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_auth_manager_event(
-        &mut self,
-        _handle: ModelHandle<AuthManager>,
-        event: &AuthManagerEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AuthManagerEvent::AttemptedLoginGatedFeature { auth_view_variant } => {
-                self.open_require_login_modal(*auth_view_variant, ctx)
-            }
-            AuthManagerEvent::LoginOverrideDetected(interrupted_auth_payload) => {
-                self.open_auth_override_warning_modal(interrupted_auth_payload.clone(), ctx);
-            }
-            AuthManagerEvent::AuthComplete => {
-                // This workspace can survive an anonymous user signing up from
-                // inside the app. Refresh the cached auth state and recompute
-                // effective toolbelt availability so onboarding preferences
-                // (for example, Warp Drive and conversation history) take
-                // effect without requiring an off/on toggle.
-                self.auth_state = AuthStateProvider::as_ref(ctx).get().clone();
-                self.update_left_panel_available_views(ctx);
-                // Only show the telemetry banner if the user is an existing user. The new user flow
-                // for this is handled in the onboarding flow.
-                if self.auth_state.is_onboarded().unwrap_or_default() {
-                    // Need to check this AFTER we fetch any billing metadata associated with the team,
-                    // to make sure we don't show the banner if the user is an enterprise user.
-                    self.check_and_trigger_telemetry_banner_for_existing_users(ctx);
-                }
-                ctx.notify();
-            }
-            _ => {
-                ctx.notify();
-            }
-        }
     }
 
     pub fn toggle_block_snackbar(&mut self, ctx: &mut ViewContext<Self>) {
@@ -12619,12 +8009,6 @@ impl Workspace {
                 .unwrap_or(DEFAULT_RIGHT_PANEL_WIDTH)
         });
 
-        #[cfg(feature = "agent_runtime")]
-        let agent_management_filters = Some(
-            self.agent_management_view
-                .read(app, |view, _| view.get_filters()),
-        );
-        #[cfg(not(feature = "agent_runtime"))]
         let agent_management_filters = None;
 
         WindowSnapshot {
@@ -12834,45 +8218,6 @@ impl Workspace {
         index: usize,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let Some(tab_data) = self.tabs.get(index) else {
-                return false;
-            };
-            let Some(origin) = tab_data
-                .pane_group
-                .as_ref(ctx)
-                .child_agent_origin()
-                .cloned()
-            else {
-                return false;
-            };
-            let Some(source_pane_group) = origin.source_pane_group.upgrade(ctx) else {
-                return false;
-            };
-
-            let pane_group = tab_data.pane_group.clone();
-            // Only re-adopt untouched split-off tabs; changed layouts use normal
-            // close handling.
-            let pane_ids: Vec<PaneId> = pane_group.as_ref(ctx).pane_ids().collect();
-            if pane_ids.len() != 1 {
-                return false;
-            }
-            let pane_id = pane_ids[0];
-
-            let Some(pane_content) =
-                pane_group.update(ctx, |pg, ctx| pg.remove_pane_for_move(&pane_id, ctx))
-            else {
-                return false;
-            };
-
-            source_pane_group.update(ctx, |pg, ctx| {
-                pg.re_adopt_child_agent_pane(pane_content, origin.conversation_id, ctx);
-            });
-
-            true
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (index, ctx);
             false
@@ -13005,10 +8350,7 @@ impl Workspace {
         if tab_indices_vec.is_empty() {
             return true;
         }
-        if cfg!(feature = "warp_lite")
-            && !skip_confirmation
-            && tab_indices_vec.len() == self.tabs.len()
-        {
+        if true && !skip_confirmation && tab_indices_vec.len() == self.tabs.len() {
             if ContextFlag::CloseWindow.is_enabled() {
                 ctx.close_window();
             }
@@ -13051,7 +8393,7 @@ impl Workspace {
                     .on_confirm(move |ctx| {
                         if let Some(workspace) = confirm_self.upgrade(ctx) {
                             workspace.update(ctx, |workspace, ctx| {
-                                let confirm_tabs = if cfg!(feature = "warp_lite") {
+                                let confirm_tabs = if true {
                                     workspace
                                         .tabs
                                         .iter()
@@ -13065,7 +8407,7 @@ impl Workspace {
                                 } else {
                                     confirm_tabs
                                 };
-                                if cfg!(feature = "warp_lite")
+                                if true
                                     && !confirm_tabs.is_empty()
                                     && confirm_tabs.len() == workspace.tabs.len()
                                 {
@@ -13114,13 +8456,10 @@ impl Workspace {
                     ctx
                 );
 
-                if cfg!(all(not(target_family = "wasm"), target_os = "macos")) {
+                if cfg!(target_os = "macos") {
                     AppContext::show_native_platform_modal(ctx, dialog);
                     return false;
-                } else if cfg!(all(
-                    not(target_family = "wasm"),
-                    any(target_os = "linux", windows)
-                )) {
+                } else if cfg!(any(target_os = "linux", windows)) {
                     self.show_native_modal(dialog, ctx);
                     return false;
                 }
@@ -13165,12 +8504,6 @@ impl Workspace {
         // Telemetry whenever tabs actually closed, not when confirmation dialog comes up.
         if tabs_closed {
             if closed_tab_id.is_some() && closed_tab_id == self.feature_intro_tab_pane_group_id {
-                // The pinned tab is gone; drop the intro so it does not reappear
-                // on a different tab.
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_feature_intro_dismissed(ctx);
-                });
                 self.feature_intro_tab_pane_group_id = None;
             }
             ctx.dispatch_global_action("workspace:save_app", ());
@@ -13251,52 +8584,6 @@ impl Workspace {
                 _ => (),
             }
         }
-    }
-
-    /// Closes all tabs that have code panes with the specified file path open.
-    /// This is used when a file is renamed or deleted in the file tree
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn close_tabs_with_file_path(&mut self, old_path: &Path, ctx: &mut ViewContext<Self>) {
-        // Find all code panes across all tabs that have this file open
-        for tab_data in &self.tabs {
-            // Check if this tab has any code panes with the old file path open
-            tab_data.pane_group.update(ctx, |pane_group, ctx| {
-                // Collect code panes first to avoid borrowing issues
-                let code_panes: Vec<_> = pane_group.code_panes(ctx).collect();
-                for (_, code_pane) in code_panes {
-                    code_pane.update(ctx, |code_view, ctx| {
-                        code_view.close_tabs_with_path(old_path, ctx);
-                    });
-                }
-            });
-        }
-
-        ctx.notify();
-    }
-
-    /// Renames all open code tabs that point to `old_path` to now point to `new_path`,
-    /// updating their contents in-place rather than closing them.
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn rename_tabs_with_file_path(
-        &mut self,
-        old_path: &Path,
-        new_path: &Path,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        for tab_data in &self.tabs {
-            tab_data.pane_group.update(ctx, |pane_group, ctx| {
-                // Collect code panes first to avoid borrowing issues
-                let code_panes: Vec<_> = pane_group.code_panes(ctx).collect();
-                for (_, code_pane) in code_panes {
-                    code_pane.update(ctx, |code_view, ctx| {
-                        code_view.rename_tabs_with_path(old_path, new_path, ctx);
-                    });
-                }
-            });
-        }
-        ctx.notify();
     }
 
     /// Update this workspace when it is reopened after being closed.
@@ -13429,92 +8716,6 @@ impl Workspace {
         ctx.notify();
     }
 
-    #[cfg(not(feature = "agent_runtime"))]
-    fn add_docker_sandbox_tab(&mut self, ctx: &mut ViewContext<Self>) {
-        let window_id = ctx.window_id();
-        WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            toast_stack.add_ephemeral_toast(
-                DismissibleToast::error(
-                    choose(
-                        "Agent runtime is unavailable in this build",
-                        "此版本不提供智能体运行环境",
-                    )
-                    .to_owned(),
-                ),
-                window_id,
-                ctx,
-            );
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn add_docker_sandbox_tab(&mut self, ctx: &mut ViewContext<Self>) {
-        if !FeatureFlag::LocalDockerSandbox.is_enabled() {
-            log::warn!("Local docker sandbox feature flag is disabled");
-            return;
-        }
-        // Docker sandboxes are inherently local — sbx resolution and the
-        // `AvailableShell::new_docker_sandbox_shell` constructor both require
-        // `local_tty`. Other builds (e.g. wasm/remote_tty) log and bail.
-        #[cfg(feature = "local_tty")]
-        {
-            // Resolve sbx via the user's interactive shell PATH (same mechanism
-            // MCP servers use) so we find it when installed via homebrew on Apple
-            // Silicon, `~/.local/bin`, `nvm`-style paths, etc. This is async
-            // because capturing the interactive PATH requires spawning the user's
-            // login shell.
-            let window_id = ctx.window_id();
-            let sbx_future = resolve_sbx_path_from_user_shell(ctx);
-            ctx.spawn(sbx_future, move |me, sbx_path, ctx| {
-                let Some(sbx_path) = sbx_path else {
-                    report_error!("sbx binary not found; cannot create Docker sandbox");
-                    return;
-                };
-                let shell = AvailableShell::new_docker_sandbox_shell(
-                    sbx_path,
-                    DEFAULT_DOCKER_SANDBOX_BASE_IMAGE.map(str::to_owned),
-                );
-                me.add_new_session_tab_internal_with_default_session_mode_behavior(
-                    NewSessionSource::Tab,
-                    Some(window_id),
-                    Some(shell),
-                    None,
-                    true, /* hide_homepage */
-                    DefaultSessionModeBehavior::Ignore,
-                    ctx,
-                );
-                ctx.notify();
-            });
-        }
-        #[cfg(not(feature = "local_tty"))]
-        {
-            let _ = ctx;
-            log::warn!("Docker sandbox requires the `local_tty` feature; ignoring request");
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn add_ambient_agent_tab(&mut self, ctx: &mut ViewContext<Self>) {
-        if !FeatureFlag::AgentView.is_enabled() || !FeatureFlag::CloudMode.is_enabled() {
-            return;
-        }
-
-        send_telemetry_from_ctx!(
-            CloudAgentTelemetryEvent::EnteredCloudMode {
-                entry_point: CloudModeEntryPoint::NewTab,
-            },
-            ctx
-        );
-
-        self.add_tab_with_pane_layout(
-            PanesLayout::AmbientAgent,
-            Arc::new(HashMap::new()),
-            None,
-            ctx,
-        );
-        ctx.notify();
-    }
-
     // Adds a tab with a specific shell, only meant to be dispatched directly by actions.
     fn add_tab_with_shell(
         &mut self,
@@ -13577,15 +8778,9 @@ impl Workspace {
             DefaultSessionModeBehavior::Apply
         ) && conversation_restoration.is_none()
             && AISettings::as_ref(ctx).default_session_mode(ctx) == DefaultSessionMode::Agent;
-        #[cfg(feature = "local_tty")]
         let is_docker_sandbox = chosen_shell
             .as_ref()
             .is_some_and(AvailableShell::is_docker_sandbox);
-        #[cfg(not(feature = "local_tty"))]
-        let is_docker_sandbox = {
-            let _ = chosen_shell.as_ref();
-            false
-        };
 
         // If restoring a conversation, use its startup working directory if it exists.
         // For forks this is the conversation's latest working directory so the
@@ -13618,56 +8813,9 @@ impl Workspace {
             ctx,
         );
 
-        #[cfg(all(
-            feature = "local_tty",
-            not(target_family = "wasm"),
-            feature = "agent_runtime"
-        ))]
-        if is_docker_sandbox {
-            match self
-                .active_tab_pane_group()
-                .as_ref(ctx)
-                .active_session_view(ctx)
-            {
-                Some(terminal_view) => {
-                    TerminalView::initialize_docker_sandbox_environment(&terminal_view, ctx);
-                }
-                _ => {
-                    log::warn!(
-                        "Could not find docker sandbox terminal view after creating new tab"
-                    );
-                }
-            }
-        }
-        #[cfg(not(all(
-            feature = "local_tty",
-            not(target_family = "wasm"),
-            feature = "agent_runtime"
-        )))]
         let _ = is_docker_sandbox;
         // If the default session mode is Agent and AI is enabled, enter agent view
-        if should_enter_agent_view {
-            #[cfg(feature = "agent_runtime")]
-            self.enter_agent_view_on_active_tab(ctx);
-        }
-    }
-
-    /// Enters agent view with a new conversation on the active tab's terminal.
-    ///
-    /// Used after adding a new tab when the session mode should default to agent view.
-    #[cfg(feature = "agent_runtime")]
-    fn enter_agent_view_on_active_tab(&self, ctx: &mut ViewContext<Self>) {
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            if let Some(terminal_view) = pane_group.active_session_view(ctx) {
-                terminal_view.update(ctx, |view, ctx| {
-                    view.enter_agent_view_for_new_conversation(
-                        None,
-                        AgentViewEntryOrigin::DefaultSessionMode,
-                        ctx,
-                    );
-                });
-            }
-        });
+        if should_enter_agent_view {}
     }
 
     /// Returns where a newly-opened tab should be inserted and the group it
@@ -13682,7 +8830,7 @@ impl Workspace {
             self.tabs
                 .get(self.active_tab_index)
                 .filter(|tab| {
-                    !cfg!(feature = "warp_lite")
+                    !true
                         || SettingsPaneManager::handle(ctx)
                             .as_ref(ctx)
                             .find_pane(tab.pane_group.window_id(ctx))
@@ -13709,7 +8857,7 @@ impl Workspace {
                 (insert_idx, active_group_id)
             }
         };
-        let settings_index = cfg!(feature = "warp_lite")
+        let settings_index = true
             .then(|| {
                 self.tabs.iter().position(|tab| {
                     SettingsPaneManager::handle(ctx)
@@ -13964,100 +9112,6 @@ impl Workspace {
         });
     }
 
-    /// Add a tab with a code pane open for the specified file.
-    #[cfg(feature = "agent_runtime")]
-    pub fn add_tab_for_code_file(
-        &mut self,
-        file_path: PathBuf,
-        line_and_column: Option<LineAndColumnArg>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let source = CodeSource::Link {
-            path: file_path,
-            range_start: line_and_column,
-            range_end: None,
-        };
-        let pane = CodePane::new(source, line_and_column, ctx);
-
-        // A code file opened in a new tab joins the active tab's group (if any)
-        // and stays contiguous instead of splitting it.
-        let (new_idx, group_id) = self.new_tab_index_and_group(ctx);
-        self.add_tab_from_existing_pane(Box::new(pane), new_idx, group_id, ctx);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn add_tab_for_new_code_file(&mut self, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "local_fs")]
-        {
-            let default_directory = self
-                .active_session_view(ctx)
-                .and_then(|view| view.as_ref(ctx).pwd())
-                .map(PathBuf::from)
-                .or_else(dirs::home_dir);
-            let source = CodeSource::New { default_directory };
-
-            let layout = *EditorSettings::as_ref(ctx).open_file_layout.value();
-
-            // Check if we can add the new file to an existing code pane (when using split pane
-            // layout).
-            if layout == EditorLayout::SplitPane
-                && FeatureFlag::TabbedEditorView.is_enabled()
-                && *EditorSettings::as_ref(ctx)
-                    .prefer_tabbed_editor_view
-                    .value()
-            {
-                let code_view = self
-                    .active_tab_pane_group()
-                    .as_ref(ctx)
-                    .code_panes(ctx)
-                    .find(|(pane_id, _)| {
-                        !self
-                            .active_tab_pane_group()
-                            .as_ref(ctx)
-                            .is_pane_hidden_for_close(*pane_id)
-                    });
-
-                if let Some((pane_id, code_view)) = code_view {
-                    code_view.update(ctx, |code_view, ctx| {
-                        code_view.open_or_focus_existing(None, None, ctx);
-                    });
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.focus_pane(pane_id, true, ctx);
-                    });
-                    return;
-                }
-            }
-
-            let pane = CodePane::new(source, None, ctx);
-
-            match layout {
-                EditorLayout::NewTab => {
-                    // A new code file opened in a new tab joins the active tab's
-                    // group (if any) and stays contiguous instead of splitting it.
-                    let (new_idx, group_id) = self.new_tab_index_and_group(ctx);
-                    self.add_tab_from_existing_pane(Box::new(pane), new_idx, group_id, ctx);
-                }
-                EditorLayout::SplitPane => {
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.add_pane_with_direction(
-                            Direction::Right,
-                            pane,
-                            true, /* focus_new_pane */
-                            ctx,
-                        );
-                    });
-                }
-            }
-        }
-
-        #[cfg(not(feature = "local_fs"))]
-        {
-            let _ = ctx;
-            // Code file functionality is not available without local_fs feature
-            log::warn!("NewCodeFile action called but local_fs feature is not enabled");
-        }
-    }
-
     fn open_repository(&mut self, path: Option<&str>, ctx: &mut ViewContext<Self>) {
         match path {
             Some(path) => self.handle_open_repository(path, ctx),
@@ -14092,10 +9146,6 @@ impl Workspace {
 
     fn handle_open_repository(&mut self, path: &str, ctx: &mut ViewContext<Self>) {
         let path_buf = PathBuf::from(path);
-        #[cfg(feature = "agent_runtime")]
-        ProjectManagementModel::handle(ctx).update(ctx, |projects, ctx| {
-            projects.upsert_project(path_buf.clone(), ctx);
-        });
         self.add_tab_with_pane_layout(
             PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
                 initial_directory: Some(path_buf.clone()),
@@ -14106,1003 +9156,6 @@ impl Workspace {
             None,
             ctx,
         );
-        #[cfg(feature = "agent_runtime")]
-        self.active_tab_pane_group().update(ctx, |tab, ctx| {
-            if let Some(active_terminal) = tab.active_session_view(ctx) {
-                active_terminal.update(ctx, |terminal, _| {
-                    terminal.maybe_set_pending_repo_init_path(path_buf);
-                });
-            }
-        });
-    }
-
-    /// Navigate to an existing AI conversation, focusing on its terminal view, if it's open anywhere.
-    /// If the conversation is not in an open pane, restore it based on the provided layout override
-    /// or the user's setting.
-    #[cfg(feature = "agent_runtime")]
-    fn restore_or_navigate_to_conversation(
-        &mut self,
-        conversation_id: AIConversationId,
-        window_id: Option<WindowId>,
-        pane_view_locator: Option<PaneViewLocator>,
-        terminal_view_id: Option<EntityId>,
-        mut restore_layout: Option<RestoreConversationLayout>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // If we have all required navigation data, try to navigate to the existing pane
-        if let (Some(pane_view_locator), Some(window_id), Some(terminal_view_id)) =
-            (pane_view_locator, window_id, terminal_view_id)
-        {
-            // The pane group will be in the undo stack if its parent view (either the tab or the split pane)
-            // has been recently closed, and this closure can still be undone.
-            let is_pane_in_undo_stack = UndoCloseStack::as_ref(ctx)
-                .is_pane_group_tab_in_stack(pane_view_locator.pane_group_id)
-                || ctx
-                    .view_with_id::<PaneGroup>(window_id, pane_view_locator.pane_group_id)
-                    .is_some_and(|pg| {
-                        pg.as_ref(ctx)
-                            .is_pane_hidden_for_close(pane_view_locator.pane_id)
-                    });
-            // Check if there's an active long-running command in the target terminal and target conversation.
-            let has_blocking_long_running_command = ctx
-                .view_with_id::<TerminalView>(window_id, terminal_view_id)
-                .map(|view| {
-                    let model = view.as_ref(ctx).model.lock();
-                    let is_long_running = model
-                        .block_list()
-                        .active_block()
-                        .is_active_and_long_running();
-                    let selected_conversation_id = view
-                        .as_ref(ctx)
-                        .ai_context_model()
-                        .as_ref(ctx)
-                        .selected_conversation_id(ctx);
-
-                    is_long_running && selected_conversation_id != Some(conversation_id)
-                })
-                .unwrap_or(false);
-            // If the pane group is in the undo stack, we want to make sure its tab/pane parent
-            // is not re-openable (as this would cause a duplicate of this conversation to be created).
-            if is_pane_in_undo_stack {
-                // Don't open in this pane, fall back to user setting
-                restore_layout = None;
-
-                // TODO(harry): this does not detect correctly when the conversation is part of a window that has been closed.
-                UndoCloseStack::handle(ctx).update(ctx, |stack, ctx| {
-                    stack.discard_pane_group_parent(pane_view_locator.pane_group_id, ctx);
-                });
-            } else if has_blocking_long_running_command {
-                // Don't open in this pane and use the existing restore layout.
-            } else {
-                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, ctx| {
-                    history_model.set_active_conversation_id(
-                        conversation_id,
-                        terminal_view_id,
-                        ctx,
-                    );
-                });
-
-                Self::set_pending_query_state_for_terminal_view(
-                    terminal_view_id,
-                    PendingQueryState::Existing { conversation_id },
-                    ctx,
-                );
-
-                // If the conversation is in the current window, focus the pane directly.
-                // Otherwise, dispatch an action to the appropriate window.
-                if window_id == ctx.window_id() {
-                    ctx.windows().show_window_and_focus_app(window_id);
-                    self.focus_pane(pane_view_locator, ctx);
-                } else if let Some(root_view_id) = ctx.root_view_id(window_id) {
-                    ctx.dispatch_action_for_view(
-                        window_id,
-                        root_view_id,
-                        "root_view:handle_pane_navigation_event",
-                        &pane_view_locator,
-                    );
-                }
-                return;
-            }
-        }
-
-        // Determine effective layout: use provided layout or fall back to setting
-        #[cfg(feature = "local_fs")]
-        let layout_from_setting =
-            match *EditorSettings::as_ref(ctx).open_conversation_layout_preference {
-                OpenConversationPreference::NewTab => RestoreConversationLayout::NewTab,
-                OpenConversationPreference::SplitPane => RestoreConversationLayout::SplitPane,
-            };
-        #[cfg(not(feature = "local_fs"))]
-        let layout_from_setting = RestoreConversationLayout::NewTab;
-
-        let effective_layout = restore_layout.unwrap_or(layout_from_setting);
-        // Handle based on effective layout
-        match effective_layout {
-            RestoreConversationLayout::ActivePane => {
-                self.restore_conversation_in_active_pane(conversation_id, ctx);
-            }
-            RestoreConversationLayout::SplitPane => {
-                self.restore_conversation_in_split_pane(conversation_id, ctx);
-            }
-            RestoreConversationLayout::NewTab => {
-                self.restore_conversation_in_new_tab(conversation_id, ctx);
-            }
-        }
-    }
-
-    /// Restores a conversation into the active terminal pane.
-    /// Shows a full-screen loading state while fetching, then restores the conversation into the existing terminal.
-    /// Falls back to new tab if we cannot restore into the active pane (has a long-running command or is invalid).
-    #[cfg(feature = "agent_runtime")]
-    fn restore_conversation_in_active_pane(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let terminal_view_for_active_pane = self.active_session_view(ctx).filter(|_| {
-            self.get_active_session_terminal_model(ctx)
-                .is_some_and(|model| !model.lock().shared_session_status().is_viewer())
-                && FeatureFlag::AgentView.is_enabled()
-        });
-
-        // If we can't restore in the active pane, fall back to restoring in new tab.
-        let Some(terminal_view) = &terminal_view_for_active_pane else {
-            self.restore_conversation_in_new_tab(conversation_id, ctx);
-            return;
-        };
-
-        let already_exists_in_active_pane = {
-            let terminal_view_id = terminal_view.as_ref(ctx).view_id();
-            let history_model = BlocklistAIHistoryModel::as_ref(ctx);
-            history_model.conversation(&conversation_id).is_some()
-                && history_model
-                    .all_live_conversations_for_terminal_surface(terminal_view_id)
-                    .any(|conversation| conversation.id() == conversation_id)
-        };
-        if already_exists_in_active_pane {
-            terminal_view.update(ctx, |terminal_view, ctx| {
-                terminal_view.enter_agent_view_for_conversation(
-                    None,
-                    AgentViewEntryOrigin::RestoreExistingConversation,
-                    conversation_id,
-                    ctx,
-                );
-            });
-            return;
-        }
-        // Check if there's an active long-running command in the active terminal.
-        // If not, set the active terminal view to loading since we're going to restore in the active pane.
-        // We do these operations together to hold the model lock across them.
-        let active_pane_has_long_running_command =
-            terminal_view.update(ctx, |terminal_view, ctx| {
-                let mut model_lock = terminal_view.model.lock();
-                if model_lock
-                    .block_list()
-                    .active_block()
-                    .is_active_and_long_running()
-                {
-                    return true;
-                }
-                // Active pane does not have a long running command. We're going to restore in the active pane
-                // so set the loading status atomically.
-                model_lock.set_conversation_transcript_viewer_status(Some(
-                    ConversationTranscriptViewerStatus::Loading,
-                ));
-                ctx.notify();
-                false
-            });
-        // If there's an active long-running command in the active terminal, fall back to restoring in new tab.
-        if active_pane_has_long_running_command {
-            self.restore_conversation_in_new_tab(conversation_id, ctx);
-            return;
-        }
-
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let is_local_conversation = history_model
-            .as_ref(ctx)
-            .get_conversation_metadata(&conversation_id)
-            .is_some_and(|m| m.has_local_data);
-        let future = history_model
-            .as_ref(ctx)
-            .load_conversation_data(conversation_id, ctx);
-        let terminal_view_for_closure = terminal_view.clone();
-        let window_id = ctx.window_id();
-        ctx.spawn(future, move |_workspace, conversation, ctx| {
-            let Some(conversation) = conversation else {
-                log::warn!("Failed to load conversation {conversation_id}");
-                // Unset the loading status
-                terminal_view_for_closure.update(ctx, |terminal_view, ctx| {
-                    terminal_view
-                        .model
-                        .lock()
-                        .set_conversation_transcript_viewer_status(None);
-                    ctx.notify();
-                });
-                WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error("Failed to load conversation.".to_owned());
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-                return;
-            };
-
-            terminal_view_for_closure.update(ctx, |terminal_view, ctx| {
-                // Unset the loading status
-                terminal_view
-                    .model
-                    .lock()
-                    .set_conversation_transcript_viewer_status(None);
-                terminal_view.restore_conversation_and_directory_context(
-                    conversation,
-                    FeatureFlag::AgentView.is_enabled(),
-                    RestoreConversationEntryBehavior::PreserveAgentViewState,
-                    is_local_conversation,
-                    move |terminal_view, ctx| {
-                        terminal_view.enter_agent_view_for_conversation(
-                            None,
-                            AgentViewEntryOrigin::RestoreExistingConversation,
-                            conversation_id,
-                            ctx,
-                        );
-                        terminal_view.redetermine_global_focus(ctx);
-                    },
-                    ctx,
-                );
-            });
-        });
-    }
-
-    /// Restores a conversation in a new split pane.
-    /// Creates a loading pane immediately, then replaces it with the real terminal with the conversation once data loads.
-    /// We have to do this instead of loading the data into the same terminal pane to avoid problems with
-    /// restoring conversations while the shell is bootstrapping.
-    #[cfg(feature = "agent_runtime")]
-    fn restore_conversation_in_split_pane(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let window_id = ctx.window_id();
-        let tab_pane_group = self.active_tab_pane_group().clone();
-        let pane_group_id = tab_pane_group.id();
-        let loading_pane_id = tab_pane_group.update(ctx, |pane_group, ctx| {
-            let base_pane_id = pane_group.focused_pane_id(ctx);
-            pane_group.add_loading_conversation_pane(
-                PaneGroupDirection::Right,
-                Some(base_pane_id),
-                ctx,
-            )
-        });
-
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let future = history_model
-            .as_ref(ctx)
-            .load_conversation_data(conversation_id, ctx);
-        ctx.spawn(future, move |_workspace, conversation, ctx| {
-            let Some(conversation) = conversation else {
-                log::warn!("Failed to load conversation {conversation_id}");
-                WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error("Failed to load conversation.".to_owned());
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-                // Close the loading pane
-                if let Some(pane_group) = ctx.view_with_id::<PaneGroup>(window_id, pane_group_id) {
-                    pane_group.update(ctx, |pane_group, ctx| {
-                        pane_group.close_pane(loading_pane_id, ctx);
-                    });
-                }
-                return;
-            };
-
-            // Replace the loading pane with real terminal
-            if let Some(pane_group) = ctx.view_with_id::<PaneGroup>(window_id, pane_group_id) {
-                pane_group.update(ctx, |pane_group, ctx| {
-                    pane_group.replace_loading_pane_with_terminal(
-                        loading_pane_id,
-                        conversation,
-                        ctx,
-                    );
-                });
-            }
-        });
-    }
-
-    /// Restores a conversation in a new tab.
-    /// Creates a new tab with a loading pane immediately, then replaces it with the real terminal with the conversation once data loads.
-    /// We have to do this instead of loading the data into the same terminal pane to avoid problems with
-    /// restoring conversations while the shell is bootstrapping.
-    #[cfg(feature = "agent_runtime")]
-    fn restore_conversation_in_new_tab(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let window_id = ctx.window_id();
-
-        // Create a new tab with loading pane
-        let new_pane_group = ctx.add_typed_action_view(|ctx| {
-            PaneGroup::new_for_conversation_transcript_viewer_loading(
-                self.tips_completed.clone(),
-                self.user_default_shell_unsupported_banner_model_handle
-                    .clone(),
-                self.server_api.clone(),
-                self.model_event_sender.clone(),
-                ctx,
-            )
-        });
-
-        ctx.subscribe_to_view(&new_pane_group, move |me, pane_group, event, ctx| {
-            me.handle_file_tree_event(pane_group, event, ctx)
-        });
-
-        self.tabs.push(TabData::new(new_pane_group.clone()));
-        let new_tab_index = self.tab_count() - 1;
-        self.activate_tab_internal(new_tab_index, ctx);
-
-        // Get both IDs from the NEW tab's pane group
-        let pane_group_id = new_pane_group.id();
-        let loading_pane_id = new_pane_group.as_ref(ctx).focused_pane_id(ctx);
-
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let future = history_model
-            .as_ref(ctx)
-            .load_conversation_data(conversation_id, ctx);
-
-        ctx.spawn(future, move |workspace, conversation, ctx| {
-            let Some(conversation) = conversation else {
-                log::warn!("Failed to load conversation {conversation_id}");
-                WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error("Failed to load conversation.".to_owned());
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-                // Close the loading tab
-                if let Some(tab_index) = workspace
-                    .tabs
-                    .iter()
-                    .position(|tab| tab.pane_group.id() == pane_group_id)
-                {
-                    workspace.close_tab(tab_index, true, false, ctx);
-                }
-                return;
-            };
-
-            // Find the tab with this pane_group_id and replace its loading pane
-            if let Some(tab_pane_group) = workspace
-                .tabs
-                .iter()
-                .find(|tab| tab.pane_group.id() == pane_group_id)
-                .map(|tab| tab.pane_group.clone())
-            {
-                tab_pane_group.update(ctx, |pane_group, ctx| {
-                    pane_group.replace_loading_pane_with_terminal(
-                        loading_pane_id,
-                        conversation,
-                        ctx,
-                    );
-                });
-            }
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn set_pending_query_state_for_terminal_view(
-        terminal_view_id: EntityId,
-        pending_query_state: PendingQueryState,
-        ctx: &mut AppContext,
-    ) {
-        let terminal_view = ctx.window_ids().find_map(|window_id| {
-            ctx.views_of_type::<TerminalView>(window_id)
-                .and_then(|terminal_views| {
-                    terminal_views.iter().find_map(|terminal_view| {
-                        if terminal_view.as_ref(ctx).view_id() == terminal_view_id {
-                            Some(terminal_view.clone())
-                        } else {
-                            None
-                        }
-                    })
-                })
-        });
-
-        if let Some(terminal_view) = terminal_view {
-            terminal_view.update(ctx, |terminal_view, ctx| {
-                terminal_view.set_pending_query_state(pending_query_state, ctx);
-                ctx.notify();
-            });
-        } else {
-            log::warn!(
-                "Failed to find terminal view with id {terminal_view_id} to set pending query state"
-            );
-        }
-    }
-
-    #[cfg(all(not(target_family = "wasm"), not(feature = "agent_runtime")))]
-    fn continue_third_party_conversation_locally(
-        &mut self,
-        task_id: AmbientAgentTaskId,
-        harness: AIAgentHarness,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let _ = (task_id, harness);
-        self.add_docker_sandbox_tab(ctx);
-    }
-
-    #[cfg(all(not(target_family = "wasm"), feature = "agent_runtime"))]
-    fn continue_third_party_conversation_locally(
-        &mut self,
-        task_id: AmbientAgentTaskId,
-        harness: AIAgentHarness,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let window_id = ctx.window_id();
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-
-        ctx.spawn(
-            async move {
-                let transcript_file = tempfile::Builder::new()
-                    .prefix("warp_run_transcript_")
-                    .suffix(".json")
-                    .tempfile()
-                    .context("Failed to create temporary transcript file")?;
-                let transcript_path = transcript_file.path().to_path_buf();
-
-                ai_client
-                    .download_run_transcript_to_path(&task_id, &transcript_path)
-                    .await
-                    .context("Failed to download run transcript")?;
-
-                let file = std::fs::File::open(&transcript_path)
-                    .context("Failed to open downloaded run transcript")?;
-                match harness {
-                    AIAgentHarness::ClaudeCode => {
-                        let launch =
-                            claude_transcript::rehydrate_claude_transcript_from_reader(file)?;
-                        Ok(ThirdPartyLocalContinuationLaunch {
-                            command: launch.command,
-                        })
-                    }
-                    AIAgentHarness::Codex => {
-                        let launch =
-                            codex_transcript::rehydrate_codex_transcript_from_reader(file)?;
-                        Ok(ThirdPartyLocalContinuationLaunch {
-                            command: launch.command,
-                        })
-                    }
-                    _ => anyhow::bail!(
-                        "Local continuation is not supported for this harness"
-                    ),
-                }
-            },
-            move |workspace, result, ctx| {
-                let launch = match result {
-                    Ok(launch) => launch,
-                    Err(err) => {
-                        log::warn!(
-                            "Failed to continue third-party conversation locally: {err:#}"
-                        );
-                        WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                            let toast = DismissibleToast::error(
-                                "Couldn't continue this conversation locally. Check the logs for details."
-                                    .to_owned(),
-                            );
-                            toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                        });
-                        return;
-                    }
-                };
-
-                let active_pane_group = workspace.active_tab_pane_group().clone();
-                let new_pane_id = active_pane_group.update(ctx, |pane_group, ctx| {
-                    pane_group.add_terminal_pane_ignoring_default_session_mode(
-                        PaneGroupDirection::Right,
-                        None,
-                        ctx,
-                    )
-                });
-
-                let Some(terminal_view) = active_pane_group
-                    .as_ref(ctx)
-                    .terminal_view_from_pane_id(new_pane_id, ctx)
-                else {
-                    report_error!(
-                        "Could not get terminal view handle when continuing third-party conversation locally."
-                    );
-                    return;
-                };
-
-                terminal_view.update(ctx, |terminal, ctx| {
-                    terminal.set_pending_command(&launch.command, ctx);
-                });
-            },
-        );
-    }
-    /// Fork an existing AI conversation.
-    /// Optionally summarizes the conversation after forking and/or sends an initial prompt.
-    /// When cloud conversation storage is enabled and the source has a server token,
-    /// a server-side fork is created first so the new conversation immediately gets
-    /// cloud storage and a server identity.
-    #[allow(clippy::too_many_arguments)]
-    #[cfg(feature = "agent_runtime")]
-    fn fork_ai_conversation(
-        &mut self,
-        conversation_id: AIConversationId,
-        fork_from_exchange: Option<ForkFromExchange>,
-        summarize_after_fork: bool,
-        summarization_prompt: Option<String>,
-        initial_prompt: Option<String>,
-        initial_attachments: Vec<PendingAttachment>,
-        destination: ForkedConversationDestination,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let window_id = ctx.window_id();
-
-        let source_terminal_view_id = history_model
-            .as_ref(ctx)
-            .all_live_conversations()
-            .into_iter()
-            .find(|(_, convo)| convo.id() == conversation_id)
-            .map(|(terminal_surface_id, _)| terminal_surface_id);
-
-        // An empty prompt should not be provided as a query for the new forked conversation.
-        let initial_prompt = initial_prompt.and_then(|prompt| {
-            if prompt.trim().is_empty() {
-                None
-            } else {
-                Some(prompt)
-            }
-        });
-
-        // True when the fork is paired with a follow-up that fires immediately after restore
-        // (a prompt to send, or a `/summarize` triggered by `summarize_after_fork`).
-        // Used to suppress the `couldn't find original conversation directory` ephemeral hint
-        // for cloud-to-local forks, which would otherwise mask the warping indicator while the
-        // agent processes the follow-up. See `BlocklistAIStatusBar::render`'s
-        // `ephemeral_message_model.current_message().is_none()` gate.
-        let has_initial_query = summarize_after_fork || initial_prompt.is_some();
-
-        let cloud_storage_enabled =
-            PrivacySettings::as_ref(ctx).is_cloud_conversation_storage_enabled;
-
-        // Load the conversation data asynchronously
-        let future = history_model
-            .as_ref(ctx)
-            .load_conversation_data(conversation_id, ctx);
-
-        ctx.spawn(future, move |workspace, source_conversation, ctx| {
-            let Some(CloudConversationData::Oz(source_conversation)) = source_conversation else {
-                report_error!(
-                    "Failed to load Oz conversation for forking.",
-                    extra: { "conversation_id" => %conversation_id }
-                );
-                WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error(
-                        "Failed to load conversation for forking.".to_owned(),
-                    );
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-                return;
-            };
-
-            let source_server_token = source_conversation
-                .server_conversation_token()
-                .map(|t| t.as_str().to_string());
-            let title_for_fork = source_conversation.title();
-
-            // Skip the server-side fork when forking from a specific exchange.
-            // The server's ForkConversation copies the entire GCS conversation
-            // data, which includes exchanges after the fork point. This creates
-            // a mismatch with the locally-truncated fork and causes TaskNotFound
-            // errors during cloud-to-cloud handoff replay.
-            let should_server_fork =
-                cloud_storage_enabled && fork_from_exchange.is_none();
-            if let Some(source_token) = source_server_token.filter(|_| should_server_fork) {
-                let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-                ctx.spawn(
-                    async move {
-                        ai_client
-                            .fork_conversation(source_token, title_for_fork)
-                            .await
-                    },
-                    move |workspace, result, ctx| {
-                        let server_forked_id = match result {
-                            Ok(response) => Some(response.forked_conversation_id),
-                            Err(err) => {
-                                log::warn!("Server-side fork failed, proceeding with local-only fork: {err:#}");
-                                None
-                            }
-                        };
-                        #[cfg(feature = "agent_runtime")]
-                        workspace.create_local_fork(
-                            source_conversation,
-                            conversation_id,
-                            fork_from_exchange,
-                            summarize_after_fork,
-                            summarization_prompt,
-                            initial_prompt,
-                            initial_attachments,
-                            destination,
-                            has_initial_query,
-                            source_terminal_view_id,
-                            server_forked_id,
-                            window_id,
-                            ctx,
-                        );
-                    },
-                );
-            } else {
-                #[cfg(feature = "agent_runtime")]
-                workspace.create_local_fork(
-                    source_conversation,
-                    conversation_id,
-                    fork_from_exchange,
-                    summarize_after_fork,
-                    summarization_prompt,
-                    initial_prompt,
-                    initial_attachments,
-                    destination,
-                    has_initial_query,
-                    source_terminal_view_id,
-                    None,
-                    window_id,
-                    ctx,
-                );
-            }
-        });
-    }
-
-    /// Completes the fork by creating the local conversation and restoring it into a pane.
-    /// If `server_forked_conversation_id` is provided, the local fork is bound to the
-    /// server-side fork so it immediately has cloud storage and a server identity.
-    #[allow(clippy::too_many_arguments)]
-    #[cfg(feature = "agent_runtime")]
-    fn create_local_fork(
-        &mut self,
-        source_conversation: Box<AIConversation>,
-        conversation_id: AIConversationId,
-        fork_from_exchange: Option<ForkFromExchange>,
-        summarize_after_fork: bool,
-        summarization_prompt: Option<String>,
-        initial_prompt: Option<String>,
-        initial_attachments: Vec<PendingAttachment>,
-        destination: ForkedConversationDestination,
-        has_initial_query: bool,
-        source_terminal_view_id: Option<EntityId>,
-        server_forked_conversation_id: Option<String>,
-        window_id: WindowId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let fork_result = history_model.update(ctx, |history_model, ctx| {
-            if let Some(fork_from) = fork_from_exchange {
-                history_model.fork_conversation_at_exchange(
-                    &source_conversation,
-                    fork_from.exchange_id,
-                    fork_from.fork_from_exact_exchange,
-                    FORK_PREFIX,
-                    None,
-                    ctx,
-                )
-            } else {
-                history_model.fork_conversation(
-                    &source_conversation,
-                    FORK_PREFIX,
-                    true, /* preserve_task_ids */
-                    None,
-                    ctx,
-                )
-            }
-        });
-
-        let mut forked_conversation = match fork_result {
-            Ok(forked_conversation) => forked_conversation,
-            Err(e) => {
-                report_error!(e.context("Conversation forking failed"));
-                WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::error("Conversation forking failed.".to_owned());
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-                return;
-            }
-        };
-
-        if let Some(server_id) = server_forked_conversation_id {
-            let forked_id = forked_conversation.id();
-            forked_conversation.set_server_conversation_token(server_id.clone());
-            history_model.update(ctx, |history_model, ctx| {
-                history_model.set_server_conversation_token_for_conversation_and_persist(
-                    forked_id, server_id, ctx,
-                );
-            });
-        }
-
-        // Handle forking into the current pane
-        if destination.is_current_pane() {
-            if let Some(terminal_view) = self.active_session_view(ctx) {
-                let forked_conversation_id = forked_conversation.id();
-                terminal_view.update(ctx, move |terminal_view, ctx| {
-                    terminal_view.restore_conversation_after_view_creation(
-                        RestoredAIConversation::new(forked_conversation.clone()),
-                        true,
-                        RestoreConversationEntryBehavior::EnterRestoredConversation,
-                        ctx,
-                    );
-                    terminal_view
-                        .maybe_show_restore_context_hint(RestorationDirState::Unchanged, ctx);
-
-                    terminal_view.redetermine_global_focus(ctx);
-                });
-
-                Self::handle_forked_conversation_prompts(
-                    terminal_view,
-                    summarize_after_fork,
-                    summarization_prompt.clone(),
-                    initial_prompt.clone(),
-                    initial_attachments.clone(),
-                    forked_conversation_id,
-                    ctx,
-                );
-
-                Self::show_fork_toast(conversation_id, window_id, ctx);
-                return;
-            }
-            // If no active session view, fall through to create a new pane
-            log::warn!("CurrentPane fork requested with no active session view");
-        }
-
-        // Respect the explicit destination: SplitPane opens a split pane, NewTab opens a
-        // new tab. `open_conversation_layout_preference` is only consulted as a fallback by
-        // `restore_or_navigate_to_conversation`; fork callers always pass an explicit
-        // destination, so overriding SplitPane with NewTab here would silently defeat the
-        // user's choice (e.g. `/fork` with Enter explicitly picks SplitPane).
-        let should_open_in_new_tab = destination.is_new_tab();
-
-        if should_open_in_new_tab {
-            let forked_conversation_id = forked_conversation.id();
-            self.add_new_session_tab_with_default_mode(
-                NewSessionSource::Tab,
-                Some(window_id),
-                None,
-                Some(ConversationRestorationInNewPaneType::Forked {
-                    conversation: forked_conversation,
-                    has_initial_query,
-                }),
-                false,
-                ctx,
-            );
-
-            // Handle sending summarize and/or initial prompt to the forked conversation
-            if let Some(terminal_view) = self
-                .active_tab_pane_group()
-                .as_ref(ctx)
-                .active_session_view(ctx)
-            {
-                // Copy model selection and execution profile from source to new terminal view
-                if let Some(source_id) = source_terminal_view_id {
-                    Self::copy_model_and_profile_to_terminal_view(
-                        source_id,
-                        terminal_view.id(),
-                        ctx,
-                    );
-                }
-
-                Self::handle_forked_conversation_prompts(
-                    terminal_view,
-                    summarize_after_fork,
-                    summarization_prompt.clone(),
-                    initial_prompt.clone(),
-                    initial_attachments.clone(),
-                    forked_conversation_id,
-                    ctx,
-                );
-            }
-
-            Self::show_fork_toast(conversation_id, window_id, ctx);
-            return;
-        }
-
-        let active_pane_group = self.active_tab_pane_group();
-        let active_pane_group_id = active_pane_group.id();
-        let created_pane_id: PaneId = active_pane_group.update(ctx, |pane_group, ctx| {
-            let active_pane_id = pane_group.focused_pane_id(ctx);
-
-            let new_pane_id = pane_group.add_session(
-                PaneGroupDirection::Right,
-                Some(active_pane_id),
-                active_pane_id.as_terminal_pane_id(),
-                None, /* chosen_shell */
-                Some(ConversationRestorationInNewPaneType::Forked {
-                    conversation: forked_conversation.clone(),
-                    has_initial_query,
-                }),
-                ctx,
-            );
-
-            new_pane_id.into()
-        });
-
-        // Handle sending summarize and/or initial prompt to the forked conversation
-        let forked_conversation_id = forked_conversation.id();
-        let tab_pane_group_handle = active_pane_group.clone();
-        if let Some(terminal_view) = tab_pane_group_handle.as_ref(ctx).focused_session_view(ctx) {
-            // Copy model selection and execution profile from source to new terminal view
-            if let Some(source_id) = source_terminal_view_id {
-                Self::copy_model_and_profile_to_terminal_view(source_id, terminal_view.id(), ctx);
-            }
-
-            Self::handle_forked_conversation_prompts(
-                terminal_view,
-                summarize_after_fork,
-                summarization_prompt,
-                initial_prompt,
-                initial_attachments,
-                forked_conversation_id,
-                ctx,
-            );
-        }
-        // After splitting, focus the newly created pane
-        let locator = PaneViewLocator {
-            pane_group_id: active_pane_group_id,
-            pane_id: created_pane_id,
-        };
-        self.focus_pane(locator, ctx);
-
-        Self::show_fork_toast(conversation_id, window_id, ctx);
-    }
-
-    /// Handle sending summarize and/or initial prompt to a forked conversation.
-    /// If `initial_attachments` are provided, they are added to the new pane's context
-    /// model so they are included when the initial prompt is sent.
-    #[cfg(feature = "agent_runtime")]
-    fn handle_forked_conversation_prompts(
-        terminal_view: ViewHandle<TerminalView>,
-        summarize_after_fork: bool,
-        summarization_prompt: Option<String>,
-        initial_prompt: Option<String>,
-        initial_attachments: Vec<PendingAttachment>,
-        forked_conversation_id: AIConversationId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !summarize_after_fork && initial_prompt.is_none() {
-            return;
-        }
-
-        terminal_view.update(ctx, |terminal_view, terminal_view_ctx| {
-            if summarize_after_fork {
-                terminal_view
-                    .ai_controller()
-                    .update(terminal_view_ctx, |controller, ctx| {
-                        controller.send_slash_command_request(
-                            SlashCommandRequest::Summarize {
-                                prompt: summarization_prompt,
-                            },
-                            ctx,
-                        );
-                    });
-
-                if let Some(prompt) = initial_prompt {
-                    terminal_view.enqueue_followup_prompt(
-                        prompt,
-                        crate::ai::blocklist::QueuedQueryOrigin::ForkAndCompactSlashCommand,
-                        forked_conversation_id,
-                        terminal_view_ctx,
-                    );
-                }
-            } else if let Some(prompt) = initial_prompt {
-                // Add any attachments to the new pane's context model before sending,
-                // so images/files from the source pane are included with the prompt.
-                if !initial_attachments.is_empty() {
-                    terminal_view.ai_context_model().update(
-                        terminal_view_ctx,
-                        |context_model, ctx| {
-                            context_model.append_pending_attachments(initial_attachments, ctx);
-                        },
-                    );
-                }
-                terminal_view
-                    .ai_controller()
-                    .update(terminal_view_ctx, |controller, ctx| {
-                        controller.send_user_query_in_conversation_no_lrc_subagent(
-                            prompt,
-                            forked_conversation_id,
-                            None,
-                            ctx,
-                        );
-                    });
-            }
-        });
-    }
-
-    /// Copy the execution profile and per-pane model override from the source
-    /// terminal view to a new terminal view, reproducing the source pane's
-    /// model resolution on the new pane.
-    #[cfg(feature = "agent_runtime")]
-    fn copy_model_and_profile_to_terminal_view(
-        source_terminal_view_id: EntityId,
-        new_terminal_view_id: EntityId,
-        ctx: &mut AppContext,
-    ) {
-        let source_profile_id = AIExecutionProfilesModel::as_ref(ctx)
-            .active_profile(Some(source_terminal_view_id), ctx)
-            .id()
-            .clone();
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            profiles.set_active_profile(new_terminal_view_id, source_profile_id, ctx);
-        });
-        LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-            prefs.copy_agent_mode_selection(source_terminal_view_id, new_terminal_view_id, ctx);
-        });
-    }
-
-    /// Show a toast notification for a forked conversation.
-    #[cfg(feature = "agent_runtime")]
-    fn show_fork_toast(
-        conversation_id: AIConversationId,
-        window_id: WindowId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let source_title = history_model
-            .as_ref(ctx)
-            .conversation(&conversation_id)
-            .and_then(|c| c.title())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Conversation".to_string());
-
-        let title = if source_title.chars().count() > MAX_FORK_TOAST_TITLE_LENGTH {
-            let truncated: String = source_title
-                .chars()
-                .take(MAX_FORK_TOAST_TITLE_LENGTH)
-                .collect();
-            format!("{truncated}...")
-        } else {
-            source_title
-        };
-
-        WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::default(format!("Forked \"{title}\""));
-            toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn summarize_active_ai_conversation(
-        &mut self,
-        prompt: Option<String>,
-        initial_prompt: Option<String>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let Some(terminal_view) = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx)
-        else {
-            return;
-        };
-
-        terminal_view.update(ctx, |terminal, ctx| {
-            terminal.ai_controller().update(ctx, |controller, ctx| {
-                controller
-                    .send_slash_command_request(SlashCommandRequest::Summarize { prompt }, ctx);
-            });
-
-            if let Some(prompt) = initial_prompt {
-                // The slash-command handler at
-                // `app/src/terminal/input/slash_commands/mod.rs` for `/compact-and` short-circuits
-                // when there is no active conversation, so `selected_conversation_id` is set by the
-                // time we get here. Skip the follow-up if for some reason that invariant is broken.
-                if let Some(conversation_id) = terminal
-                    .ai_context_model()
-                    .as_ref(ctx)
-                    .selected_conversation_id(ctx)
-                {
-                    terminal.enqueue_followup_prompt(
-                        prompt,
-                        QueuedQueryOrigin::CompactAndSlashCommand,
-                        conversation_id,
-                        ctx,
-                    );
-                }
-            }
-        });
     }
 
     /// True when reordering the tab at `index` in `direction` would not
@@ -15403,12 +9456,7 @@ impl Workspace {
             // Reset mixer with correct file data source before setting filter
             let mixer = view.search_bar.as_ref(ctx).mixer().clone();
             view.data_source_store.update(ctx, |store, ctx| {
-                store.reset_search_mixer(
-                    mixer,
-                    #[cfg(feature = "agent_runtime")]
-                    self.is_shared_session_viewer_focused(ctx),
-                    ctx,
-                );
+                store.reset_search_mixer(mixer, ctx);
             });
             view.set_active_query_filter(QueryFilter::Files, ctx);
         });
@@ -15512,16 +9560,6 @@ impl Workspace {
         ctx.notify();
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_warp_drive_palette(&mut self, ctx: &mut ViewContext<Self>) {
-        self.palette.update(ctx, |view, ctx| {
-            view.reset(ctx);
-            view.set_active_query_filter(QueryFilter::Drive, ctx);
-            ctx.focus(&self.palette);
-        });
-        ctx.notify();
-    }
-
     fn set_navigation_palette_session_source(
         &mut self,
         source: PaletteSource,
@@ -15620,39 +9658,20 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_require_login_modal(&mut self, variant: AuthViewVariant, ctx: &mut ViewContext<Self>) {
-        self.require_login_modal.update(ctx, |modal, ctx| {
-            modal.set_variant(ctx, variant);
-        });
-
-        self.close_all_overlays(ctx);
-        self.current_workspace_state.is_require_login_modal_open = true;
-        ctx.focus(&self.require_login_modal);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_auth_override_warning_modal(
-        &mut self,
-        auth_payload: AuthRedirectPayload,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.close_all_overlays(ctx);
-        self.auth_override_warning_modal.update(ctx, |modal, _| {
-            modal.set_interrupted_auth_payload(auth_payload);
-        });
-        self.current_workspace_state.is_auth_override_modal_open = true;
-        ctx.focus(&self.auth_override_warning_modal);
-        ctx.notify();
-    }
-
     fn open_palette(
         &mut self,
         mode: PaletteMode,
         source: PaletteSource,
         ctx: &mut ViewContext<Self>,
     ) {
+        if true
+            && matches!(
+                mode,
+                PaletteMode::WarpDrive | PaletteMode::Files | PaletteMode::Conversations
+            )
+        {
+            return;
+        }
         self.close_all_overlays(ctx);
 
         // Set the shared session viewer state before opening the palette
@@ -15690,12 +9709,7 @@ impl Workspace {
                 _ => self.open_navigation_palette(ctx),
             },
             PaletteMode::LaunchConfig => self.open_launch_config_palette(ctx),
-            PaletteMode::WarpDrive => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_warp_drive_palette(ctx)
-                }
-            }
+            PaletteMode::WarpDrive => {}
             PaletteMode::Files => self.open_files_palette(ctx),
             PaletteMode::Conversations => self.open_conversations_palette(ctx),
         }
@@ -15764,59 +9778,13 @@ impl Workspace {
                 accepted_action_type,
             } => self.close_palette(true, *accepted_action_type, ctx),
             CommandPaletteEvent::ExecuteWorkflow { id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(id) else {
-                            log::warn!(
-                                "Tried to execute workflow for id {id:?} but it does not exist"
-                            );
-                            return;
-                        };
-
-                        self.run_cloud_workflow_in_active_input(
-                            workflow.clone(),
-                            WorkflowSelectionSource::CommandPalette,
-                            TerminalSessionFallbackBehavior::default(),
-                            ctx,
-                        );
-                    }
-                }
             }
             CommandPaletteEvent::InvokeEnvironmentVariables { id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let Some(env_var_collection) =
-                            CloudModel::as_ref(ctx).get_env_var_collection(id)
-                        else {
-                            log::warn!("Tried to execute EVC for id {id:?} but it does not exist");
-                            return;
-                        };
-
-                        self.invoke_environment_variables(env_var_collection.clone(), false, ctx);
-                    }
-                }
             }
             CommandPaletteEvent::OpenNotebook { id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_notebook(
-                        &NotebookSource::Existing(*id),
-                        &OpenWarpDriveObjectSettings::default(),
-                        ctx,
-                        true,
-                    )
-                }
             }
             CommandPaletteEvent::ViewInWarpDrive { id } => {
                 self.view_in_and_focus_warp_drive(WarpDriveItemId::Object(*id), ctx);
@@ -15825,53 +9793,7 @@ impl Workspace {
             CommandPaletteEvent::OpenFile {
                 path,
                 line_and_column_arg,
-            } => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        #[cfg(feature = "local_fs")]
-                        {
-                            // Build a LocalOrRemotePath for the file. For remote sessions
-                            // the host_id comes from the active working directory.
-                            let location = {
-                                let window_id = ctx.window_id();
-                                ActiveSession::as_ref(ctx)
-                                    .working_directory(window_id)
-                                    .and_then(|wd| match wd {
-                                        LocalOrRemotePath::Remote(remote) => {
-                                            let std_path =
-                                        warp_util::standardized_path::StandardizedPath::try_new(
-                                            path,
-                                        )
-                                        .ok()?;
-                                            Some(LocalOrRemotePath::Remote(
-                                                warp_util::remote_path::RemotePath::new(
-                                                    remote.host_id.clone(),
-                                                    std_path,
-                                                ),
-                                            ))
-                                        }
-                                        LocalOrRemotePath::Local(_) => None,
-                                    })
-                                    .unwrap_or_else(|| {
-                                        LocalOrRemotePath::Local(PathBuf::from(path))
-                                    })
-                            };
-
-                            let code_source = CodeSource::CommandPalette { location };
-
-                            self.open_code(
-                                code_source,
-                                *EditorSettings::as_ref(ctx).open_file_layout.value(),
-                                *line_and_column_arg,
-                                false, // preview
-                                &[],
-                                ctx,
-                            );
-                        }
-                    }
-                }
-            }
+            } => {}
             CommandPaletteEvent::OpenDirectory { path } => {
                 let active_terminal_view = self
                     .active_tab_pane_group()
@@ -15887,38 +9809,12 @@ impl Workspace {
         }
     }
 
-    /// This function is used when we set a selected object, which is an object open in an active pane.
-    /// We do not want to focus Warp Drive, instead we want to focus the editor of the open object.
-    #[cfg(feature = "agent_runtime")]
-    fn view_in_warp_drive(&mut self, item_id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {
-        self.open_left_panel(ctx);
-        self.left_panel_view.update(ctx, |left_panel, ctx| {
-            left_panel.handle_action(&LeftPanelAction::WarpDrive, ctx);
-        });
-
-        if let WarpDriveItemId::Object(object_id) = item_id {
-            CloudModel::handle(ctx).update(ctx, |model, ctx| {
-                model.force_expand_object_and_ancestors_cloud_id(object_id, ctx);
-            });
-        }
-        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
-            warp_drive.scroll_item_into_view(item_id, ctx);
-            warp_drive.expand_section_for_drive_item_id(item_id, ctx);
-            warp_drive.initialize_drive_section_states(ctx);
-        });
-    }
-
     /// This function is used when we want to view an item in Warp Drive AND focus Warp Drive.
     pub fn view_in_and_focus_warp_drive(
         &mut self,
         item_id: WarpDriveItemId,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            self.view_in_warp_drive(item_id, ctx);
-        }
-
         self.update_warp_drive_view(ctx, |warp_drive, ctx| {
             warp_drive.reset_and_open_to_main_index(ctx);
             warp_drive.set_focused_item(item_id, ctx);
@@ -15931,32 +9827,7 @@ impl Workspace {
     where
         F: FnOnce(&mut DrivePanel, &mut ViewContext<DrivePanel>),
     {
-        #[cfg(feature = "warp_lite")]
         let _ = (ctx, update_fn);
-        #[cfg(not(feature = "warp_lite"))]
-        self.left_panel_view.update(ctx, |left_panel, ctx| {
-            left_panel.warp_drive_view().update(ctx, |warp_drive, ctx| {
-                update_fn(warp_drive, ctx);
-            });
-        });
-    }
-
-    /// View an object in Warp Drive and open its sharing settings.
-    #[cfg(feature = "agent_runtime")]
-    fn open_object_sharing_settings(
-        &mut self,
-        object_id: CloudObjectTypeAndId,
-        invitee_email: Option<String>,
-        source: SharingDialogSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.view_in_warp_drive(WarpDriveItemId::Object(object_id), ctx);
-        self.update_warp_drive_view(ctx, |warp_drive, ctx| {
-            warp_drive.reset_and_open_to_main_index(ctx);
-            warp_drive.open_object_sharing_settings(object_id, invitee_email, source, ctx);
-        });
-
-        ctx.notify();
     }
 
     fn move_to_drive_space(
@@ -16071,15 +9942,7 @@ impl Workspace {
                 }
             }
             (false, _, Some(kind)) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&kind,);
-
-                // We shouldn't show the changelog modal, but we have a pending reward modal, so we
-                // should show that now that we know the changelog won't be shown
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.show_reward_modal(kind, ctx);
-                }
             }
             _ => {}
         }
@@ -16140,36 +10003,9 @@ impl Workspace {
             SettingsViewEvent::CheckForUpdate => {
                 self.manual_check_for_update(ctx);
             }
-            SettingsViewEvent::LaunchNetworkLogging => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_network_log_pane(ctx);
-                    }
-                }
-            }
-            SettingsViewEvent::OpenWarpDrive => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.close_all_overlays(ctx);
-                        self.open_or_toggle_warp_drive(
-                            false, /* toggle */
-                            false, /* explicit_user_action */
-                            ctx,
-                        );
-                        ctx.notify();
-                    }
-                }
-            }
-            SettingsViewEvent::SignupAnonymousUser => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.initiate_user_signup(AnonymousUserSignupEntrypoint::SignUpButton, ctx);
-                    }
-                }
-            }
+            SettingsViewEvent::LaunchNetworkLogging => {}
+            SettingsViewEvent::OpenWarpDrive => {}
+            SettingsViewEvent::SignupAnonymousUser => {}
             SettingsViewEvent::Pane(_) | SettingsViewEvent::StartResize => {}
             SettingsViewEvent::ShowToast { message, flavor } => {
                 self.toast_stack.update(ctx, |toast_stack, ctx| {
@@ -16177,20 +10013,7 @@ impl Workspace {
                         .add_ephemeral_toast(DismissibleToast::new(message.clone(), *flavor), ctx);
                 });
             }
-            SettingsViewEvent::OpenAIFactCollection => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_ai_fact_collection_pane(Some(Direction::Right), None, ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::KnowledgePaneOpened {
-                                entrypoint: KnowledgePaneEntrypoint::Settings,
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
+            SettingsViewEvent::OpenAIFactCollection => {}
             SettingsViewEvent::OpenMCPServerCollection => {
                 self.show_settings_with_section(Some(SettingsSection::MCPServers), ctx);
 
@@ -16202,68 +10025,19 @@ impl Workspace {
                 );
             }
             SettingsViewEvent::OpenCustomRouterEditor(router) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&router,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_custom_router_editor_pane(None, router.clone(), ctx);
-                    }
-                }
             }
             SettingsViewEvent::OpenExecutionProfileEditor(profile_id) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&profile_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_execution_profile_editor_pane(None, profile_id.clone(), ctx);
-                    }
-                }
             }
             SettingsViewEvent::OpenLspLogs { log_path } => {
                 self.open_lsp_logs(log_path, ctx);
             }
             SettingsViewEvent::OpenProjectRulesPane { rule_paths } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&rule_paths,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        #[cfg(feature = "local_fs")]
-                        if let Some((first, rest)) = rule_paths.split_first() {
-                            self.open_code(
-                                CodeSource::ProjectRules {
-                                    location: LocalOrRemotePath::Local(first.clone()),
-                                },
-                                EditorLayout::SplitPane,
-                                None,
-                                false,
-                                rest,
-                                ctx,
-                            );
-                        }
-                        #[cfg(not(feature = "local_fs"))]
-                        let _ = rule_paths;
-                    }
-                }
             }
             SettingsViewEvent::OpenCustomRouterFile(path) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        #[cfg(feature = "local_fs")]
-                        self.open_custom_router_file(path, ctx);
-                        #[cfg(not(feature = "local_fs"))]
-                        let _ = path;
-                    }
-                }
             }
         }
     }
@@ -16317,276 +10091,6 @@ impl Workspace {
         });
     }
 
-    /// Opens the in-app network log pane as a right-split of the active pane
-    /// group. If a pane already exists for the current window, refreshes its
-    /// snapshot from the in-memory model and focuses it instead of opening
-    /// another one.
-    #[cfg(feature = "agent_runtime")]
-    pub(crate) fn open_network_log_pane(&mut self, ctx: &mut ViewContext<Self>) {
-        let manager = NetworkLogPaneManager::handle(ctx);
-
-        if let Some(locator) = manager.as_ref(ctx).find_pane(ctx.window_id()) {
-            // Pane is already open: refresh its snapshot so any items
-            // captured since the last open are reflected, then focus it.
-            if let Some(tab) = self
-                .tabs
-                .iter()
-                .find(|tab| tab.pane_group.id() == locator.pane_group_id)
-            {
-                let pane_group = tab.pane_group.clone();
-                let network_log_view = pane_group.read(ctx, |pane_group, ctx| {
-                    pane_group
-                        .downcast_pane_by_id::<NetworkLogPane>(locator.pane_id)
-                        .map(|pane| pane.network_log_view(ctx))
-                });
-                if let Some(network_log_view) = network_log_view {
-                    network_log_view.update(ctx, |view, ctx| view.reload_snapshot(ctx));
-                }
-            }
-            self.focus_pane(locator, ctx);
-            return;
-        }
-
-        let pane = NetworkLogPane::new(ctx);
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            pane_group.add_pane_with_direction(
-                Direction::Right,
-                pane,
-                true, /* focus_new_pane */
-                ctx,
-            );
-        });
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn show_handoff_environment_creation_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        // Capture the initiating source view now, before async creation begins.
-        // If we waited until the Created callback, the user may have switched panes.
-        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-        let source_view = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx);
-
-        let modal = ctx.add_typed_action_view(HandoffEnvironmentCreationModal::new);
-        ctx.subscribe_to_view(&modal, move |me, _, event, ctx| match event {
-            HandoffEnvironmentCreationModalEvent::Created { env_id } => {
-                let env_id = *env_id;
-                me.handoff_environment_creation_modal = None;
-                #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-                {
-                    if let Some(source_view) = source_view.as_ref() {
-                        let (launch, entry_point) = source_view.update(ctx, |view, ctx| {
-                            let input = view.input().clone();
-                            input.update(ctx, |input, ctx| {
-                                let prompt = input
-                                    .editor()
-                                    .as_ref(ctx)
-                                    .buffer_text(ctx)
-                                    .trim()
-                                    .to_owned();
-                                let attachments = input.collect_cloud_launch_attachments(ctx);
-                                let entry_point = input.handoff_entry_point(ctx);
-                                input.exit_cloud_handoff_compose_and_clear_prompt(ctx);
-                                let launch = if prompt.is_empty() {
-                                    None
-                                } else {
-                                    Some(PendingCloudLaunch {
-                                        prompt,
-                                        attachments,
-                                    })
-                                };
-                                (launch, entry_point)
-                            })
-                        });
-                        ctx.dispatch_typed_action_deferred(
-                            WorkspaceAction::OpenLocalToCloudHandoffPane {
-                                launch,
-                                environment_id: Some(env_id),
-                                entry_point,
-                            },
-                        );
-                    }
-                }
-                #[cfg(not(all(feature = "local_fs", not(target_family = "wasm"))))]
-                {
-                    let _ = env_id;
-                }
-            }
-            HandoffEnvironmentCreationModalEvent::Cancelled => {
-                me.handoff_environment_creation_modal = None;
-                me.focus_active_tab(ctx);
-            }
-            HandoffEnvironmentCreationModalEvent::CreationFailed { error_message } => {
-                me.handoff_environment_creation_modal = None;
-                me.toast_stack.update(ctx, |toast_stack, ctx| {
-                    toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(format!(
-                            "Failed to create environment: {error_message}"
-                        )),
-                        ctx,
-                    );
-                });
-                me.focus_active_tab(ctx);
-            }
-        });
-        modal.update(ctx, |modal, ctx| modal.show(ctx));
-        ctx.focus(&modal);
-        self.handoff_environment_creation_modal = Some(modal);
-        ctx.notify();
-    }
-
-    /// Opens the workspace-level blocking modal for creating a new managed
-    /// auth secret. Persists the new secret on success and dismisses the
-    /// modal; cards adopt it via `HarnessAvailabilityEvent::AuthSecretCreated`.
-    #[cfg(feature = "agent_runtime")]
-    fn show_create_auth_secret_modal(&mut self, harness: Harness, ctx: &mut ViewContext<Self>) {
-        let body = ctx.add_typed_action_view(|ctx| {
-            AuthSecretFtuxView::new(harness, ctx)
-                .with_skip_hidden()
-                .with_compact_mode(ctx)
-        });
-        ctx.subscribe_to_view(&body, |me, _, event, ctx| match event {
-            AuthSecretFtuxViewEvent::SecretSelected { harness, name }
-            | AuthSecretFtuxViewEvent::Created { harness, name } => {
-                let harness = *harness;
-                let name = name.clone();
-                CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    settings.mark_harness_auth_ftux_completed(harness, ctx);
-                    let mut map = settings.last_selected_auth_secret.value().clone();
-                    map.insert(harness.config_name().to_string(), name);
-                    let _ = settings.last_selected_auth_secret.set_value(map, ctx);
-                });
-                me.dismiss_create_auth_secret_modal(ctx);
-            }
-            AuthSecretFtuxViewEvent::Cancelled | AuthSecretFtuxViewEvent::Skipped { .. } => {
-                me.dismiss_create_auth_secret_modal(ctx);
-            }
-            // Keep the modal open on Failed; the view already toasts.
-            AuthSecretFtuxViewEvent::Failed { .. } => {}
-        });
-
-        let title = "New API key".to_string();
-        let modal = ctx.add_typed_action_view(|ctx| {
-            Modal::new(Some(title), body, ctx).with_modal_style(UiComponentStyles {
-                width: Some(520.),
-                ..Default::default()
-            })
-        });
-        ctx.subscribe_to_view(&modal, |me, _, event, ctx| {
-            if matches!(event, ModalEvent::Close) {
-                me.dismiss_create_auth_secret_modal(ctx);
-            }
-        });
-        ctx.focus(&modal);
-        self.create_auth_secret_modal = Some(modal);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn dismiss_create_auth_secret_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.create_auth_secret_modal.take().is_some() {
-            self.focus_active_tab(ctx);
-            ctx.notify();
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn show_cloud_mode_v2_environment_creation_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        let Some(source_view) = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx)
-        else {
-            return;
-        };
-        let modal = ctx.add_typed_action_view(HandoffEnvironmentCreationModal::new);
-        ctx.subscribe_to_view(&modal, move |me, _, event, ctx| match event {
-            HandoffEnvironmentCreationModalEvent::Created { env_id } => {
-                let env_id = *env_id;
-                me.handoff_environment_creation_modal = None;
-                let Some(model_handle) =
-                    source_view.as_ref(ctx).ambient_agent_view_model().cloned()
-                else {
-                    return;
-                };
-                let pending = source_view.update(ctx, |view, ctx| {
-                    let input = view.input().clone();
-                    input.update(ctx, |input, ctx| {
-                        let prompt = input
-                            .editor()
-                            .as_ref(ctx)
-                            .buffer_text(ctx)
-                            .trim()
-                            .to_owned();
-                        if prompt.is_empty() {
-                            return None;
-                        }
-                        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-                        let attachments = input
-                            .collect_cloud_launch_attachments(ctx)
-                            .request_attachments;
-                        #[cfg(not(all(feature = "local_fs", not(target_family = "wasm"))))]
-                        let attachments = Vec::new();
-                        input.editor().update(ctx, |editor, ctx| {
-                            editor.clear_buffer(ctx);
-                        });
-                        input.ai_context_model().update(ctx, |model, ctx| {
-                            model.clear_pending_attachments(ctx);
-                        });
-                        Some((prompt, attachments))
-                    })
-                });
-                model_handle.update(ctx, |model, ctx| {
-                    model.set_environment_id(Some(env_id), ctx);
-                    if let Some((prompt, attachments)) = pending {
-                        model.spawn_agent(prompt, attachments, ctx);
-                    }
-                });
-            }
-            HandoffEnvironmentCreationModalEvent::Cancelled => {
-                me.handoff_environment_creation_modal = None;
-                me.focus_active_tab(ctx);
-            }
-            HandoffEnvironmentCreationModalEvent::CreationFailed { error_message } => {
-                me.handoff_environment_creation_modal = None;
-                me.toast_stack.update(ctx, |toast_stack, ctx| {
-                    toast_stack.add_ephemeral_toast(
-                        DismissibleToast::error(format!(
-                            "Failed to create environment: {error_message}"
-                        )),
-                        ctx,
-                    );
-                });
-                me.focus_active_tab(ctx);
-            }
-        });
-        modal.update(ctx, |modal, ctx| modal.show(ctx));
-        ctx.focus(&modal);
-        self.handoff_environment_creation_modal = Some(modal);
-        ctx.notify();
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn restore_source_handoff_draft(
-        source_view: &ViewHandle<TerminalView>,
-        launch: Option<PendingCloudLaunch>,
-        environment_id: Option<SyncId>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let Some(launch) = launch else {
-            return;
-        };
-        source_view.update(ctx, |view, ctx| {
-            let input = view.input().clone();
-            input.update(ctx, |input, ctx| {
-                input.restore_cloud_handoff_draft(launch, environment_id, ctx);
-            });
-        });
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     fn show_handoff_success_toast(ctx: &mut ViewContext<Self>) {
         let window_id = ctx.window_id();
         WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
@@ -16600,61 +10104,8 @@ impl Workspace {
         });
     }
 
-    /// Resolves the terminal view that should receive the handoff cloud-mode
-    /// pane push and prepares it for the transition:
-    ///
-    /// 1. Finds the pane group that owns `source_view` (rather than the
-    ///    currently-active tab) so focus changes during an async fork RPC
-    ///    cannot mis-target the handoff.
-    /// 2. If the active session slot holds a swapped-in child agent, reverts
-    ///    the swap so the push lands on the orchestrator's PaneStack.
-    /// 3. If the resolved view's agent view is fullscreen, exits it so the
-    ///    cloud pane is visible at the terminal level.
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn prepare_handoff_target(
-        &mut self,
-        source_view: &ViewHandle<TerminalView>,
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<TerminalView> {
-        let source_view_id = source_view.id();
-        let pane_group = self
-            .tabs
-            .iter()
-            .find(|tab| {
-                tab.pane_group
-                    .as_ref(ctx)
-                    .contains_terminal_view(source_view_id, ctx)
-            })
-            .map(|tab| tab.pane_group.clone())
-            .unwrap_or_else(|| self.active_tab_pane_group().clone());
-        let target = match pane_group.as_ref(ctx).original_session_if_swapped(ctx) {
-            Some((original_pane_id, orchestrator_view)) => {
-                pane_group.update(ctx, |group, ctx| {
-                    group.reveal_and_focus_pane(original_pane_id, ctx);
-                });
-                orchestrator_view
-            }
-            _ => source_view.clone(),
-        };
-
-        let agent_view_controller = target.as_ref(ctx).agent_view_controller().clone();
-        if agent_view_controller
-            .as_ref(ctx)
-            .agent_view_state()
-            .is_fullscreen()
-        {
-            agent_view_controller.update(ctx, |controller, ctx| {
-                controller.exit_agent_view_without_confirmation(ctx);
-            });
-        }
-
-        target
-    }
-
     /// Opens a local-to-cloud handoff pane in place over the active local pane.
     /// Triggered by `/handoff`, `&` compose mode, and the handoff footer chip.
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     fn start_local_to_cloud_handoff(
         &mut self,
         launch: Option<PendingCloudLaunch>,
@@ -16662,7 +10113,6 @@ impl Workspace {
         entry_point: HandoffEntryPoint,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&entry_point, &environment_id, &launch);
 
         let Some(source_view) = self
@@ -16683,395 +10133,7 @@ impl Workspace {
             });
             return;
         };
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&source_view,);
-
-        #[cfg(feature = "agent_runtime")]
-        self.start_local_to_cloud_handoff_from_source(
-            source_view,
-            launch,
-            environment_id,
-            LocalToCloudHandoffIntent::UserInitiated(entry_point),
-            ctx,
-        );
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn record_automatic_handoff_succeeded(
-        intent: LocalToCloudHandoffIntent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(conversation_id) = intent.expected_conversation_id() {
-            let window_id = ctx.window_id();
-            AutoCloudHandoffController::handle(ctx).update(ctx, |controller, ctx| {
-                controller.record_handoff_succeeded(conversation_id, window_id, ctx);
-            });
-        }
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn record_automatic_handoff_failed(
-        intent: LocalToCloudHandoffIntent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(conversation_id) = intent.expected_conversation_id() {
-            AutoCloudHandoffController::handle(ctx).update(ctx, |controller, _| {
-                controller.record_handoff_failed(conversation_id);
-            });
-        }
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn start_local_to_cloud_handoff_from_source(
-        &mut self,
-        source_view: ViewHandle<TerminalView>,
-        launch: Option<PendingCloudLaunch>,
-        environment_id: Option<SyncId>,
-        intent: LocalToCloudHandoffIntent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !AISettings::as_ref(ctx).is_cloud_handoff_enabled(ctx) {
-            Self::record_automatic_handoff_failed(intent, ctx);
-            return;
-        }
-
-        let launch = match launch {
-            Some(launch) => Some(launch),
-            None if intent.shows_user_feedback() => {
-                let attachments = source_view.update(ctx, |view, ctx| {
-                    let input = view.input().clone();
-                    input.update(ctx, |input, ctx| {
-                        input.collect_cloud_launch_attachments(ctx)
-                    })
-                });
-                Some(PendingCloudLaunch {
-                    prompt: String::new(),
-                    attachments,
-                })
-            }
-            None => None,
-        };
-        let history = BlocklistAIHistoryModel::handle(ctx);
-        let controller = source_view.as_ref(ctx).ai_controller().clone();
-        let context = source_view.as_ref(ctx).ai_context_model().clone();
-        let terminal_surface_id = source_view.id();
-        let source_conversation_id = history
-            .as_ref(ctx)
-            .active_conversation_id(terminal_surface_id);
-        let current_working_directory = source_view.as_ref(ctx).pwd();
-        let session_id = source_view
-            .as_ref(ctx)
-            .active_block_session_id()
-            .unwrap_or_default();
-        let snapshot_target = handoff::snapshot::resolve_upload_target(session_id, ctx);
-        let has_long_running_command = source_view.as_ref(ctx).has_active_long_running_command();
-        let cancellation_reason = if intent.expected_conversation_id().is_some() {
-            CancellationReason::AutomaticCloudHandoff
-        } else {
-            CancellationReason::ManuallyCancelled
-        };
-        let prepare_input = HandoffPrepareInput::new(
-            terminal_surface_id,
-            history,
-            controller,
-            context,
-            snapshot_target,
-            intent.entry_point(),
-            HandoffSurface::Gui,
-        )
-        .with_expected_conversation_id(intent.expected_conversation_id())
-        .with_source_conversation_id(source_conversation_id)
-        .with_current_working_directory(current_working_directory)
-        .with_long_running_command(has_long_running_command)
-        .with_launch(launch.clone())
-        .with_transfer_pending_attachments(intent.shows_user_feedback())
-        .with_environment_id(environment_id)
-        .with_cancellation_reason(cancellation_reason)
-        .with_require_in_progress_source(intent.expected_conversation_id().is_some());
-        let pending = match prepare_handoff(prepare_input, ctx) {
-            Ok(pending) => pending,
-            Err(error) => {
-                self.handle_handoff_prepare_error(
-                    &source_view,
-                    launch,
-                    environment_id,
-                    intent,
-                    error,
-                    ctx,
-                );
-                return;
-            }
-        };
-
-        let presentation = pending.presentation_snapshot();
-        let model_slot: Arc<Mutex<Option<ModelHandle<HandoffAmbientAgentViewModel>>>> =
-            Arc::new(Mutex::new(None));
-        let materialize_slot = model_slot.clone();
-        let workspace_spawner = ctx.spawner();
-        let materialize_source_view = source_view.clone();
-        let materialize: MaterializeHandoffTarget = Box::new(move |materialization| {
-            Box::pin(async move {
-                workspace_spawner
-                    .spawn(move |workspace, ctx| {
-                        workspace.materialize_handoff_target(
-                            materialize_source_view,
-                            materialization,
-                            presentation,
-                            intent,
-                            materialize_slot,
-                            ctx,
-                        )
-                    })
-                    .await
-                    .map_err(anyhow::Error::from)?
-            })
-        });
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let execution = execute_handoff(pending, ai_client, None, Some(materialize), ctx);
-        ctx.spawn(execution, move |workspace, outcome, ctx| match outcome {
-            HandoffCommitOutcome::Rejected { mut pending, error } => {
-                let restoration = pending.take_restoration();
-                workspace.restore_handoff_after_commit_failure(
-                    &source_view,
-                    restoration,
-                    intent,
-                    Some(error),
-                    ctx,
-                );
-            }
-            HandoffCommitOutcome::Failed(failure) => {
-                let model = model_slot.lock().ok().and_then(|slot| slot.clone());
-                if let Some(model) = model {
-                    model.update(ctx, |model, ctx| {
-                        model.handle_handoff_commit_failure(failure, ctx);
-                    });
-                } else {
-                    workspace.restore_handoff_after_commit_failure(
-                        &source_view,
-                        failure.restoration,
-                        intent,
-                        None,
-                        ctx,
-                    );
-                }
-            }
-            HandoffCommitOutcome::Cancelled => {}
-            HandoffCommitOutcome::Created(created) => {
-                let model = model_slot.lock().ok().and_then(|slot| slot.clone());
-                if let Some(model) = model {
-                    model.update(ctx, |model, ctx| {
-                        model.monitor_created_handoff(created, ctx);
-                    });
-                }
-            }
-        });
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn materialize_handoff_target(
-        &mut self,
-        source_view: ViewHandle<TerminalView>,
-        materialization: HandoffTargetMaterialization,
-        presentation: HandoffPresentationSnapshot,
-        intent: LocalToCloudHandoffIntent,
-        model_slot: Arc<Mutex<Option<ModelHandle<HandoffAmbientAgentViewModel>>>>,
-        ctx: &mut ViewContext<Self>,
-    ) -> anyhow::Result<()> {
-        debug_assert_eq!(
-            presentation.forked_existing_conversation,
-            materialization.source_conversation.is_some()
-        );
-        debug_assert_eq!(
-            presentation.source_conversation_id,
-            materialization
-                .source_conversation
-                .as_ref()
-                .map(AIConversation::id)
-        );
-        let HandoffTargetMaterialization {
-            source_conversation,
-            forked_conversation_id,
-            title,
-            request,
-            cancel,
-        } = materialization;
-        let local_fork = source_conversation
-            .as_ref()
-            .map(|source_conversation| {
-                BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                    history.fork_conversation(
-                        source_conversation,
-                        FORK_PREFIX,
-                        true,
-                        title.as_deref(),
-                        ctx,
-                    )
-                })
-            })
-            .transpose()?;
-        let handoff_target = self.prepare_handoff_target(&source_view, ctx);
-        let Some((new_pane_view, model_handle)) =
-            handoff_target.update(ctx, |view, ctx| view.start_cloud_mode(None, ctx))
-        else {
-            anyhow::bail!("failed to open cloud pane for handoff");
-        };
-        Self::copy_model_and_profile_to_terminal_view(
-            source_view.id(),
-            model_handle.as_ref(ctx).terminal_view_id(),
-            ctx,
-        );
-        let handoff_terminal_view_id = model_handle.as_ref(ctx).terminal_view_id();
-        LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
-            preferences.update_preferred_agent_mode_llm(
-                &HandoffLLMId::from(presentation.model_id.as_str()),
-                handoff_terminal_view_id,
-                ctx,
-            );
-        });
-
-        if let Some(local_fork) = local_fork {
-            let history = BlocklistAIHistoryModel::handle(ctx);
-            let local_fork_id = local_fork.id();
-            new_pane_view.update(ctx, |terminal_view, ctx| {
-                terminal_view.restore_conversation_after_view_creation(
-                    RestoredAIConversation::new(local_fork),
-                    true,
-                    RestoreConversationEntryBehavior::PreserveAgentViewState,
-                    ctx,
-                );
-                terminal_view.enter_agent_view_for_conversation(
-                    None,
-                    AgentViewEntryOrigin::RestoreExistingConversation,
-                    local_fork_id,
-                    ctx,
-                );
-            });
-            if let Some(forked_conversation_id) = forked_conversation_id {
-                history.update(ctx, |history, ctx| {
-                    history.set_server_conversation_token_for_conversation_and_persist(
-                        local_fork_id,
-                        forked_conversation_id,
-                        ctx,
-                    );
-                    history.set_viewing_shared_session_for_conversation(local_fork_id, true);
-                });
-            }
-        }
-        model_handle.update(ctx, |model, ctx| {
-            model.set_environment_id(presentation.environment_id, ctx);
-            model.begin_local_to_cloud_handoff(request, cancel, ctx);
-        });
-
-        if let Ok(mut slot) = model_slot.lock() {
-            *slot = Some(model_handle);
-        }
-        Self::record_automatic_handoff_succeeded(intent, ctx);
-        if intent.shows_user_feedback() {
-            Self::show_handoff_success_toast(ctx);
-        }
-        Ok(())
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn handle_handoff_prepare_error(
-        &mut self,
-        source_view: &ViewHandle<TerminalView>,
-        launch: Option<PendingCloudLaunch>,
-        environment_id: Option<SyncId>,
-        intent: LocalToCloudHandoffIntent,
-        error: HandoffPrepareError,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        Self::record_automatic_handoff_failed(intent, ctx);
-        if !intent.shows_user_feedback() {
-            return;
-        }
-        let launch = launch.map(|launch| PendingCloudLaunch {
-            prompt: launch.prompt,
-            attachments: HandoffLaunchAttachments::default(),
-        });
-        Self::restore_source_handoff_draft(source_view, launch, environment_id, ctx);
-        let message = match error {
-            HandoffPrepareError::LongRunningCommand => {
-                "Can't hand off while a command is running. Cancel the command or wait for it to finish."
-            }
-            HandoffPrepareError::ActiveOrBlockedChild => {
-                "Can't hand off while a child agent is running or blocked."
-            }
-            HandoffPrepareError::MissingServerConversationToken => {
-                "Your conversation hasn't synced to the cloud yet. Try sending another message, then hand off again."
-            }
-            HandoffPrepareError::InvalidModel => {
-                "Custom models can't run in the cloud. Switch to a Warp model to hand off."
-            }
-            HandoffPrepareError::EmptySourceAndPrompt => {
-                "Nothing to hand off — start a conversation first."
-            }
-            HandoffPrepareError::SourceConversationChanged
-            | HandoffPrepareError::SourceNotInProgress
-            | HandoffPrepareError::HandoffDisabled
-            | HandoffPrepareError::MissingRequiredEnvironment
-            | HandoffPrepareError::InvalidEnvironment => {
-                "Couldn't start the handoff. Check your selection and try again."
-            }
-        };
-        let window_id = ctx.window_id();
-        WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            toast_stack.add_ephemeral_toast(
-                DismissibleToast::error(message.to_owned()),
-                window_id,
-                ctx,
-            );
-        });
-    }
-
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-    #[cfg(feature = "agent_runtime")]
-    fn restore_handoff_after_commit_failure(
-        &mut self,
-        source_view: &ViewHandle<TerminalView>,
-        restoration: Option<HandoffRestoration>,
-        intent: LocalToCloudHandoffIntent,
-        prepare_error: Option<HandoffPrepareError>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        Self::record_automatic_handoff_failed(intent, ctx);
-        if !intent.shows_user_feedback() {
-            return;
-        }
-        if let Some(restoration) = restoration {
-            let launch = PendingCloudLaunch {
-                prompt: restoration.prompt,
-                attachments: HandoffLaunchAttachments {
-                    request_attachments: Vec::new(),
-                    display_attachments: restoration.attachments,
-                },
-            };
-            Self::restore_source_handoff_draft(
-                source_view,
-                Some(launch),
-                restoration.environment_id,
-                ctx,
-            );
-        }
-        let message = if prepare_error.is_some() {
-            "The handoff settings changed before it started. Review them and try again."
-        } else {
-            "Couldn't start the handoff. Check your network connection and try again."
-        };
-        let window_id = ctx.window_id();
-        WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            toast_stack.add_ephemeral_toast(
-                DismissibleToast::error(message.to_owned()),
-                window_id,
-                ctx,
-            );
-        });
     }
 
     pub(crate) fn handle_file_tree_event(
@@ -17105,10 +10167,6 @@ impl Workspace {
                     self.current_workspace_state.is_resource_center_open = false;
                     ctx.notify();
                 } else if self.is_feature_intro_visible_on_active_tab(ctx) {
-                    #[cfg(feature = "agent_runtime")]
-                    OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                        model.mark_feature_intro_dismissed(ctx);
-                    });
                     self.feature_intro_tab_pane_group_id = None;
                     ctx.notify();
                 }
@@ -17120,12 +10178,7 @@ impl Workspace {
                 });
 
                 if let Some(tab_index) = tab {
-                    self.close_tab(
-                        tab_index,
-                        !cfg!(feature = "warp_lite"),
-                        *add_to_undo_stack,
-                        ctx,
-                    );
+                    self.close_tab(tab_index, !true, *add_to_undo_stack, ctx);
                 }
             }
             pane_group::Event::PaneTitleUpdated => {
@@ -17195,41 +10248,13 @@ impl Workspace {
                 self.show_settings_with_section(Some(*section), ctx);
             }
             pane_group::Event::OpenAutoReloadModal { purchased_credits } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&purchased_credits,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.current_workspace_state
-                            .is_enable_auto_reload_modal_open = true;
-                        self.enable_auto_reload_modal.update(ctx, |modal, ctx| {
-                            modal.set_selected_denomination_by_credits(*purchased_credits, ctx);
-                        });
-                        ctx.notify();
-                    }
-                }
             }
-            #[cfg(not(target_family = "wasm"))]
             pane_group::Event::OpenPluginInstructionsPane(agent, kind) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&agent, &kind);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_plugin_instructions_pane(*agent, *kind, ctx);
-                    }
-                }
             }
             pane_group::Event::AskAIAssistant(ask_type) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&ask_type,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.ask_ai_assistant(ask_type, ctx)
-                }
             }
             pane_group::Event::SyncInput(input_type) => {
                 self.process_sync_event_for_all_synced_pane_groups(input_type, ctx);
@@ -17255,133 +10280,23 @@ impl Workspace {
                 }
             }
             pane_group::Event::OpenWorkflowModalWithCommand(command) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&command,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_workflow_with_command(command.clone(), ctx)
-                }
             }
             pane_group::Event::OpenCloudWorkflowForEdit(workflow_id) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&workflow_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_workflow_with_existing(
-                        *workflow_id,
-                        &OpenWarpDriveObjectSettings::default(),
-                        ctx,
-                    )
-                }
             }
             pane_group::Event::OpenWorkflowModalWithTemporary(workflow) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&workflow,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_workflow_with_temporary(*workflow.clone(), ctx)
-                }
             }
             pane_group::Event::OpenAIFactCollection { sync_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&sync_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Entrypoint from AI blocklist
-                        let page = if sync_id.is_some() {
-                            AIFactPage::RuleEditor { sync_id: *sync_id }
-                        } else {
-                            AIFactPage::Rules
-                        };
-                        self.open_ai_fact_collection_pane(None, Some(page), ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::KnowledgePaneOpened {
-                                entrypoint: KnowledgePaneEntrypoint::AIBlocklist,
-                            },
-                            ctx
-                        );
-                    }
-                }
             }
-            pane_group::Event::OpenPromptEditor => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_prompt_editor(PromptEditorOpenSource::InputContextMenu, ctx);
-                    }
-                }
-            }
-            pane_group::Event::OpenAgentToolbarEditor => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_agent_toolbar_editor(AgentToolbarEditorMode::AgentView, ctx);
-                    }
-                }
-            }
-            pane_group::Event::OpenCLIAgentToolbarEditor => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_agent_toolbar_editor(AgentToolbarEditorMode::CLIAgent, ctx);
-                    }
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            pane_group::Event::OpenMCPSettingsPage { page } => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Open the MCP servers settings page to the list page
-                        self.open_mcp_servers_page(page.unwrap_or_default(), None, ctx);
-                    }
-                }
-            }
-            pane_group::Event::OpenAddRulePane => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Open the AI Fact Collection pane directly with the Rule Editor page for adding a new rule
-                        self.open_ai_fact_collection_pane(
-                            None,
-                            Some(AIFactPage::RuleEditor { sync_id: None }),
-                            ctx,
-                        );
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::KnowledgePaneOpened {
-                                entrypoint: KnowledgePaneEntrypoint::SlashCommand,
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
-            #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
+            pane_group::Event::OpenPromptEditor => {}
+            pane_group::Event::OpenAgentToolbarEditor => {}
+            pane_group::Event::OpenCLIAgentToolbarEditor => {}
+            pane_group::Event::OpenAddRulePane => {}
             pane_group::Event::OpenFileInWarp { path, session } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path, &session);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        #[cfg(feature = "local_fs")]
-                        {
-                            let layout = *EditorSettings::as_ref(ctx).open_file_layout.value();
-                            self.open_file_notebook(
-                                path.clone(),
-                                Some(session.clone()),
-                                layout,
-                                None,
-                                ctx,
-                            );
-                        }
-                    }
-                }
             }
             pane_group::Event::MoveToSpace {
                 cloud_object_type_and_id,
@@ -17392,131 +10307,26 @@ impl Workspace {
             pane_group::Event::OpenWarpDriveLink {
                 open_warp_drive_args,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&open_warp_drive_args,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let object_found = CloudModel::as_ref(ctx)
-                            .get_by_uid(&open_warp_drive_args.server_id.uid())
-                            .is_some();
-
-                        if !object_found {
-                            self.toast_stack.update(ctx, |toast_stack, ctx| {
-                                let toast = DismissibleToast::error(String::from(
-                                    "Resource not found or access denied",
-                                ));
-                                toast_stack.add_ephemeral_toast(toast, ctx);
-                            });
-                            ctx.notify();
-                            return;
-                        }
-
-                        let server_id = open_warp_drive_args.server_id;
-                        match open_warp_drive_args.object_type {
-                            ObjectType::Notebook => {
-                                #[cfg(feature = "agent_runtime")]
-                                {
-                                    self.open_notebook(
-                                        &NotebookSource::Existing(SyncId::ServerId(server_id)),
-                                        &open_warp_drive_args.settings,
-                                        ctx,
-                                        true,
-                                    )
-                                }
-                            }
-                            ObjectType::Workflow => self.view_in_and_focus_warp_drive(
-                                WarpDriveItemId::Object(CloudObjectTypeAndId::Workflow(
-                                    SyncId::ServerId(server_id),
-                                )),
-                                ctx,
-                            ),
-                            ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
-                                JsonObjectType::EnvVarCollection,
-                            )) => self.view_in_and_focus_warp_drive(
-                                WarpDriveItemId::Object(
-                                    CloudObjectTypeAndId::from_generic_string_object(
-                                        GenericStringObjectFormat::Json(
-                                            JsonObjectType::EnvVarCollection,
-                                        ),
-                                        SyncId::ServerId(server_id),
-                                    ),
-                                ),
-                                ctx,
-                            ),
-                            ObjectType::Folder => self.view_in_and_focus_warp_drive(
-                                WarpDriveItemId::Object(CloudObjectTypeAndId::Folder(
-                                    SyncId::ServerId(server_id),
-                                )),
-                                ctx,
-                            ),
-                            _ => {
-                                log::warn!("Attempted to open an unsupported Warp Drive link")
-                            }
-                        }
-                    }
-                }
             }
-            #[cfg(feature = "local_fs")]
             pane_group::Event::OpenCodeInWarp {
                 source,
                 layout,
                 line_col,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&layout, &line_col, &source);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code(source.clone(), *layout, *line_col, false, &[], ctx);
-                    }
-                }
             }
-            #[cfg(feature = "local_fs")]
             pane_group::Event::PreviewCodeInWarp { source } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&source,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code(
-                            source.clone(),
-                            EditorLayout::SplitPane, // preview always uses split pane
-                            None,                    // no line/column for preview
-                            true,                    // preview
-                            &[],
-                            ctx,
-                        );
-                    }
-                }
             }
             pane_group::Event::OpenCodeDiff { view } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&view,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code_diff(view.clone(), ctx);
-                    }
-                }
             }
             pane_group::Event::AttachPathAsContext { path } => {
                 self.attach_path_as_context(path.clone(), ctx);
             }
             pane_group::Event::AttachPlanAsContext { ai_document_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&ai_document_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.attach_plan_as_context(*ai_document_id, ctx);
-                    }
-                }
             }
             pane_group::Event::CDToDirectory { path } => {
                 self.cd_to_directory(path.clone(), ctx);
@@ -17525,46 +10335,13 @@ impl Workspace {
                 self.open_directory_in_new_tab(path.clone(), ctx);
             }
             pane_group::Event::RunTabConfigSkill { path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.run_tab_config_skill(path, ctx);
-                    }
-                }
             }
             pane_group::Event::OpenCodeReviewPane(arg) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&arg,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code_review_panel_from_arg(arg, pane_group.clone(), ctx);
-                    }
-                }
             }
             pane_group::Event::ToggleCodeReviewPane(arg) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&arg,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.toggle_right_panel(&pane_group, ctx);
-                        let active_conversation_id =
-                            arg.terminal_view.upgrade(ctx).and_then(|tv| {
-                                BlocklistAIHistoryModel::as_ref(ctx).active_conversation_id(tv.id())
-                            });
-                        if let Some(conversation_id) = active_conversation_id {
-                            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, _| {
-                                history_model.set_has_code_review_opened_to_true(conversation_id);
-                            });
-                        }
-                    }
-                }
             }
             pane_group::Event::RunWorkflow {
                 workflow,
@@ -17572,27 +10349,12 @@ impl Workspace {
                 workflow_selection_source,
                 argument_override,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (
                     &argument_override,
                     &workflow,
                     &workflow_selection_source,
                     &workflow_source,
                 );
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.run_workflow_in_active_input(
-                            workflow,
-                            *workflow_source,
-                            *workflow_selection_source,
-                            argument_override.clone(),
-                            TerminalSessionFallbackBehavior::default(),
-                            ctx,
-                        );
-                    }
-                }
             }
             pane_group::Event::InvokeEnvVarCollection {
                 env_var_collection,
@@ -17603,9 +10365,7 @@ impl Workspace {
                 ctx,
             ),
             pane_group::Event::CloseSharedSessionPaneRequested { pane_id } => {
-                if cfg!(feature = "warp_lite")
-                    || *SessionSettings::as_ref(ctx).should_confirm_close_session
-                {
+                if true || *SessionSettings::as_ref(ctx).should_confirm_close_session {
                     self.show_close_session_confirmation_dialog(
                         OpenDialogSource::ClosePane {
                             pane_group_id: pane_group.id(),
@@ -17665,114 +10425,6 @@ impl Workspace {
                 // Re-evaluate which region is focused and update pane dimming accordingly.
                 self.update_pane_dimming_for_current_focus_region(ctx);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    let mut active_object_open_in_pane = false;
-                    // Case 1: if workflow, get workflow ID via TerminalView input
-                    if let Some(terminal_view) = self
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .active_session_view(ctx)
-                    {
-                        // Get the ID of the workflow that's active in the pane, if there is one.
-                        let active_workflow_id = terminal_view
-                            .read(ctx, |terminal_view, _| terminal_view.input().clone())
-                            .read(ctx, |input, _| {
-                                input.workflows_info_box_open_workflow_cloud_id()
-                            });
-
-                        if let Some(workflow_id) = active_workflow_id {
-                            self.set_selected_object(
-                                Some(WarpDriveItemId::Object(
-                                    CloudObjectTypeAndId::from_id_and_type(
-                                        workflow_id,
-                                        ObjectType::Workflow,
-                                    ),
-                                )),
-                                ctx,
-                            );
-                            active_object_open_in_pane = true;
-                        }
-                    }
-
-                    // Case 2: if notebook, get notebook ID via NotebookPane
-                    let pane_group = self.active_tab_pane_group().as_ref(ctx);
-                    let focused_pane_id = Some(pane_group.focused_pane_id(ctx));
-                    if let Some(notebook_pane) =
-                        pane_group.notebook_pane_by_pane_id(focused_pane_id)
-                    {
-                        let notebook_id = notebook_pane
-                            .notebook_view(ctx)
-                            .as_ref(ctx)
-                            .notebook_id(ctx);
-
-                        if let Some(notebook_id) = notebook_id {
-                            self.set_selected_object(
-                                Some(WarpDriveItemId::Object(
-                                    CloudObjectTypeAndId::from_id_and_type(
-                                        notebook_id,
-                                        ObjectType::Notebook,
-                                    ),
-                                )),
-                                ctx,
-                            );
-                            active_object_open_in_pane = true;
-                        }
-                    }
-                    // Case 3: if a env var, get the env var id
-                    else if let Some(env_var_collection_pane) =
-                        pane_group.env_var_collection_pane_by_pane_id(focused_pane_id)
-                    {
-                        let env_var_collection_id = env_var_collection_pane
-                            .env_var_collection_view(ctx)
-                            .as_ref(ctx)
-                            .env_var_collection_id(ctx);
-
-                        if let Some(env_var_collection_id) = env_var_collection_id {
-                            self.set_selected_object(
-                                Some(WarpDriveItemId::Object(
-                                    CloudObjectTypeAndId::from_generic_string_object(
-                                        GenericStringObjectFormat::Json(
-                                            crate::cloud_object::JsonObjectType::EnvVarCollection,
-                                        ),
-                                        env_var_collection_id,
-                                    ),
-                                )),
-                                ctx,
-                            );
-                            active_object_open_in_pane = true;
-                        }
-                    }
-                    // Case 4: if the pane is a workflow pane
-                    else if let Some(workflow_pane) =
-                        pane_group.workflow_pane_by_pane_id(focused_pane_id)
-                    {
-                        let workflow_id = workflow_pane.get_view(ctx).as_ref(ctx).workflow_id();
-
-                        self.set_selected_object(
-                            Some(WarpDriveItemId::Object(
-                                CloudObjectTypeAndId::from_id_and_type(
-                                    workflow_id,
-                                    ObjectType::Workflow,
-                                ),
-                            )),
-                            ctx,
-                        );
-                        active_object_open_in_pane = true;
-                    }
-                    // Case 5: ai fact pane
-                    else if let Some(_ai_fact_pane) =
-                        pane_group.ai_fact_pane_by_pane_id(focused_pane_id)
-                    {
-                        self.set_selected_object(Some(WarpDriveItemId::AIFactCollection), ctx);
-                        active_object_open_in_pane = true;
-                    }
-
-                    if !active_object_open_in_pane {
-                        self.set_selected_object(None, ctx);
-                        self.set_focused_index(None, ctx);
-                    }
-                }
                 let focused_terminal_view_id = {
                     let pane_group = self.active_tab_pane_group().as_ref(ctx);
                     pane_group
@@ -17804,67 +10456,9 @@ impl Workspace {
                     Self::sync_codebase_tab_color(tab, ctx);
                 }
             }
-            #[cfg(all(feature = "local_fs", not(feature = "warp_lite")))]
-            pane_group::Event::RemoteRepoNavigated { remote_path } => {
-                let remote_id = RemoteRepositoryIdentifier::new(
-                    remote_path.host_id.clone(),
-                    remote_path.path.clone(),
-                );
-                let pane_group_id = pane_group.id();
-                if let Some(file_tree_view) = self
-                    .working_directories_model
-                    .as_ref(ctx)
-                    .get_file_tree_view(pane_group_id)
-                {
-                    file_tree_view.update(ctx, |view, ctx| {
-                        view.set_remote_root_directories(std::slice::from_ref(&remote_id), ctx);
-                    });
-                }
-
-                // Remote repos now enter repository_roots through
-                // refresh_working_directories_for_pane_group (via
-                // pwd_as_local_or_remote). No need to register here —
-                // doing so would race with refresh and prevent stale
-                // DiffStateModels from being dropped.
-            }
-            #[cfg(any(not(feature = "local_fs"), feature = "warp_lite"))]
             pane_group::Event::RemoteRepoNavigated { .. } => {}
             pane_group::Event::OpenChildAgentInNewTab { conversation_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&conversation_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Move the existing child pane into a new tab so the live
-                        // session stays intact.
-                        let conversation_id = *conversation_id;
-                        let removed_pane = pane_group.update(ctx, |pg, ctx| {
-                            pg.take_child_agent_pane_for_split_off(conversation_id, ctx)
-                        });
-                        let Some(removed_pane) = removed_pane else {
-                            log::warn!(
-                                "OpenChildAgentInNewTab: no hidden child pane registered for conversation {conversation_id:?}"
-                            );
-                            return;
-                        };
-                        // Ensure the new tab lands at the correct index and inherits correct group.
-                        let (new_tab_index, group_id) = self.new_tab_index_and_group(ctx);
-                        let source_pane_group = pane_group.downgrade();
-                        self.add_tab_from_existing_pane(removed_pane, new_tab_index, group_id, ctx);
-                        // Mark the new tab so closing it can move the pane back.
-                        if let Some(new_pane_group) =
-                            self.get_pane_group_view(self.active_tab_index).cloned()
-                        {
-                            new_pane_group.update(ctx, |pg, _ctx| {
-                                pg.set_child_agent_origin(ChildAgentOrigin {
-                                    source_pane_group,
-                                    conversation_id,
-                                });
-                            });
-                        }
-                    }
-                }
             }
             pane_group::Event::DroppedOnTabBar { origin, pane_id } => {
                 if let Some(hovered_tab_index) = self.hovered_tab_index {
@@ -17876,24 +10470,6 @@ impl Workspace {
                             // If an editor tab is dropped into a new position in the workspace tab group,
                             // create a new pane and insert it into the group.
                             let pane = {
-                                #[cfg(feature = "agent_runtime")]
-                                {
-                                    if let ActionOrigin::EditorTab(editor_tab_index) = origin {
-                                        pane_group.update(ctx, |pane_group, ctx| {
-                                            pane_group.remove_editor_tab_for_move(
-                                                *pane_id,
-                                                *editor_tab_index,
-                                                ctx,
-                                            )
-                                        })
-                                    } else {
-                                        // Otherwise, move the existing pane's contents into the workspace tab group.
-                                        pane_group.update(ctx, |pane_group, ctx| {
-                                            pane_group.remove_pane_for_move(pane_id, ctx)
-                                        })
-                                    }
-                                }
-                                #[cfg(not(feature = "agent_runtime"))]
                                 {
                                     if matches!(origin, ActionOrigin::EditorTab(_)) {
                                         None
@@ -17938,140 +10514,8 @@ impl Workspace {
                                 }
                             }
                         }
-                        #[cfg_attr(target_family = "wasm", allow(unused_variables))]
                         TabBarHoverIndex::OverTab(workspace_tab_index) => {
-                            #[cfg(not(feature = "agent_runtime"))]
                             let _ = (&workspace_tab_index,);
-
-                            #[cfg(all(not(target_family = "wasm"), feature = "agent_runtime"))]
-                            {
-                                let prefers_tabbed_editor_view = FeatureFlag::TabbedEditorView
-                                    .is_enabled()
-                                    && *EditorSettings::as_ref(ctx)
-                                        .prefer_tabbed_editor_view
-                                        .value();
-
-                                let target_pane_group =
-                                    self.get_pane_group_view(workspace_tab_index);
-                                let target_code_view = target_pane_group.and_then(|pane_group| {
-                                    pane_group
-                                        .as_ref(ctx)
-                                        .code_panes(ctx)
-                                        .next()
-                                        .map(|(_, view)| view)
-                                });
-
-                                if let ActionOrigin::EditorTab(editor_tab_index) = origin {
-                                    // If the target pane group has an existing editor view, we want to open the dragged file as a tab in it.
-                                    if let Some(target_code_view) = target_code_view {
-                                        // If an editor tab is dropped onto its originating workspace tab, ensure that tab becomes the active editor within that workspace tab.
-                                        if self.active_tab_index() == workspace_tab_index {
-                                            target_code_view.update(ctx, |view, ctx| {
-                                                view.set_active_tab_index(*editor_tab_index, ctx);
-                                            });
-                                            return;
-                                        }
-
-                                        let moved_file_path =
-                                            pane_group.update(ctx, |pane_group, ctx| {
-                                                pane_group.code_pane_by_id(*pane_id).and_then(
-                                                    |pane| {
-                                                        pane.file_view(ctx).update(
-                                                            ctx,
-                                                            |file_view, ctx| {
-                                                                let moved_file_path = file_view
-                                                                    .tab_at(*editor_tab_index)
-                                                                    .and_then(|t| t.local_path());
-
-                                                                file_view.remove_tab_for_move(
-                                                                    *editor_tab_index,
-                                                                    ctx,
-                                                                );
-
-                                                                moved_file_path
-                                                            },
-                                                        )
-                                                    },
-                                                )
-                                            });
-
-                                        // After removing the file from the origin's editor, we want to open it in the target's editor.
-                                        if let Some(path) = moved_file_path {
-                                            target_code_view.update(ctx, |view, ctx| {
-                                                view.open_or_focus_existing(
-                                                    Some(LocalOrRemotePath::Local(path)),
-                                                    None,
-                                                    ctx,
-                                                );
-                                            });
-                                        }
-                                        return;
-                                    } else if let Some(target_pane_group) = target_pane_group {
-                                        // Otherwise, we want to open the dragged file in a new editor pane in the hovered tab's pane group.
-                                        pane_group.update(ctx, |pane_group, ctx| {
-                                            pane_group
-                                                .code_pane_by_id(*pane_id)
-                                                .and_then(|pane| {
-                                                    pane.file_view(ctx).update(
-                                                        ctx,
-                                                        |file_view, ctx| {
-                                                            file_view.remove_tab_for_move(
-                                                                *editor_tab_index,
-                                                                ctx,
-                                                            )
-                                                        },
-                                                    )
-                                                })
-                                                .map(|new_pane| {
-                                                    target_pane_group.update(
-                                                        ctx,
-                                                        |pane_group, ctx| {
-                                                            pane_group.add_pane_with_direction(
-                                                                Direction::Right,
-                                                                new_pane,
-                                                                true, /* focus_new_pane */
-                                                                ctx,
-                                                            );
-                                                        },
-                                                    );
-                                                })
-                                        });
-                                    }
-
-                                    self.set_active_tab_index(workspace_tab_index, ctx);
-                                    return;
-                                } else if prefers_tabbed_editor_view
-                                    && pane_id.is_code_pane()
-                                    && target_code_view.is_some()
-                                    && self.active_tab_index() != workspace_tab_index
-                                {
-                                    // If a CodePane is dropped onto a tab with another CodePane and grouping is enabled, we want to merge them.
-                                    if let Some(target_code_view) = target_code_view.as_ref() {
-                                        pane_group.update(ctx, |pane_group, ctx| {
-                                            if let Some(pane) = pane_group.code_pane_by_id(*pane_id)
-                                            {
-                                                pane.file_view(ctx).update(
-                                                    ctx,
-                                                    |source_file_view, ctx| {
-                                                        target_code_view.update(
-                                                            ctx,
-                                                            |target_code_view, ctx| {
-                                                                target_code_view.merge_tabs(
-                                                                    source_file_view,
-                                                                    ctx,
-                                                                );
-                                                            },
-                                                        );
-                                                    },
-                                                );
-                                                pane_group.remove_pane_for_move(pane_id, ctx);
-                                            }
-                                        });
-                                    }
-                                    self.set_active_tab_index(workspace_tab_index, ctx);
-                                    return;
-                                }
-                            }
 
                             #[allow(unreachable_code)]
                             // Otherwise, we want to perform a left split on the root.
@@ -18091,14 +10535,10 @@ impl Workspace {
                 pane_id,
                 hidden_pane_preview_direction,
             } => {
-                #[cfg(feature = "local_fs")]
                 let prefers_tabbed_editor_view = FeatureFlag::TabbedEditorView.is_enabled()
                     && *EditorSettings::as_ref(ctx)
                         .prefer_tabbed_editor_view
                         .value();
-
-                #[cfg(not(feature = "local_fs"))]
-                let prefers_tabbed_editor_view = false;
 
                 // If a code pane is being dragged over a workspace tab with an existing code pane,
                 // we don't allow it to be placed freely. Instead, it should be merged into the existing
@@ -18139,68 +10579,21 @@ impl Workspace {
             }
             pane_group::Event::ClearHoveredTabIndex => self.hovered_tab_index = None,
             pane_group::Event::OpenWarpDriveObjectInPane(uid) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&uid,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_warp_drive_object_in_new_pane(uid, ctx);
-                    }
-                }
             }
             pane_group::Event::OpenSuggestedAgentModeWorkflowModal { workflow_and_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&workflow_and_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_suggested_agent_mode_workflow_modal(workflow_and_id, ctx);
-                    }
-                }
             }
             pane_group::Event::OpenSuggestedRuleModal { rule_and_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&rule_and_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_suggested_rule_modal(rule_and_id, ctx);
-                    }
-                }
             }
-            pane_group::Event::AnonymousUserSignup => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.initiate_user_signup(
-                            AnonymousUserSignupEntrypoint::RenotificationBlock,
-                            ctx,
-                        );
-                    }
-                }
-            }
+            pane_group::Event::AnonymousUserSignup => {}
             pane_group::Event::OpenDriveObjectShareDialog {
                 cloud_object_type_and_id,
                 invitee_email,
                 source,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&cloud_object_type_and_id, &invitee_email, &source);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_object_sharing_settings(
-                            *cloud_object_type_and_id,
-                            invitee_email.clone(),
-                            *source,
-                            ctx,
-                        );
-                    }
-                }
             }
             pane_group::Event::OpenPalette {
                 mode,
@@ -18353,15 +10746,7 @@ impl Workspace {
                 });
             }
             pane_group::Event::SignupAnonymousUser { entrypoint } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&entrypoint,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.initiate_user_signup(*entrypoint, ctx);
-                    }
-                }
             }
             pane_group::Event::OpenThemeChooser => {
                 self.show_theme_chooser_for_custom_theme(ctx);
@@ -18428,7 +10813,6 @@ impl Workspace {
                     });
                 }
             }
-            #[cfg(feature = "local_fs")]
             pane_group::Event::OpenFileWithTarget {
                 path,
                 target,
@@ -18450,53 +10834,16 @@ impl Workspace {
                     ctx,
                 );
             }
-            #[cfg(feature = "local_fs")]
             pane_group::Event::FileRenamed { old_path, new_path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&new_path, &old_path);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.rename_tabs_with_file_path(old_path, new_path, ctx);
-                    }
-                }
             }
-            #[cfg(feature = "local_fs")]
             pane_group::Event::FileDeleted { path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.close_tabs_with_file_path(path, ctx);
-                    }
-                }
             }
             pane_group::Event::OpenAgentProfileEditor { profile_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&profile_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_execution_profile_editor_pane(None, profile_id.clone(), ctx);
-                    }
-                }
             }
-            pane_group::Event::OpenEnvironmentManagementPane => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_environment_management_pane(
-                            None,
-                            crate::settings_view::environments_page::EnvironmentsPage::Create,
-                            ctx,
-                        );
-                    }
-                }
-            }
+            pane_group::Event::OpenEnvironmentManagementPane => {}
             pane_group::Event::OpenLspLogs { log_path } => {
                 self.open_lsp_logs(log_path, ctx);
             }
@@ -18515,131 +10862,24 @@ impl Workspace {
                 diff_mode,
                 open_code_review,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&comments, &diff_mode, &open_code_review, &repo_path);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if let Some(open_code_review) = open_code_review {
-                            self.open_code_review_panel_from_arg(
-                                open_code_review,
-                                pane_group.clone(),
-                                ctx,
-                            );
-                        }
-
-                        self.working_directories_model
-                            .update(ctx, |working_directories, ctx| {
-                                working_directories.insert_code_review_comments(
-                                    pane_group.id(),
-                                    repo_path,
-                                    comments,
-                                    diff_mode,
-                                    ctx,
-                                )
-                            });
-                    }
-                }
             }
             pane_group::Event::OpenCodeReviewPaneAndScrollToComment {
                 open_code_review,
                 comment,
                 diff_mode,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&comment, &diff_mode, &open_code_review);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code_review_panel_from_arg(
-                            open_code_review,
-                            pane_group.clone(),
-                            ctx,
-                        );
-
-                        let Some(repo_path) = &open_code_review.repo_path else {
-                            return;
-                        };
-                        self.working_directories_model
-                            .update(ctx, |working_directories, ctx| {
-                                working_directories.upsert_flattened_code_review_comments(
-                                    repo_path,
-                                    vec![comment.clone()],
-                                    ctx,
-                                );
-                            });
-
-                        let Some(code_review_view) = self
-                            .working_directories_model
-                            .as_ref(ctx)
-                            .get_code_review_view(pane_group.id(), repo_path)
-                        else {
-                            return;
-                        };
-                        code_review_view.update(ctx, |code_review, ctx| {
-                            code_review.navigate_to_imported_comment(
-                                comment.id,
-                                diff_mode.clone(),
-                                ctx,
-                            );
-                        });
-                    }
-                }
             }
             pane_group::Event::ImportAllCodeReviewComments {
                 comments,
                 diff_mode,
                 open_code_review,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&comments, &diff_mode, &open_code_review);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_code_review_panel_from_arg(
-                            open_code_review,
-                            pane_group.clone(),
-                            ctx,
-                        );
-
-                        let Some(repo_path) = &open_code_review.repo_path else {
-                            return;
-                        };
-                        self.working_directories_model
-                            .update(ctx, |working_directories, ctx| {
-                                working_directories.upsert_flattened_code_review_comments(
-                                    repo_path,
-                                    comments.clone(),
-                                    ctx,
-                                );
-                            });
-
-                        if let Some(code_review_view) = self
-                            .working_directories_model
-                            .as_ref(ctx)
-                            .get_code_review_view(pane_group.id(), repo_path)
-                        {
-                            code_review_view.update(ctx, |code_review_view, ctx| {
-                                code_review_view.set_diff_base(diff_mode.clone(), ctx);
-                                code_review_view.expand_comment_list(ctx);
-                            });
-                        }
-                    }
-                }
             }
             pane_group::Event::ShowCloudAgentCapacityModal { variant } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&variant,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_cloud_agent_capacity_modal(*variant, ctx);
-                    }
-                }
             }
         }
     }
@@ -18717,16 +10957,6 @@ impl Workspace {
                 InitContent::Custom(query) => query.to_owned(),
             };
 
-            #[cfg(feature = "agent_runtime")]
-            let session_context = active_input_handle.as_ref().and_then(|input_handle| {
-                input_handle.read(ctx, |input, ctx| input.completion_session_context(ctx))
-            });
-
-            #[cfg(feature = "agent_runtime")]
-            let ai_execution_context = session_context
-                .as_ref()
-                .map(|session_context| WarpAiExecutionContext::new(&session_context.session));
-
             let menu_positioning = active_input_handle
                 .as_ref()
                 .map_or_else(MenuPositioning::default, |input_handle| {
@@ -18753,13 +10983,9 @@ impl Workspace {
             self.command_search_view.update(ctx, |view, ctx| {
                 view.reset_state(
                     session_id,
-                    #[cfg(feature = "agent_runtime")]
-                    session_context,
                     initial_query,
                     query_filter,
                     menu_positioning,
-                    #[cfg(feature = "agent_runtime")]
-                    ai_execution_context,
                     ctx,
                 );
             });
@@ -18853,16 +11079,10 @@ impl Workspace {
     fn update_active_session(&mut self, ctx: &mut ViewContext<Self>) {
         let pane_group_handle = self.active_tab_pane_group();
         let file_tree_and_global_search_are_enabled = {
-            #[cfg(feature = "local_fs")]
             {
                 Self::should_enable_file_tree_and_global_search_for_pane_group(
                     self.active_tab_pane_group().as_ref(ctx),
                 )
-            }
-
-            #[cfg(not(feature = "local_fs"))]
-            {
-                false
             }
         };
 
@@ -18872,7 +11092,6 @@ impl Workspace {
 
         match pane_group_handle.as_ref(ctx).active_session_view(ctx) {
             Some(terminal_handle) => {
-                #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
                 let (
                     session,
                     pwd_location,
@@ -18900,12 +11119,9 @@ impl Workspace {
                         has_pending_ssh,
                     )
                 });
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path_if_local,);
 
                 let window_id = ctx.window_id();
-                #[cfg(feature = "agent_runtime")]
-                let working_directory_clone = path_if_local.clone();
                 ActiveSession::handle(ctx).update(ctx, |active_session, ctx| {
                     active_session.set_session_state(
                         window_id,
@@ -18914,13 +11130,6 @@ impl Workspace {
                         Some(terminal_handle.id()),
                         ctx,
                     );
-                });
-
-                #[cfg(feature = "agent_runtime")]
-                CodebaseIndexManager::handle(ctx).update(ctx, |manager, _ctx| {
-                    if let Some(working_directory) = working_directory_clone {
-                        manager.handle_active_session_changed(working_directory.as_path());
-                    }
                 });
 
                 let is_remote = matches!(is_local, Some(false));
@@ -18960,12 +11169,7 @@ impl Workspace {
                     left_panel.update_coding_panel_enablement(enablement, ctx);
                 });
 
-                #[cfg(feature = "local_fs")]
                 {
-                    #[cfg(feature = "agent_runtime")]
-                    self.right_panel_view.update(ctx, |right_panel, ctx| {
-                        right_panel.update_session_env(is_remote, is_wsl_session, ctx);
-                    });
 
                     // Code review panel setup is handled by the RepositoriesChanged
                     // event emitted from refresh_working_directories earlier in this
@@ -18985,176 +11189,9 @@ impl Workspace {
                     left_panel.update_coding_panel_enablement(enablement, ctx);
                 });
 
-                #[cfg(feature = "local_fs")]
-                {
-                    #[cfg(feature = "agent_runtime")]
-                    self.right_panel_view.update(ctx, |right_panel, ctx| {
-                        right_panel.update_session_env(false, false, ctx);
-                    });
-                }
+                {}
             }
         }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_warp_drive_event(&mut self, event: &DrivePanelEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            DrivePanelEvent::RunWorkflow(workflow) => {
-                self.run_cloud_workflow_in_active_input(
-                    workflow.as_ref().clone(),
-                    WorkflowSelectionSource::WarpDrive,
-                    TerminalSessionFallbackBehavior::default(),
-                    ctx,
-                );
-            }
-            DrivePanelEvent::InvokeEnvironmentVariables {
-                env_var_collection,
-                in_subshell,
-            } => {
-                self.invoke_environment_variables(
-                    env_var_collection.as_ref().clone(),
-                    *in_subshell,
-                    ctx,
-                );
-            }
-            DrivePanelEvent::OpenTeamSettingsPage => {
-                self.show_settings_with_section(Some(SettingsSection::Teams), ctx);
-            }
-            DrivePanelEvent::OpenImportModal {
-                owner,
-                initial_folder_id,
-            } => self.open_import_modal(*owner, initial_folder_id, ctx),
-            DrivePanelEvent::OpenWorkflowModalWithNew {
-                space,
-                initial_folder_id,
-            } => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_workflow_modal(*space, *initial_folder_id, ctx);
-                    }
-                }
-            }
-            DrivePanelEvent::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_workflow_with_existing(
-                            *workflow_id,
-                            &OpenWarpDriveObjectSettings::default(),
-                            ctx,
-                        );
-                    }
-                }
-            }
-            DrivePanelEvent::OpenSearch => {
-                self.open_palette_action(
-                    PaletteMode::WarpDrive,
-                    PaletteSource::WarpDrive,
-                    None,
-                    ctx,
-                );
-            }
-            DrivePanelEvent::OpenNotebook(source) => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_notebook(
-                            source,
-                            &OpenWarpDriveObjectSettings::default(),
-                            ctx,
-                            true,
-                        )
-                    }
-                }
-            }
-            DrivePanelEvent::OpenEnvVarCollection(source) => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_env_var_collection(source, false, ctx)
-                }
-            }
-            DrivePanelEvent::OpenWorkflowInPane(source, mode) => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_workflow_in_pane(
-                        source,
-                        &OpenWarpDriveObjectSettings::default(),
-                        *mode,
-                        ctx,
-                    )
-                }
-            }
-            DrivePanelEvent::OpenAIFactCollection => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_ai_fact_collection_pane(None, None, ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::KnowledgePaneOpened {
-                                entrypoint: KnowledgePaneEntrypoint::WarpDrive,
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
-            DrivePanelEvent::OpenMCPServerCollection => {
-                self.show_settings_with_section(Some(SettingsSection::MCPServers), ctx);
-
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::MCPServerCollectionPaneOpened {
-                        entrypoint: MCPServerCollectionPaneEntrypoint::WarpDrive,
-                    },
-                    ctx
-                );
-            }
-            DrivePanelEvent::FocusWarpDrive => {
-                ctx.focus(&self.left_panel_view);
-            }
-            DrivePanelEvent::OpenSharedObjectsCreationDeniedModal(object_type, team_uid) => {
-                self.open_shared_objects_creation_denied_modal(*object_type, *team_uid, ctx)
-            }
-            DrivePanelEvent::AttachPlanAsContext(id) => {
-                self.attach_plan_as_context(*id, ctx);
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn attach_plan_as_context(&mut self, id: AIDocumentId, ctx: &mut ViewContext<Self>) {
-        let Some(view) = self.active_session_view(ctx) else {
-            let window_id = ctx.window_id();
-            WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                let toast = DismissibleToast::default(
-                    "No terminal pane open. Open a new pane to attach as context.".to_owned(),
-                );
-                toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-            });
-            return;
-        };
-
-        // Check if the plan's conversation is already selected in the target terminal before
-        // attaching as context. This is to stop users from reattaching plans to conversations that already
-        // have them in context.
-        if let Some(conversation_id) =
-            AIDocumentModel::as_ref(ctx).get_conversation_id_for_document_id(&id)
-            && view
-                .as_ref(ctx)
-                .is_conversation_selected(&conversation_id, ctx)
-        {
-            let window_id = ctx.window_id();
-            WorkspaceToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                let toast =
-                    DismissibleToast::default("This plan is already in context.".to_owned());
-                toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-            });
-            return;
-        }
-
-        view.update(ctx, |session, ctx| {
-            session.attach_plan_as_context(id, ctx);
-        });
     }
 
     /// Runs a cloud workflow in whichever input is currently active.
@@ -19165,28 +11202,6 @@ impl Workspace {
         fallback_behavior: TerminalSessionFallbackBehavior,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let owner = workflow.clone().permissions.owner.into();
-            #[cfg(feature = "agent_runtime")]
-            {
-                self.run_workflow_in_active_input(
-                    &WorkflowType::Cloud(Box::new(workflow.clone())),
-                    owner,
-                    workflow_selection_source,
-                    None,
-                    fallback_behavior,
-                    ctx,
-                );
-            }
-            ctx.focus_self();
-            ctx.notify();
-            self.set_selected_object(
-                Some(WarpDriveItemId::Object(workflow.cloud_object_type_and_id())),
-                ctx,
-            );
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (workflow, workflow_selection_source, fallback_behavior, ctx);
         }
@@ -19299,104 +11314,6 @@ impl Workspace {
         });
     }
 
-    /// Opens a custom model router's YAML config file in Warp's own editor.
-    ///
-    /// Unlike most "open file" flows, this always uses the Warp code editor
-    /// rather than honoring the user's external/system editor preference, since
-    /// the button is specifically for editing the router config inside Warp.
-    #[cfg(feature = "local_fs")]
-    #[cfg(feature = "agent_runtime")]
-    fn open_custom_router_file(&mut self, path: &Path, ctx: &mut ViewContext<Self>) {
-        let settings = EditorSettings::as_ref(ctx);
-        let target = resolve_file_target_to_open_in_warp(path, settings, None);
-        self.open_file_with_target(
-            path.to_path_buf(),
-            target,
-            None,
-            CodeSource::Link {
-                path: path.to_path_buf(),
-                range_start: None,
-                range_end: None,
-            },
-            ctx,
-        );
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn run_tab_config_skill(&mut self, path: &Path, ctx: &mut ViewContext<Self>) {
-        if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
-            return;
-        }
-
-        let Some(terminal_view_handle) =
-            self.focus_terminal_input(None, TerminalSessionFallbackBehavior::OpenIfNeeded, ctx)
-        else {
-            return;
-        };
-
-        let prefix = CLIAgentSessionsModel::as_ref(ctx)
-            .session(terminal_view_handle.id())
-            .map(|session| session.agent.skill_command_prefix())
-            .unwrap_or("/");
-        let prompt = format!("{prefix}update-tab-config Update {} to...", path.display());
-
-        terminal_view_handle.update(ctx, |terminal_view, ctx| {
-            terminal_view.input().update(ctx, |input, ctx| {
-                input.clear_buffer_and_reset_undo_stack(ctx);
-                input.set_input_mode_agent(true, ctx);
-                input.ensure_agent_mode_for_ai_features(true, None, ctx);
-                input.replace_buffer_content(&prompt, ctx);
-                input.focus_input_box(ctx);
-            });
-        });
-    }
-
-    /// Runs a workflow in whichever terminal input is currently active.
-    /// No-ops if the active session is long-running.
-    #[cfg(feature = "agent_runtime")]
-    fn run_workflow_in_active_input(
-        &mut self,
-        workflow: &WorkflowType,
-        workflow_source: WorkflowSource,
-        workflow_selection_source: WorkflowSelectionSource,
-        argument_override: Option<HashMap<String, String>>,
-        fallback_behavior: TerminalSessionFallbackBehavior,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // View-only sessions should not be able to run workflows
-        if self.is_readonly_shared_session_active(ctx) {
-            return;
-        }
-        if self.auth_state.is_anonymous_or_logged_out()
-            && workflow.as_workflow().is_agent_mode_workflow()
-        {
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                auth_manager.attempt_login_gated_feature(
-                    "Run Agent Mode Workflow",
-                    AuthViewVariant::RequireLoginCloseable,
-                    ctx,
-                )
-            });
-            return;
-        }
-        if let Some(terminal_view_handle) =
-            self.focus_terminal_input(workflow.object_id(), fallback_behavior, ctx)
-        {
-            let terminal_input =
-                terminal_view_handle.read(ctx, |terminal_view, _| terminal_view.input().clone());
-            terminal_input.update(ctx, |input, ctx| {
-                input.show_workflows_info_box_on_workflow_selection(
-                    workflow.clone(),
-                    workflow_source,
-                    workflow_selection_source,
-                    argument_override,
-                    ctx,
-                );
-                ctx.notify();
-            });
-        }
-    }
-
     /// Inserts given command into active Input Editor, optionally replacing the current buffer. No-ops if
     /// there is no active terminal pane open, with an input box active.
     fn insert_in_input(
@@ -19407,7 +11324,6 @@ impl Workspace {
         ensure_agent_mode: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(not(feature = "agent_runtime"))]
         let _ = (&ensure_agent_mode,);
 
         let active_input_handle = self.get_active_input_view_handle(ctx);
@@ -19418,11 +11334,6 @@ impl Workspace {
                     input.replace_buffer_content(content, ctx);
                 } else {
                     input.append_to_buffer(content, ctx);
-                }
-
-                #[cfg(feature = "agent_runtime")]
-                if ensure_agent_mode {
-                    input.ensure_agent_mode_for_ai_features(true, None, ctx);
                 }
 
                 if should_submit {
@@ -19497,7 +11408,6 @@ impl Workspace {
                         command,
                         linked_workflow_data,
                     }) => {
-                        #[cfg(not(feature = "agent_runtime"))]
                         let _ = (&linked_workflow_data,);
 
                         // Switch to shell input mode so the history command is
@@ -19507,24 +11417,6 @@ impl Workspace {
                             input.replace_buffer_content(command.as_str(), ctx);
                             input.focus_input_box(ctx);
                         });
-
-                        #[cfg(feature = "agent_runtime")]
-                        if let Some(linked_workflow_data) = linked_workflow_data {
-                            active_input_handle.update(ctx, |input, ctx| {
-                                if let Some((workflow_type, workflow_source)) =
-                                    linked_workflow_data.linked_workflow(ctx)
-                                {
-                                    input.show_workflow_info_box_for_history_command(
-                                        command.as_str(),
-                                        workflow_type,
-                                        workflow_source,
-                                        WorkflowSelectionSource::UniversalSearch,
-                                        ctx,
-                                    );
-                                }
-                                ctx.notify();
-                            });
-                        }
                     }
                     ExecuteHistory(command) => {
                         active_input_handle.update(ctx, |input, ctx| {
@@ -19533,49 +11425,7 @@ impl Workspace {
                         });
                     }
                     AcceptWorkflow(accepted) => {
-                        #[cfg(not(feature = "agent_runtime"))]
                         let _ = (&accepted,);
-
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            let (workflow, workflow_source) = match accepted {
-                                AcceptedWorkflow::Cloud { id, source } => {
-                                    #[cfg(feature = "agent_runtime")]
-                                    {
-                                        {
-                                            let Some(cloud_workflow) =
-                                                CloudModel::as_ref(ctx).get_workflow(id).cloned()
-                                            else {
-                                                self.toast_stack.update(ctx, |view, ctx| {
-                                                    view.add_ephemeral_toast(
-                                                        DismissibleToast::error(
-                                                            "This workflow is no longer available."
-                                                                .to_string(),
-                                                        ),
-                                                        ctx,
-                                                    );
-                                                });
-                                                return;
-                                            };
-                                            (WorkflowType::Cloud(Box::new(cloud_workflow)), *source)
-                                        }
-                                    }
-                                }
-                                AcceptedWorkflow::Local {
-                                    workflow, source, ..
-                                } => ((**workflow).clone(), *source),
-                            };
-                            active_input_handle.update(ctx, |input, ctx| {
-                                input.show_workflows_info_box_on_workflow_selection(
-                                    workflow,
-                                    workflow_source,
-                                    WorkflowSelectionSource::UniversalSearch,
-                                    None,
-                                    ctx,
-                                );
-                                ctx.notify();
-                            });
-                        }
                     }
                     TranslateUsingWarpAI => {
                         active_input_handle.update(ctx, |input, ctx| {
@@ -19588,20 +11438,7 @@ impl Workspace {
                         });
                     }
                     AcceptNotebook(sync_id) => {
-                        #[cfg(not(feature = "agent_runtime"))]
                         let _ = (&sync_id,);
-
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                self.open_notebook(
-                                    &NotebookSource::Existing(*sync_id),
-                                    &OpenWarpDriveObjectSettings::default(),
-                                    ctx,
-                                    true,
-                                );
-                            }
-                        }
                     }
                     AcceptEnvVarCollection(env_var_collection) => {
                         self.invoke_environment_variables(
@@ -19610,72 +11447,12 @@ impl Workspace {
                             ctx,
                         );
                     }
-                    OpenWarpAI => {
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
-                                    return;
-                                }
-
-                                if FeatureFlag::AgentMode.is_enabled() {
-                                    let active_terminal_view = self.active_session_view(ctx).expect("There must be an active terminal view if the user selected a command search result");
-
-                                    active_terminal_view.update(ctx, |terminal_view, ctx| {
-                                        terminal_view.ask_blocklist_ai(
-                                            &AskAIType::FromAICommandSearch {
-                                                query: Arc::new(query.to_owned()),
-                                            },
-                                            ctx,
-                                        )
-                                    });
-                                } else {
-                                    active_input_handle.update(ctx, |input, ctx| {
-                                        input.replace_buffer_content("", ctx);
-                                    });
-
-                                    self.ask_ai_assistant(
-                                        &AskAIType::FromAICommandSearch {
-                                            query: Arc::new(query.to_string()),
-                                        },
-                                        ctx,
-                                    );
-                                }
-                            }
-                        }
-                    }
+                    OpenWarpAI => {}
                     AcceptAIQuery(ai_query) => {
-                        #[cfg(not(feature = "agent_runtime"))]
                         let _ = (&ai_query,);
-
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                let active_terminal_view = self.active_session_view(ctx).expect("There must be an active terminal view if the user selected a command search result");
-
-                                active_terminal_view.update(ctx, |terminal_view, ctx| {
-                                    terminal_view.set_ai_input_mode_with_query(Some(ai_query), ctx);
-                                });
-                            }
-                        }
                     }
                     RunAIQuery(ai_query) => {
-                        #[cfg(not(feature = "agent_runtime"))]
                         let _ = (&ai_query,);
-
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                let active_terminal_view = self.active_session_view(ctx).expect("There must be an active terminal view if the user selected a command search result");
-
-                                active_terminal_view.update(ctx, |terminal_view, ctx| {
-                                    terminal_view.set_ai_input_mode_with_query(Some(ai_query), ctx);
-                                });
-
-                                active_input_handle
-                                    .update(ctx, |input, ctx| input.input_enter(ctx));
-                            }
-                        }
                     }
                 }
             }
@@ -19709,248 +11486,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn handle_update_manager_event(
-        &mut self,
-        event: &UpdateManagerEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let UpdateManagerEvent::ObjectOperationComplete { result } = event else {
-            return;
-        };
-
-        let cloud_model = CloudModel::as_ref(ctx);
-
-        let object_id = result
-            .server_id
-            .map(|server_id| server_id.uid())
-            .or_else(|| result.client_id.map(|client_id| client_id.to_string()));
-
-        if let Some(object_id) = object_id
-            && let Some(object) = cloud_model.get_by_uid(&object_id)
-        {
-            let cloud_object_type_and_id = object.cloud_object_type_and_id();
-            if !object.should_show_activity_toasts() {
-                // Early exit for objects that don't show toasts.
-                return;
-            }
-            if let Some(message) = CloudObjectToastMessage::toast_message(
-                object,
-                &result.operation,
-                &result.success_type,
-                ctx,
-            ) {
-                let workflow: Option<&CloudWorkflow> = object.into();
-                let cloned_workflow = workflow.cloned();
-                let env_var_collection: Option<&CloudEnvVarCollection> = object.into();
-                let cloned_env_var_collection = env_var_collection.cloned();
-
-                let notebook: Option<&CloudNotebook> = object.into();
-                let cloned_notebook = notebook.cloned();
-
-                self.toast_stack
-                    .update(ctx, |view, ctx| match result.success_type {
-                        OperationSuccessType::Success => {
-                            let object_id_clone = object_id.clone();
-                            let mut new_toast =
-                                DismissibleToast::success(message).with_object_id(object_id);
-                            if let Some(notebook) = cloned_notebook
-                                && (matches!(result.operation, ObjectOperation::Create { .. })
-                                    || result.operation == ObjectOperation::Update)
-                                && notebook.model().ai_document_id.is_some()
-                            {
-                                // This is a plan. Only show the "Plan synced" toast if the plan is open in
-                                // the currently active pane group, to avoid confusing users
-                                // who are working in a different tab.
-                                if notebook.model().ai_document_id.is_some_and(|ai_doc_id| {
-                                    self.active_tab_pane_group()
-                                        .as_ref(ctx)
-                                        .contains_ai_document(&ai_doc_id, ctx)
-                                }) {
-                                    new_toast = DismissibleToast::success(
-                                        "Plan synced to your Warp Drive".to_string(),
-                                    )
-                                    .with_object_id(object_id_clone)
-                                    .with_link(
-                                        ToastLink::new(choose("View", "视图").to_string())
-                                            .with_onclick_action(
-                                                WorkspaceAction::ViewObjectInWarpDrive(
-                                                    WarpDriveItemId::Object(
-                                                        CloudObjectTypeAndId::Notebook(notebook.id),
-                                                    ),
-                                                ),
-                                            ),
-                                    );
-                                } else {
-                                    return;
-                                }
-                            }
-
-                            if let Some(workflow) = cloned_workflow
-                                && (matches!(result.operation, ObjectOperation::Create { .. })
-                                    || result.operation == ObjectOperation::Update)
-                            {
-                                new_toast = new_toast.with_link(
-                                    ToastLink::new(choose("View", "视图").to_string())
-                                        .with_onclick_action(
-                                            WorkspaceAction::ViewObjectInWarpDrive(
-                                                WarpDriveItemId::Object(
-                                                    CloudObjectTypeAndId::Workflow(workflow.id),
-                                                ),
-                                            ),
-                                        ),
-                                )
-                            }
-
-                            if result.operation == ObjectOperation::Trash {
-                                new_toast = new_toast.with_link(
-                                    ToastLink::new(choose("Undo", "撤销").to_string())
-                                        .with_onclick_action(WorkspaceAction::UndoTrash(
-                                            cloud_object_type_and_id,
-                                        )),
-                                )
-                            }
-
-                            view.add_ephemeral_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::Failure => {
-                            // Suppress failure toasts for plan notebook updates
-                            // that are not visible in the active pane group.
-                            // Plan notebooks auto-save in the background, and
-                            // showing persistent error toasts for transient
-                            // failures is confusing when the user didn't
-                            // initiate the action.
-                            if let Some(notebook) = &cloned_notebook
-                                && result.operation == ObjectOperation::Update
-                                && notebook.model().ai_document_id.is_some_and(|ai_doc_id| {
-                                    !self
-                                        .active_tab_pane_group()
-                                        .as_ref(ctx)
-                                        .contains_ai_document(&ai_doc_id, ctx)
-                                })
-                            {
-                                return;
-                            }
-                            let new_toast =
-                                DismissibleToast::error(message).with_object_id(object_id);
-                            view.add_persistent_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::Rejection => {
-                            let new_toast = if let Some(workflow) = cloned_workflow {
-                                DismissibleToast::error(message)
-                                    .with_link(
-                                        ToastLink::new(
-                                            "Check out the latest version and try again."
-                                                .to_string(),
-                                        )
-                                        .with_onclick_action(
-                                            WorkspaceAction::HandleConflictingWorkflow(workflow.id),
-                                        ),
-                                    )
-                                    .with_object_id(object_id)
-                            } else if let Some(env_var_collection) = cloned_env_var_collection {
-                                DismissibleToast::error(message)
-                                    .with_link(
-                                        ToastLink::new(
-                                            "Check out the latest version and try again."
-                                                .to_string(),
-                                        )
-                                        .with_onclick_action(
-                                            WorkspaceAction::HandleConflictingEnvVarCollection(
-                                                env_var_collection.id,
-                                            ),
-                                        ),
-                                    )
-                                    .with_object_id(object_id)
-                            } else {
-                                return;
-                            };
-                            view.add_persistent_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::FeatureNotAvailable => {
-                            if cloned_workflow.is_some() {
-                                report_error!(
-                                    "Getting feature not available message for workflows"
-                                );
-                            }
-                        }
-                        OperationSuccessType::Denied(_) => {
-                            let new_toast =
-                                DismissibleToast::error(message).with_object_id(object_id);
-                            view.add_persistent_toast(new_toast, ctx);
-                        }
-                    });
-            }
-        }
-
-        // For confirmation toast of permadeletion
-        if let Some(n) = result.num_objects
-            && let Some(message) = CloudObjectToastMessage::toast_deletion_confirm_message(
-                n,
-                &result.operation,
-                &result.success_type,
-            )
-        {
-            self.toast_stack
-                    .update(ctx, |view, ctx| match result.success_type {
-                        OperationSuccessType::Success => {
-                            let new_toast = DismissibleToast::success(message);
-                            view.add_ephemeral_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::Failure => {
-                            let new_toast: DismissibleToast<WorkspaceAction> =
-                                DismissibleToast::error(message);
-                            view.add_ephemeral_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::Rejection => {
-                            let new_toast = DismissibleToast::error(message);
-                            view.add_ephemeral_toast(new_toast, ctx);
-                        }
-                        OperationSuccessType::FeatureNotAvailable => {
-                            report_error!(
-                                "Should not get deletion confirmation message when feature is not available",
-                                extra: { "operation" => ?result.operation }
-                            );
-                        }
-                        OperationSuccessType::Denied(_) => {
-                            let new_toast = DismissibleToast::error(message);
-                            view.add_ephemeral_toast(new_toast, ctx);
-                        },
-                    })
-        }
-
-        // If this was a successful update on a workflow - caused by this client - then we may need
-        // to update the contents of the workflow info box to represent the new synced state.
-        if result.success_type == OperationSuccessType::Success
-            && result.operation == ObjectOperation::Update
-        {
-            let cloud_model = CloudModel::as_ref(ctx);
-            let updated_object = cloud_model
-                .get_by_uid(&result.server_id.expect("Expect server id on success").uid());
-            if let Some(CloudObjectTypeAndId::Workflow(workflow_id)) =
-                updated_object.map(|o| o.cloud_object_type_and_id())
-            {
-                self.maybe_refresh_workflow_info_box_and_input(&workflow_id, ctx)
-            }
-        }
-
-        // If this was a successful personal object creation, then potentially show the sharing
-        // onboarding block.
-        if result.success_type == OperationSuccessType::Success
-            && matches!(result.operation, ObjectOperation::Create { .. })
-            && let Some(created_object) = result
-                .server_id
-                .and_then(|id| CloudModel::as_ref(ctx).get_by_uid(&id.uid()))
-            && created_object.space(ctx) == Space::Personal
-            && created_object.renders_in_warp_drive()
-        {
-            self.check_and_trigger_drive_sharing_onboarding_block(
-                created_object.cloud_object_type_and_id(),
-                ctx,
-            );
-        }
-    }
-
     fn restore_previous_workspace_state(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(previous_state) = self.previous_workspace_state.take() {
             self.current_workspace_state = previous_state;
@@ -19964,10 +11499,6 @@ impl Workspace {
             } else if self.current_workspace_state.is_resource_center_open {
                 ctx.focus(&self.resource_center_view);
             } else if self.current_workspace_state.is_ai_assistant_panel_open {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    ctx.focus(&self.ai_assistant_panel);
-                }
             } else if self
                 .current_workspace_state
                 .is_close_session_confirmation_dialog_open
@@ -19977,10 +11508,6 @@ impl Workspace {
                 .current_workspace_state
                 .is_rewind_confirmation_dialog_open
             {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    ctx.focus(&self.rewind_confirmation_dialog);
-                }
             } else if self.current_workspace_state.is_native_quit_modal_open {
                 ctx.focus(&self.native_modal);
             } else {
@@ -20069,7 +11596,7 @@ impl Workspace {
         source: OpenDialogSource,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite")
+        if true
             && (self
                 .current_workspace_state
                 .is_close_session_confirmation_dialog_open
@@ -20087,43 +11614,12 @@ impl Workspace {
         ctx.notify();
     }
 
-    #[cfg(feature = "agent_runtime")]
-    pub fn show_rewind_confirmation_dialog(
-        &mut self,
-        source: RewindDialogSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.rewind_confirmation_dialog.update(ctx, |view, _| {
-            view.set_rewind_source(source);
-        });
-        self.current_workspace_state
-            .is_rewind_confirmation_dialog_open = true;
-        ctx.focus(&self.rewind_confirmation_dialog);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn show_delete_conversation_confirmation_dialog(
-        &mut self,
-        source: DeleteConversationDialogSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.delete_conversation_confirmation_dialog
-            .update(ctx, |view, _| {
-                view.set_source(source);
-            });
-        self.current_workspace_state
-            .is_delete_conversation_confirmation_dialog_open = true;
-        ctx.focus(&self.delete_conversation_confirmation_dialog);
-        ctx.notify();
-    }
-
     pub fn show_native_modal(
         &mut self,
         dialog: AlertDialogWithCallbacks<AppModalCallback>,
         ctx: &mut ViewContext<Self>,
     ) {
-        if cfg!(feature = "warp_lite")
+        if true
             && (self.current_workspace_state.is_native_quit_modal_open
                 || self
                     .current_workspace_state
@@ -20144,15 +11640,13 @@ impl Workspace {
         match event {
             NativeModalEvent::Close => {
                 self.current_workspace_state.is_native_quit_modal_open = false;
-                if cfg!(feature = "warp_lite") {
-                    // Refocusing the terminal would dismiss the process list opened by the callback.
-                    if self.current_workspace_state.is_palette_open {
-                        ctx.focus(&self.palette);
-                    } else if self.current_workspace_state.is_ctrl_tab_palette_open {
-                        ctx.focus(&self.ctrl_tab_palette);
-                    } else {
-                        ctx.focus_self();
-                    }
+                // Refocusing the terminal would dismiss the process list opened by the callback.
+                if self.current_workspace_state.is_palette_open {
+                    ctx.focus(&self.palette);
+                } else if self.current_workspace_state.is_ctrl_tab_palette_open {
+                    ctx.focus(&self.ctrl_tab_palette);
+                } else {
+                    ctx.focus_self();
                 }
                 ctx.notify();
             }
@@ -20212,36 +11706,6 @@ impl Workspace {
     ) {
         self.close_all_overlays(ctx);
         self.open_settings_pane(section, Some(search_query), ctx);
-    }
-
-    /// Opens the team settings page and fills the invite field with the given email. This is used when linking directing to
-    /// settings with the intent of inviting a user.
-    #[cfg(feature = "agent_runtime")]
-    pub fn show_team_settings_page_with_email_invite(
-        &mut self,
-        email_invite: Option<&String>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.show_settings_with_section(Some(SettingsSection::Teams), ctx);
-
-        self.settings_pane.update(ctx, |view, ctx| {
-            view.open_teams_page_email_invite(email_invite, ctx);
-        });
-    }
-
-    /// Opens the MCP servers settings page, optionally triggering auto-install of a gallery MCP.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_mcp_servers_page(
-        &mut self,
-        page: MCPServersSettingsPage,
-        autoinstall_gallery_title: Option<&str>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.show_settings_with_section(Some(SettingsSection::MCPServers), ctx);
-
-        self.settings_pane.update(ctx, |view, ctx| {
-            view.open_mcp_servers_page(page, autoinstall_gallery_title, ctx);
-        });
     }
 
     /// Shows the theme chooser so the user can change the active theme.
@@ -20392,13 +11856,8 @@ impl Workspace {
         if self.current_workspace_state.is_warp_drive_open
             && let Some(id) = id
         {
-            #[cfg(not(feature = "agent_runtime"))]
             let _ = &id;
 
-            #[cfg(feature = "agent_runtime")]
-            {
-                self.view_in_warp_drive(id, ctx);
-            }
             ctx.notify();
         }
     }
@@ -20448,33 +11907,6 @@ impl Workspace {
                 .toggle_and_save_value(ctx)
                 .expect("FocusReportingEnabled failed to serialize");
         });
-    }
-
-    /// Handle an event from the referral theme status model, showing the reward modal if necessary
-    #[cfg(feature = "agent_runtime")]
-    fn handle_referral_theme_status_event(
-        &mut self,
-        event: &ReferralThemeEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // A referral theme was activated, so we need to show the reward modal
-        // If the changelog modal is currently shown or pending, then we delay showing the
-        // reward modal until after that is completed / closed.
-
-        // Also: We overwrite the pending reward modal kind, so that only one is ever shown
-        // This could, in theory, lead to a user activating both in the same login and only
-        // seeing one modal, however that is low impact since it the modal still takes them to
-        // the theme picker, which will show both themes anyway.
-        let kind = match event {
-            ReferralThemeEvent::SentReferralThemeActivated => RewardKind::SentReferralTheme,
-            ReferralThemeEvent::ReceivedReferralThemeActivated => RewardKind::ReceivedReferralTheme,
-        };
-
-        if self.is_changelog_open_or_pending(ctx) {
-            self.reward_modal_pending = Some(kind);
-        } else {
-            self.show_reward_modal(kind, ctx);
-        }
     }
 
     /// This listens for changes to keybindings and keeps the cached versions up-to-date in our
@@ -20562,23 +11994,8 @@ impl Workspace {
                     ArgumentsState::for_command_workflow(&Default::default(), command.clone());
                 let workflow = Workflow::new("Command from Warp AI", command)
                     .with_arguments(args_state.arguments);
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&workflow,);
 
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.run_workflow_in_active_input(
-                        &WorkflowType::AIGenerated {
-                            workflow,
-                            origin: AIWorkflowOrigin::LegacyWarpAI,
-                        },
-                        WorkflowSource::WarpAI,
-                        WorkflowSelectionSource::WarpAI,
-                        None,
-                        TerminalSessionFallbackBehavior::default(),
-                        ctx,
-                    );
-                }
                 ctx.notify();
             }
             AIAssistantPanelEvent::FocusTerminalInput => {
@@ -20586,498 +12003,9 @@ impl Workspace {
                 ctx.notify();
             }
             AIAssistantPanelEvent::OpenWorkflowModalWithCommand(command) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&command,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_workflow_with_command(command.clone(), ctx);
-                    }
-                }
             }
         }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_openwarp_launch_modal_event(
-        &mut self,
-        event: &OpenWarpLaunchModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            OpenWarpLaunchModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_openwarp_launch_modal_dismissed(ctx);
-                });
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_orchestration_launch_modal_event(
-        &mut self,
-        event: &OrchestrationLaunchModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            OrchestrationLaunchModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_orchestration_launch_modal_dismissed(ctx);
-                });
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_agent_cli_launch_modal_event(
-        &mut self,
-        event: &AgentCliLaunchModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AgentCliLaunchModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_agent_cli_launch_modal_dismissed(ctx);
-                });
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_feature_intro_modal_event(
-        &mut self,
-        event: &FeatureIntroModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let cta_target = if let FeatureIntroModalEvent::GetStarted(id) = event {
-            feature_intro_by_id(*id).and_then(|intro| intro.cta_target)
-        } else {
-            None
-        };
-        #[cfg(feature = "agent_runtime")]
-        OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-            model.mark_feature_intro_dismissed(ctx);
-        });
-        self.feature_intro_tab_pane_group_id = None;
-        self.focus_active_tab(ctx);
-
-        if let Some(cta_target) = cta_target {
-            match cta_target {
-                FeatureIntroCtaTarget::SettingsWidget { page, widget_id } => {
-                    self.open_settings_pane(Some(page), None, ctx);
-                    self.settings_pane.update(ctx, |settings, ctx| {
-                        settings.scroll_to_settings_widget(page, widget_id(), ctx);
-                    });
-                }
-            }
-        }
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_auto_handoff_sleep_modal_event(
-        &mut self,
-        event: &AutoHandoffSleepModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            AutoHandoffSleepModalEvent::Enable => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings.auto_handoff_on_sleep_enabled.set_value(true, ctx));
-                });
-                send_telemetry_from_ctx!(CloudAgentTelemetryEvent::SleepPromptEnabled, ctx);
-            }
-            AutoHandoffSleepModalEvent::Dismiss => {
-                send_telemetry_from_ctx!(CloudAgentTelemetryEvent::SleepPromptDismissed, ctx);
-            }
-        }
-        #[cfg(feature = "agent_runtime")]
-        OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-            model.mark_auto_handoff_sleep_modal_dismissed(ctx);
-        });
-        self.focus_active_tab(ctx);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_oz_launch_modal_event(
-        &mut self,
-        event: &LaunchModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            LaunchModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_oz_launch_modal_dismissed(ctx);
-                });
-
-                // Clear the "Introducing Oz" custom tab name so normal tab naming rules apply.
-                if let Some(pane_group_id) = self.oz_launch_modal.tab_pane_group_id.take()
-                    && let Some(tab) = self
-                        .tabs
-                        .iter()
-                        .find(|tab| tab.pane_group.id() == pane_group_id)
-                {
-                    tab.pane_group.update(ctx, |view, ctx| {
-                        view.clear_title(ctx);
-                    });
-                }
-
-                self.focus_active_tab(ctx);
-            }
-            LaunchModalEvent::ToggleCheckbox => {
-                PrivacySettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let current_value = settings.is_cloud_conversation_storage_enabled;
-                    settings.set_is_cloud_conversation_storage_enabled(!current_value, ctx);
-                });
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_build_plan_migration_modal_event(
-        &mut self,
-        event: &BuildPlanMigrationModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            BuildPlanMigrationModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_build_plan_migration_modal_dismissed(ctx);
-                });
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-            BuildPlanMigrationModalEvent::ShowToast { message, flavor } => {
-                use crate::view_components::{DismissibleToast, ToastFlavor};
-                self.toast_stack.update(ctx, |toast_stack, ctx| {
-                    let toast = match flavor {
-                        ToastFlavor::Success => DismissibleToast::success(message.clone()),
-                        ToastFlavor::Error => DismissibleToast::error(message.clone()),
-                        _ => DismissibleToast::error(message.clone()),
-                    };
-                    toast_stack.add_ephemeral_toast(toast, ctx);
-                });
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_free_ai_removal_modal_event(
-        &mut self,
-        event: &FreeAiRemovalModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            FreeAiRemovalModalEvent::Close => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_free_ai_removal_modal_dismissed(ctx);
-                });
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_prompt_suggestions_unavailable_modal_event(
-        &mut self,
-        event: &FreeAiRemovalModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            FreeAiRemovalModalEvent::Close => {
-                self.current_workspace_state
-                    .is_prompt_suggestions_unavailable_modal_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_prompt_suggestions_unavailable_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        self.current_workspace_state
-            .is_prompt_suggestions_unavailable_modal_open = true;
-        send_telemetry_from_ctx!(
-            FreeAiRemovalModalTelemetryEvent::Shown {
-                variant: FreeAiRemovalModalVariant::PromptSuggestions,
-            },
-            ctx
-        );
-        ctx.focus(&self.prompt_suggestions_unavailable_modal);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_codex_modal_event(&mut self, event: &CodexModalEvent, ctx: &mut ViewContext<Self>) {
-        use crate::AIExecutionProfilesModel;
-        use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-
-        match event {
-            CodexModalEvent::Close => {
-                self.current_workspace_state.is_codex_modal_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-            CodexModalEvent::UseCodex => {
-                // Add a new terminal tab
-                self.add_new_session_tab_internal_with_default_session_mode_behavior(
-                    NewSessionSource::Tab,
-                    Some(ctx.window_id()),
-                    None,
-                    None,
-                    false,
-                    DefaultSessionModeBehavior::Ignore,
-                    ctx,
-                );
-                ctx.notify();
-
-                // Get the active terminal view
-                let Some(terminal_view) = self
-                    .active_tab_pane_group()
-                    .as_ref(ctx)
-                    .active_session_view(ctx)
-                else {
-                    report_error!("No active terminal view after adding tab for Codex session");
-                    return;
-                };
-
-                let Some(codex_model_id) = LLMPreferences::as_ref(ctx)
-                    .get_preferred_codex_model()
-                    .map(|info| info.id.clone())
-                else {
-                    report_error!("No preferred codex model found");
-                    return;
-                };
-
-                // Set codex as the model for the default profile and make the default profile active.
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-                    let default_profile_id = profiles.default_profile_id();
-                    profiles.set_base_model(&default_profile_id, Some(codex_model_id), ctx);
-                    profiles.set_active_profile(terminal_view.id(), default_profile_id, ctx);
-                });
-
-                // Enter agent view and submit the initial prompt
-                let initial_prompt = "Hello, Agent Mode x Codex!".to_string();
-                terminal_view.update(ctx, |terminal_view, ctx| {
-                    terminal_view.enter_agent_view_for_new_conversation(
-                        Some(initial_prompt),
-                        AgentViewEntryOrigin::CodexModal,
-                        ctx,
-                    );
-                });
-
-                self.current_workspace_state.is_codex_modal_open = false;
-                ctx.notify();
-                send_telemetry_from_ctx!(TelemetryEvent::CodexModalUseCodexClicked, ctx);
-            }
-        }
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    #[cfg(feature = "agent_runtime")]
-    fn open_plugin_instructions_pane(
-        &mut self,
-        agent: crate::terminal::CLIAgent,
-        kind: PluginModalKind,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        use crate::terminal::model::rich_content::RichContentType;
-        use crate::terminal::view::plugin_instructions_block::{
-            PluginInstructionsBlock, PluginInstructionsBlockEvent,
-        };
-        use crate::terminal::view::rich_content::{
-            RichContentInsertionPosition, RichContentMetadata,
-        };
-
-        let Some(manager) = plugin_manager_for(agent) else {
-            return;
-        };
-
-        let instructions = match kind {
-            PluginModalKind::Install => manager.install_instructions(),
-            PluginModalKind::Update => manager.update_instructions(),
-        };
-
-        // Read session metadata from the originating terminal before creating the instructions pane.
-        let active_view = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx);
-
-        let is_remote_session = active_view
-            .as_ref()
-            .and_then(|view| view.as_ref(ctx).active_session_is_local(ctx))
-            .is_some_and(|is_local| !is_local);
-
-        let custom_command_prefix = active_view.and_then(|view| {
-            CLIAgentSessionsModel::as_ref(ctx)
-                .session(view.id())
-                .and_then(|s| s.custom_command_prefix.clone())
-        });
-
-        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-            let pane_id = pane_group.add_terminal_pane_ignoring_default_session_mode(
-                pane_group::Direction::Right,
-                None,
-                ctx,
-            );
-
-            if let Some(terminal_view) = pane_group.terminal_view_from_pane_id(pane_id, ctx) {
-                terminal_view.update(ctx, |view, ctx| {
-                    let custom_command_prefix = custom_command_prefix.clone();
-                    let block = ctx.add_typed_action_view(|ctx| {
-                        PluginInstructionsBlock::new(
-                            instructions,
-                            agent,
-                            custom_command_prefix,
-                            is_remote_session,
-                            ctx,
-                        )
-                    });
-                    ctx.subscribe_to_view(&block, |view, block, event, ctx| match event {
-                        PluginInstructionsBlockEvent::Close => {
-                            view.remove_plugin_instructions_block(block.clone(), ctx);
-                        }
-                    });
-                    view.insert_rich_content(
-                        Some(RichContentType::PluginInstructionsBlock),
-                        block,
-                        Some(RichContentMetadata::PluginInstructionsBlock),
-                        RichContentInsertionPosition::Append {
-                            insert_below_long_running_block: false,
-                        },
-                        ctx,
-                    );
-                });
-            }
-        });
-    }
-
-    /// Opens the Codex modal.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_codex_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        self.current_workspace_state.is_codex_modal_open = true;
-        ctx.focus(&self.codex_modal);
-        ctx.notify();
-        send_telemetry_from_ctx!(TelemetryEvent::CodexModalOpened, ctx);
-    }
-
-    /// Opens a new tab and enters agent view with a prompt from a Linear deeplink.
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_linear_issue_work(
-        &mut self,
-        args: &crate::linear::LinearIssueWork,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        send_telemetry_from_ctx!(TelemetryEvent::LinearIssueLinkOpened, ctx);
-
-        self.add_new_session_tab_internal_with_default_session_mode_behavior(
-            NewSessionSource::Tab,
-            Some(ctx.window_id()),
-            None,  // Chosen shell
-            None,  // Conversation restoration
-            false, // Hide the agent view homepage
-            DefaultSessionModeBehavior::Ignore,
-            ctx,
-        );
-
-        let Some(terminal_view) = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx)
-        else {
-            report_error!("No active terminal view after adding tab for Linear issue work");
-            return;
-        };
-
-        let prompt = args.prompt.clone();
-        terminal_view.update(ctx, |terminal_view, ctx| {
-            terminal_view.enter_agent_view_for_new_conversation(
-                prompt,
-                AgentViewEntryOrigin::LinearDeepLink,
-                ctx,
-            );
-        });
-
-        if let Some(conversation_id) = terminal_view
-            .as_ref(ctx)
-            .agent_view_controller()
-            .as_ref(ctx)
-            .agent_view_state()
-            .active_conversation_id()
-        {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, _ctx| {
-                if let Some(conversation) = history.conversation_mut(&conversation_id) {
-                    conversation.set_fallback_display_title("Linear Issue".to_string());
-                }
-            });
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn handle_cloud_agent_capacity_modal_event(
-        &mut self,
-        event: &CloudAgentCapacityModalEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            CloudAgentCapacityModalEvent::Close => {
-                self.current_workspace_state
-                    .is_cloud_agent_capacity_modal_open = false;
-                self.focus_active_tab(ctx);
-                ctx.notify();
-            }
-        }
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    pub fn open_cloud_agent_capacity_modal(
-        &mut self,
-        variant: CloudAgentCapacityModalVariant,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !FeatureFlag::CloudMode.is_enabled() {
-            return;
-        }
-        self.cloud_agent_capacity_modal.update(ctx, |modal, ctx| {
-            modal.set_variant(variant);
-            ctx.notify();
-        });
-        self.current_workspace_state
-            .is_cloud_agent_capacity_modal_open = true;
-        ctx.focus(&self.cloud_agent_capacity_modal);
-        ctx.notify();
-        send_telemetry_from_ctx!(TelemetryEvent::CloudAgentCapacityModalOpened, ctx);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn ask_ai_assistant(&mut self, ask_type: &AskAIType, ctx: &mut ViewContext<Self>) {
-        if !self.current_workspace_state.is_ai_assistant_panel_open {
-            self.toggle_ai_assistant_panel(ctx);
-        }
-
-        ctx.focus(&self.ai_assistant_panel);
-
-        self.ai_assistant_panel.update(ctx, |ai_assistant, ctx| {
-            ai_assistant.ask_ai(ask_type, ctx);
-        });
-
-        ctx.notify();
     }
 
     /// Determines if the changelog is currently being shown or if the changelog request is
@@ -21099,74 +12027,6 @@ impl Workspace {
         ctx.notify();
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn open_prompt_editor(
-        &mut self,
-        open_source: PromptEditorOpenSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Try to get a prompt preview from an active session. Otherwise, read it from the settings
-        // view.
-        let ps1_grid_info = self.active_session_ps1_grid_info(ctx).or_else(|| {
-            self.settings_pane
-                .read(ctx, |settings, app| settings.get_ps1_info(app))
-        });
-        let chip_runtime_capabilities = self
-            .active_tab_pane_group()
-            .as_ref(ctx)
-            .active_session_view(ctx)
-            .and_then(|terminal_view| {
-                terminal_view.read(ctx, |terminal, ctx| {
-                    let required_executables = crate::context_chips::available_chips()
-                        .into_iter()
-                        .filter_map(|kind| kind.to_chip())
-                        .flat_map(|chip| chip.runtime_policy().required_executables().to_vec())
-                        .collect::<std::collections::HashSet<_>>();
-                    terminal
-                        .active_block_session_id()
-                        .and_then(|id| terminal.sessions_model().as_ref(ctx).get(id))
-                        .as_deref()
-                        .map(|session| {
-                            ChipRuntimeCapabilities::from_session_with_external_command_queries(
-                                session,
-                                required_executables.iter().map(String::as_str),
-                                false,
-                            )
-                        })
-                })
-            })
-            .unwrap_or_default();
-        self.prompt_editor_modal.update(ctx, |prompt_editor, ctx| {
-            prompt_editor.open(ps1_grid_info, chip_runtime_capabilities, ctx);
-        });
-        self.close_all_overlays(ctx);
-        self.current_workspace_state.is_prompt_editor_open = true;
-        ctx.focus(&self.prompt_editor_modal);
-
-        send_telemetry_from_ctx!(
-            TelemetryEvent::OpenPromptEditor {
-                entrypoint: open_source
-            },
-            ctx
-        );
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_agent_toolbar_editor(
-        &mut self,
-        mode: AgentToolbarEditorMode,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !FeatureFlag::AgentToolbarEditor.is_enabled() {
-            return;
-        }
-        self.agent_toolbar_editor_modal
-            .update(ctx, |modal, ctx| modal.open(mode, ctx));
-        self.close_all_overlays(ctx);
-        self.current_workspace_state.is_agent_toolbar_editor_open = true;
-        ctx.focus(&self.agent_toolbar_editor_modal);
-    }
-
     fn open_theme_creator_modal(&mut self, ctx: &mut ViewContext<Self>) {
         self.current_workspace_state.is_theme_creator_modal_open = true;
         ctx.focus(&self.theme_creator_modal);
@@ -21181,252 +12041,6 @@ impl Workspace {
             });
         ctx.focus(&self.theme_deletion_modal);
         ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_shared_objects_creation_denied_modal(
-        &mut self,
-        object_type: DriveObjectType,
-        team_uid: ServerId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let team = UserWorkspaces::as_ref(ctx).team_from_uid(team_uid);
-        if let Some(team) = team {
-            let current_user_email = self.auth_state.user_email().unwrap_or_default();
-            let has_admin_permissions = team.has_admin_permissions(&current_user_email);
-            let team_uid = team.uid;
-            let is_delinquent_due_to_payment_issue =
-                team.billing_metadata.is_delinquent_due_to_payment_issue();
-            let customer_type = team.billing_metadata.customer_type;
-
-            // Send telemetry event only if the team is not delinquent. If the team is
-            // delinquent, then they haven't technically hit any tier limits are just in a
-            // restricted state.
-            if !is_delinquent_due_to_payment_issue {
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::TierLimitHit(TierLimitHitEvent {
-                        team_uid: team.uid,
-                        feature: object_type.to_string(),
-                    }),
-                    ctx
-                );
-            }
-
-            self.current_workspace_state
-                .is_shared_objects_creation_denied_modal_open = true;
-            self.shared_objects_creation_denied_modal
-                .update(ctx, |modal, ctx| {
-                    modal.update_modal_state(
-                        team_uid,
-                        object_type,
-                        has_admin_permissions,
-                        is_delinquent_due_to_payment_issue,
-                        customer_type,
-                        ctx,
-                    );
-                });
-            ctx.focus(&self.shared_objects_creation_denied_modal);
-            ctx.notify();
-        }
-    }
-
-    /// Opens the workflow modal in the provided space and folder with no existing content (i.e. a new workflow modal).
-    #[cfg(feature = "agent_runtime")]
-    fn open_workflow_modal(
-        &mut self,
-        space: Space,
-        initial_folder_id: Option<SyncId>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // We only check whether a user can open a workflow modal for new workflows in the
-        // team space. We don't do this check if opening a pre-existing workflow, or
-        // creating a new workflow in the personal space, e.g.:
-        // - open_workflow_modal_with_existing
-        // - open_workflow_modal_with_temporary
-        // - open_workflow_modal_with_command
-        let owner = match space {
-            Space::Team { team_uid } => {
-                if !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1) {
-                    self.open_shared_objects_creation_denied_modal(
-                        DriveObjectType::Workflow,
-                        team_uid,
-                        ctx,
-                    );
-                    return;
-                }
-
-                Owner::Team { team_uid }
-            }
-            Space::Shared => {
-                // TODO(ben): Use an owner-or-folder API, so we can check on creating an object in
-                // the folder.
-                return;
-            }
-            Space::Personal => match UserWorkspaces::as_ref(ctx).personal_drive(ctx) {
-                Some(drive) => drive,
-                None => {
-                    log::warn!("Unable to open workflow modal due to unset personal drive");
-                    return;
-                }
-            },
-        };
-        self.current_workspace_state.is_workflow_modal_open = true;
-        self.workflow_modal.update(ctx, |workflow_modal, ctx| {
-            workflow_modal.open_with_new(owner, initial_folder_id, ctx);
-        });
-        ctx.focus(&self.workflow_modal);
-        ctx.notify();
-    }
-
-    /// Opens the workflow from a given [`CloudWorkflow`]'s server ID.
-    #[cfg(feature = "agent_runtime")]
-    fn open_workflow_with_existing(
-        &mut self,
-        workflow_id: SyncId,
-        settings: &OpenWarpDriveObjectSettings,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let source = WorkflowOpenSource::Existing(workflow_id);
-        self.open_workflow_in_pane(&source, settings, WorkflowViewMode::Edit, ctx)
-    }
-
-    /// Opens the workflow using a mocked [`Workflow`] object as the base
-    #[cfg(feature = "agent_runtime")]
-    fn open_workflow_with_temporary(&mut self, workflow: Workflow, ctx: &mut ViewContext<Self>) {
-        let Some(owner) = UserWorkspaces::as_ref(ctx).personal_drive(ctx) else {
-            log::warn!("Unable to open temporary workflow - unset personal drive");
-            return;
-        };
-        let source = WorkflowOpenSource::NewFromWorkflow {
-            workflow: workflow.into(),
-            owner,
-            initial_folder_id: None,
-        };
-        self.open_workflow_in_pane(
-            &source,
-            &OpenWarpDriveObjectSettings::default(),
-            WorkflowViewMode::Create,
-            ctx,
-        );
-    }
-
-    /// Opens the workflow for create with a prepopulated command specified
-    #[cfg(feature = "agent_runtime")]
-    fn open_workflow_with_command(&mut self, command: String, ctx: &mut ViewContext<Self>) {
-        let Some(owner) = UserWorkspaces::as_ref(ctx).personal_drive(ctx) else {
-            log::warn!("Unable to open workflow with command - unset personal drive");
-            return;
-        };
-        let source = WorkflowOpenSource::New {
-            title: None,
-            content: Some(command),
-            owner,
-            initial_folder_id: None,
-            is_for_agent_mode: false,
-        };
-        self.open_workflow_in_pane(
-            &source,
-            &OpenWarpDriveObjectSettings::default(),
-            WorkflowViewMode::Create,
-            ctx,
-        );
-
-        ctx.notify();
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn render_ai_assistant_warm_welcome(&self, appearance: &Appearance) -> Box<dyn Element> {
-        let theme = appearance.theme();
-        let background_color = theme.surface_2();
-        let border_color = theme.surface_3();
-        let sub_text_color = blended_colors::text_sub(theme, background_color);
-
-        let header = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(
-                Container::new(
-                    ConstrainedBox::new(
-                        WarpUiIcon::new(icons::Icon::AiAssistant.into(), *AI_ASSISTANT_LOGO_COLOR)
-                            .finish(),
-                    )
-                    .with_width(16.)
-                    .with_height(16.)
-                    .finish(),
-                )
-                .with_margin_right(4.)
-                .finish(),
-            )
-            .with_child(
-                Text::new_inline(AI_ASSISTANT_FEATURE_NAME, appearance.ui_font_family(), 14.)
-                    .with_style(Properties {
-                        weight: warpui::fonts::Weight::Bold,
-                        ..Default::default()
-                    })
-                    .finish(),
-            )
-            .with_child(
-                Shrinkable::new(
-                    1.,
-                    Align::new(
-                        appearance
-                            .ui_builder()
-                            .close_button(
-                                20.,
-                                self.ai_assistant_close_warm_welcome_mouse_state_handle
-                                    .clone(),
-                            )
-                            .build()
-                            .on_click(|ctx, _, _| {
-                                ctx.dispatch_typed_action(
-                                    WorkspaceAction::DismissAIAssistantWarmWelcome,
-                                )
-                            })
-                            .finish(),
-                    )
-                    .right()
-                    .finish(),
-                )
-                .finish(),
-            )
-            .finish();
-
-        let body = appearance
-            .ui_builder()
-            .wrappable_text(
-                "Ask Warp AI to explain errors, suggest commands or write scripts.".to_owned(),
-                true,
-            )
-            .with_style(UiComponentStyles {
-                font_size: Some(12.),
-                font_color: Some(sub_text_color),
-                ..Default::default()
-            })
-            .build()
-            .finish();
-
-        ConstrainedBox::new(
-            EventHandler::new(
-                Container::new(
-                    Flex::column()
-                        .with_child(header)
-                        .with_child(Container::new(body).with_margin_top(5.).finish())
-                        .finish(),
-                )
-                .with_background(background_color)
-                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)))
-                .with_uniform_padding(10.)
-                .with_border(Border::all(1.).with_border_color(border_color.into()))
-                .finish(),
-            )
-            .on_left_mouse_down(|ctx, _, _| {
-                ctx.dispatch_typed_action(WorkspaceAction::ClickedAIAssistantWarmWelcome);
-                DispatchEventResult::StopPropagation
-            })
-            .finish(),
-        )
-        .with_height(85.)
-        .with_width(210.)
-        .finish()
     }
 
     fn render_tab_in_tab_bar(
@@ -22006,40 +12620,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn render_agent_management_view_button(
-        &self,
-        appearance: &Appearance,
-        ctx: &AppContext,
-    ) -> Box<dyn Element> {
-        let is_active = self.current_workspace_state.is_agent_management_view_open;
-
-        SavePosition::new(
-            Container::new(
-                Align::new(
-                    self.render_tab_bar_icon_button(
-                        appearance,
-                        icons::Icon::Grid,
-                        &self.mouse_states.agent_management_view_button,
-                        WorkspaceAction::ToggleAgentManagementView,
-                        "Agent management panel".to_string(),
-                        keybinding_name_to_display_string(
-                            "workspace:toggle_agent_management_view",
-                            ctx,
-                        ),
-                        is_active,
-                        false,
-                    )
-                    .finish(),
-                )
-                .finish(),
-            )
-            .finish(),
-            "workspace:toggle_agent_management_view",
-        )
-        .finish()
-    }
-
     fn render_left_toggle_button(
         &self,
         appearance: &Appearance,
@@ -22152,9 +12732,7 @@ impl Workspace {
     }
 
     fn should_enable_file_tree_and_global_search_for_pane_group(pane_group: &PaneGroup) -> bool {
-        if cfg!(feature = "warp_lite") {
-            return false;
-        }
+        return false;
         pane_group
             .pane_ids()
             .filter(|id| !pane_group.is_pane_hidden_for_close(*id))
@@ -22431,92 +13009,6 @@ impl Workspace {
             .is_user_web_anonymous_user()
             .unwrap_or_default();
 
-        // Simplified mode for viewing Warp Drive objects, shared sessions, or conversation transcripts on WASM
-        #[cfg(target_family = "wasm")]
-        if let Some(content_type) = self.get_simplified_wasm_tab_bar_content(ctx) {
-            // Use MainAxisAlignment::SpaceBetween and expand to fill width
-            tab_bar = tab_bar
-                .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-                .with_main_axis_size(MainAxisSize::Max);
-            let bg_color = blended_colors::neutral_1(appearance.theme());
-
-            // Left: Warp logo - clickable to link to warp.dev
-            let warp_logo = Hoverable::new(self.mouse_states.warp_logo.clone(), |_state| {
-                ConstrainedBox::new(
-                    warp_core::ui::Icon::Warp
-                        .to_warpui_icon(appearance.theme().foreground())
-                        .finish(),
-                )
-                .with_height(24.)
-                .with_width(24.)
-                .finish()
-            })
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(WorkspaceAction::OpenLink("https://warp.dev".to_owned()));
-            })
-            .with_cursor(Cursor::PointingHand)
-            .finish();
-            tab_bar.add_child(warp_logo);
-
-            // Right: Info button + "View all cloud runs" button (for ambient agent sessions) + "Open in Warp" button
-            let mut right_row = Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_main_axis_size(MainAxisSize::Min);
-
-            // Extract task_id from conversation transcripts and shared sessions
-            let task_id = match content_type {
-                SimplifiedWasmTabBarContent::ConversationTranscript { task_id }
-                | SimplifiedWasmTabBarContent::SharedSession { task_id } => task_id,
-                SimplifiedWasmTabBarContent::WarpDriveObject => None,
-            };
-
-            // Show info button for conversation transcripts and shared sessions (if there's content to display)
-            let should_show_info_button =
-                !matches!(content_type, SimplifiedWasmTabBarContent::WarpDriveObject)
-                    && self
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .focused_session_view(ctx)
-                        .is_some_and(|view| {
-                            Self::should_show_conversation_details_panel(&view, ctx)
-                        });
-
-            if should_show_info_button {
-                right_row.add_child(
-                    Container::new(ChildView::new(&self.transcript_info_button).finish())
-                        .with_margin_right(8.)
-                        .finish(),
-                );
-
-                // Add "View all cloud runs" button when task_id exists (with 4px gap)
-                if task_id.is_some() {
-                    right_row.add_child(
-                        Container::new(ChildView::new(&self.view_cloud_runs_button).finish())
-                            .with_margin_right(4.)
-                            .finish(),
-                    );
-                }
-            }
-
-            // Hide "Open in Warp" button on mobile devices
-            if !warpui::platform::wasm::is_mobile_device() {
-                right_row.add_child(ChildView::new(&self.open_in_warp_button).finish());
-            }
-            tab_bar.add_child(right_row.finish());
-
-            return Container::new(tab_bar.finish())
-                .with_background_color(bg_color)
-                .with_border(
-                    Border::bottom(1.0)
-                        .with_border_fill(blended_colors::neutral_2(appearance.theme())),
-                )
-                .with_padding_left(24.)
-                .with_padding_right(24.)
-                .with_padding_top(4.)
-                .with_padding_bottom(4.)
-                .finish();
-        }
-
         // Check if vertical tabs mode is active
         let vertical_tabs_active =
             FeatureFlag::VerticalTabs.is_enabled() && *TabSettings::as_ref(ctx).use_vertical_tabs;
@@ -22777,25 +13269,11 @@ impl Workspace {
                 }
             }
             HeaderToolbarItemKind::AgentManagement => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.render_agent_management_view_button(appearance, ctx)
-                }
-                #[cfg(not(feature = "agent_runtime"))]
-                {
-                    return None;
-                }
+                return None;
             }
             HeaderToolbarItemKind::CodeReview => self.render_right_panel_button(appearance, ctx),
             HeaderToolbarItemKind::NotificationsMailbox => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.render_notifications_mailbox_button(appearance, ctx)
-                }
-                #[cfg(not(feature = "agent_runtime"))]
-                {
-                    return None;
-                }
+                return None;
             }
         };
         Some(
@@ -22814,72 +13292,6 @@ impl Workspace {
         )
     }
 
-    /// Renders the notifications mailbox button (extracted for reuse from
-    /// add_right_side_tab_bar_controls).
-    #[cfg(feature = "agent_runtime")]
-    fn render_notifications_mailbox_button(
-        &self,
-        appearance: &Appearance,
-        ctx: &AppContext,
-    ) -> Box<dyn Element> {
-        let is_inbox_active = self.current_workspace_state.is_notification_mailbox_open
-            || self.hoa_onboarding_flow.as_ref().is_some_and(|flow| {
-                flow.as_ref(ctx).step() == HoaOnboardingStep::AgentInboxCallout
-            });
-        let mailbox_button = self
-            .render_tab_bar_icon_button(
-                appearance,
-                icons::Icon::Inbox,
-                &self.mouse_states.notifications_mailbox,
-                WorkspaceAction::ToggleNotificationMailbox {
-                    select_first: false,
-                },
-                "Notifications".to_string(),
-                keybinding_name_to_display_string(TOGGLE_NOTIFICATION_MAILBOX_BINDING_NAME, ctx),
-                is_inbox_active,
-                false,
-            )
-            .finish();
-
-        let unread_count = AgentNotificationsModel::as_ref(ctx)
-            .notifications()
-            .filtered_count(NotificationFilter::Unread);
-        let mailbox_element = if unread_count > 0 {
-            let indicator = Container::new(
-                ConstrainedBox::new(
-                    Rect::new()
-                        .with_background(appearance.theme().accent())
-                        .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)))
-                        .finish(),
-                )
-                .with_width(6.)
-                .with_height(6.)
-                .finish(),
-            )
-            .finish();
-            let mut stack = Stack::new();
-            stack.add_child(mailbox_button);
-            stack.add_positioned_child(
-                indicator,
-                OffsetPositioning::offset_from_parent(
-                    Vector2F::zero(),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::TopRight,
-                    ChildAnchor::TopRight,
-                ),
-            );
-            stack.finish()
-        } else {
-            mailbox_button
-        };
-
-        SavePosition::new(
-            Container::new(Align::new(mailbox_element).finish()).finish(),
-            NOTIFICATIONS_MAILBOX_POSITION_ID,
-        )
-        .finish()
-    }
-
     /// Adds the configurable right-side toolbar items plus the fixed controls
     /// (update pill, offline indicator, avatar, etc.) that are not configurable.
     fn add_configurable_right_side_tab_bar_controls(
@@ -22890,9 +13302,7 @@ impl Workspace {
         appearance: &Appearance,
         ctx: &AppContext,
     ) {
-        if !cfg!(feature = "warp_lite")
-            && let Some(pill) = self.render_team_switcher_pill(appearance, ctx)
-        {
+        if !true && let Some(pill) = self.render_team_switcher_pill(appearance, ctx) {
             target.add_child(pill);
         }
 
@@ -22906,7 +13316,7 @@ impl Workspace {
 
         let is_online = NetworkStatus::as_ref(ctx).is_online();
 
-        if !cfg!(feature = "warp_lite") && !is_online {
+        if !true && !is_online {
             target.add_child(
                 Container::new(self.render_offline_button(appearance))
                     .with_margin_right(4.)
@@ -22921,7 +13331,7 @@ impl Workspace {
         }
 
         // Legacy AI assistant button (non-agent-mode only)
-        if !cfg!(feature = "warp_lite")
+        if !true
             && is_online
             && !FeatureFlag::AgentMode.is_enabled()
             && !is_web_anonymous_user
@@ -22948,10 +13358,7 @@ impl Workspace {
             );
         } else {
             let resource_center_closed = !self.current_workspace_state.is_resource_center_open;
-            if !cfg!(feature = "warp_lite")
-                && resource_center_closed
-                && ContextFlag::WarpEssentials.is_enabled()
-            {
+            if !true && resource_center_closed && ContextFlag::WarpEssentials.is_enabled() {
                 target.add_child(
                     Container::new(self.render_resource_center_button(appearance, ctx))
                         .with_margin_left(TAB_BAR_PADDING_LEFT)
@@ -22966,7 +13373,7 @@ impl Workspace {
             );
         }
 
-        if !cfg!(feature = "warp_lite")
+        if !true
             && self.auth_state.is_anonymous_or_logged_out()
             && !FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
         {
@@ -23704,22 +14111,7 @@ impl Workspace {
     ) -> Box<dyn Element> {
         let active_tab_data = &self.tabs[self.active_tab_index];
 
-        let active_content = {
-            #[cfg(feature = "agent_runtime")]
-            {
-                if FeatureFlag::AgentManagementView.is_enabled()
-                    && self.current_workspace_state.is_agent_management_view_open
-                {
-                    ChildView::new(&self.agent_management_view).finish()
-                } else {
-                    ChildView::new(&active_tab_data.pane_group).finish()
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
-            {
-                ChildView::new(&active_tab_data.pane_group).finish()
-            }
-        };
+        let active_content = { { ChildView::new(&active_tab_data.pane_group).finish() } };
 
         let terminal_content = match self.maybe_render_workspace_banner(app, appearance) {
             Some(banner_element) => Flex::column()
@@ -23821,7 +14213,6 @@ impl Workspace {
             .finish()
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn render_resource_center(&self) -> Box<dyn Element> {
         ConstrainedBox::new(ChildView::new(&self.resource_center_view).finish())
             .with_width(RESOURCE_CENTER_WIDTH)
@@ -24436,43 +14827,9 @@ impl Workspace {
             }
         }
 
-        #[cfg(target_family = "wasm")]
-        if !warpui::platform::wasm::is_mobile_device()
-            && self
-                .current_workspace_state
-                .is_transcript_details_panel_open
-            && let Some(panel_content) = self.render_transcript_details_panel(app)
-        {
-            panels_view = panels_view.with_child(panel_content);
-        }
-
         // Resource center and AI assistant are workspace-level panels, not configurable.
-        #[cfg(not(target_family = "wasm"))]
         if self.current_workspace_state.is_right_panel_open() {
             let right_panel_content = {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    if self.current_workspace_state.is_resource_center_open {
-                        Some(self.render_panel(
-                            app,
-                            self.render_resource_center(),
-                            &PanelPosition::Right,
-                        ))
-                    } else if self.current_workspace_state.is_ai_assistant_panel_open {
-                        Some(self.render_panel(
-                            app,
-                            ChildView::new(&self.ai_assistant_panel).finish(),
-                            &PanelPosition::Right,
-                        ))
-                    } else {
-                        log::warn!(
-                            "is_right_panel_open() returned true, but neither the resource center nor AI \
-                    assistant are open"
-                        );
-                        None
-                    }
-                }
-                #[cfg(not(feature = "agent_runtime"))]
                 {
                     if self.current_workspace_state.is_resource_center_open {
                         Some(self.render_panel(
@@ -24543,22 +14900,7 @@ impl Workspace {
                 }
                 Some(ChildView::new(&self.left_panel_view).finish())
             }
-            HeaderToolbarItemKind::CodeReview => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    if !pane_group.right_panel_open {
-                        return None;
-                    }
-                    if pane_group.is_right_panel_maximized {
-                        return None;
-                    }
-                    Some(ChildView::new(&self.right_panel_view).finish())
-                }
-                #[cfg(not(feature = "agent_runtime"))]
-                {
-                    None
-                }
-            }
+            HeaderToolbarItemKind::CodeReview => None,
             HeaderToolbarItemKind::AgentManagement
             | HeaderToolbarItemKind::NotificationsMailbox => None,
         }
@@ -24571,17 +14913,6 @@ impl Workspace {
         _config: &HeaderToolbarChipSelection,
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
-        #[cfg(feature = "agent_runtime")]
-        {
-            if !pane_group.right_panel_open || !pane_group.is_right_panel_maximized {
-                return None;
-            }
-            if !HeaderToolbarItemKind::CodeReview.is_supported(app) {
-                return None;
-            }
-            Some(Shrinkable::new(1.0, ChildView::new(&self.right_panel_view).finish()).finish())
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = (pane_group, app);
             None
@@ -24892,7 +15223,7 @@ impl Workspace {
             context.set.insert(flags::FOCUS_PANES_ON_HOVER_CONTEXT_FLAG);
         }
 
-        if cfg!(feature = "warp_lite") || *general_settings.show_warning_before_quitting.value() {
+        if true || *general_settings.show_warning_before_quitting.value() {
             context.set.insert(flags::QUIT_WARNING_MODAL);
         }
 
@@ -25314,49 +15645,7 @@ impl Workspace {
             .map(|team| team.uid)
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn initiate_user_signup(
-        &mut self,
-        entrypoint: AnonymousUserSignupEntrypoint,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if self.auth_state.is_user_anonymous().unwrap_or_default() {
-            // User has a Firebase anonymous account — use the linking flow.
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                auth_manager.initiate_anonymous_user_linking(entrypoint, ctx);
-            });
-        } else {
-            // User is fully logged out (no Firebase user) — open the regular sign-up page.
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                let sign_up_url = auth_manager.sign_up_url();
-                ctx.open_url(&sign_up_url);
-            });
-        }
-        self.require_login_modal.update(ctx, |auth_modal, ctx| {
-            auth_modal.skip_to_browser_open_step(ctx);
-        });
-        self.open_require_login_modal(AuthViewVariant::RequireLoginCloseable, ctx);
-    }
-
-    fn redirect_to_sign_in(&mut self) {
-        #[cfg(target_family = "wasm")]
-        if let Some(current_url) = parse_current_url() {
-            update_browser_url(
-                Url::parse(&format!(
-                    "{}/login?redirect_to={}",
-                    ChannelState::server_root_url(),
-                    current_url.path()
-                ))
-                .ok(),
-                true,
-            );
-        } else {
-            update_browser_url(
-                Url::parse(&format!("{}/login", ChannelState::server_root_url())).ok(),
-                true,
-            );
-        }
-    }
+    fn redirect_to_sign_in(&mut self) {}
 
     /// Triggers the necessary cleanup for when a user logs out.
     pub fn on_log_out(&mut self, ctx: &mut ViewContext<Self>) {
@@ -25365,103 +15654,15 @@ impl Workspace {
         self.on_window_closed(ctx);
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn focus_openwarp_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.openwarp_launch_modal);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn focus_orchestration_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.orchestration_launch_modal);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn focus_agent_cli_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.agent_cli_launch_modal);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn show_feature_intro_modal(&mut self, id: FeatureIntroId, ctx: &mut ViewContext<Self>) {
-        // Non-blocking popover: set the descriptor but intentionally do NOT focus it,
-        // so the terminal and input stay usable while it is visible. Pin to the
-        // currently active tab so the popover only appears there for the rest of
-        // its lifetime (switching tabs hides it; returning shows it again).
-        if self.feature_intro_tab_pane_group_id.is_none() {
-            self.feature_intro_tab_pane_group_id = self
-                .tabs
-                .get(self.active_tab_index)
-                .map(|tab| tab.pane_group.id());
-        }
-        let intro = feature_intro_by_id(id);
-        self.feature_intro_modal.update(ctx, |modal, ctx| {
-            modal.set_feature(intro, ctx);
-        });
-    }
-
     fn is_feature_intro_visible_on_active_tab(&self, app: &AppContext) -> bool {
-        #[cfg(feature = "agent_runtime")]
-        {
-            let one_time = OneTimeModalModel::as_ref(app);
-            if one_time.target_window_id() != Some(self.window_id)
-                || one_time.active_feature_intro().is_none()
-            {
-                return false;
-            }
-            let Some(pinned_tab) = self.feature_intro_tab_pane_group_id else {
-                // Fallback before the pin is assigned: only the currently active tab.
-                return true;
-            };
-            self.tabs
-                .get(self.active_tab_index)
-                .is_some_and(|tab| tab.pane_group.id() == pinned_tab)
-        }
-        #[cfg(not(feature = "agent_runtime"))]
         {
             let _ = app;
             false
         }
     }
 
-    #[cfg(feature = "agent_runtime")]
-    fn focus_auto_handoff_sleep_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.auto_handoff_sleep_modal);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn open_tab_and_focus_oz_launch_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        // Create a new tab with one terminal session titled "Introducing Oz"
-        self.add_tab_with_pane_layout(
-            PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
-                shell: None,
-                initial_directory: None,
-                hide_homepage: false,
-                ..Default::default()
-            })),
-            Arc::new(HashMap::new()),
-            Some("Introducing Oz".to_string()),
-            ctx,
-        );
-        self.oz_launch_modal.tab_pane_group_id = self
-            .tabs
-            .get(self.active_tab_index)
-            .map(|tab| tab.pane_group.id());
-        ctx.focus(&self.oz_launch_modal.view);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn focus_build_plan_migration_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.build_plan_migration_modal);
-    }
-
-    #[cfg(feature = "agent_runtime")]
-    fn focus_free_ai_removal_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        ctx.focus(&self.free_ai_removal_modal);
-    }
-
     fn open_left_panel_view(&mut self, action: &LeftPanelAction, ctx: &mut ViewContext<Self>) {
-        if cfg!(feature = "warp_lite") {
-            return;
-        }
+        return;
         if !self.active_tab_pane_group().as_ref(ctx).left_panel_open {
             self.toggle_left_panel(ctx);
         }
@@ -25493,11 +15694,9 @@ impl Workspace {
 
     /// Computes the list of available left panel views based on current AI settings and feature flags.
     fn compute_left_panel_views(ctx: &AppContext) -> Vec<ToolPanelView> {
-        if cfg!(feature = "warp_lite") {
-            return vec![];
-        }
+        return vec![];
         let mut views = vec![];
-        if cfg!(feature = "local_fs") && *CodeSettings::as_ref(ctx).show_project_explorer.value() {
+        if true && *CodeSettings::as_ref(ctx).show_project_explorer.value() {
             views.push(ToolPanelView::ProjectExplorer);
         }
         if FeatureFlag::AgentViewConversationListView.is_enabled()
@@ -25505,7 +15704,7 @@ impl Workspace {
         {
             views.push(ToolPanelView::ConversationListView);
         }
-        if cfg!(feature = "local_fs")
+        if true
             && FeatureFlag::GlobalSearch.is_enabled()
             && *CodeSettings::as_ref(ctx).show_global_search.value()
         {
@@ -25527,42 +15726,6 @@ impl Workspace {
         self.left_panel_view.update(ctx, |left_panel, ctx| {
             left_panel.update_available_views(views, ctx);
         });
-    }
-
-    /// Opens a given URL in the desktop Warp app if installed, or redirects to download page.
-    #[cfg(target_family = "wasm")]
-    fn open_link_on_desktop(&mut self, url: &Url, ctx: &mut ViewContext<Self>) {
-        use crate::settings::app_installation_detection::{
-            UserAppInstallDetectionSettings, UserAppInstallStatus,
-        };
-
-        // Check if the desktop app is installed
-        let is_app_installed = *UserAppInstallDetectionSettings::as_ref(ctx)
-            .user_app_installation_detected
-            .value()
-            == UserAppInstallStatus::Detected;
-
-        if !is_app_installed {
-            // App not installed - redirect to download page
-            ctx.open_url("https://warp.dev/download");
-            // In webapp code we cannot distinguish between
-            // the localhost:9277/install_detection endpoint not running (not installed) vs
-            // the browser blocking Local Network Access which results in CORS error;
-            // the browser intentionally obscures the error root cause for privacy reasons.
-            // Many users' browser settings will block Local Network Access so this will end up redirecting to download page,
-            // even if they have the app installed.
-            let toast_message = format!(
-                "Have Warp installed but redirecting to download page?\nEnable Local Network Access for {} in your browser.",
-                ChannelState::server_root_url()
-            );
-            self.toast_stack.update(ctx, |toast_stack, ctx| {
-                toast_stack.add_persistent_toast(DismissibleToast::default(toast_message), ctx)
-            });
-            // Still try to open the url on desktop below
-        }
-
-        // Open the URL on desktop. This does nothing if the app isn't installed.
-        crate::uri::web_intent_parser::open_url_on_desktop(url);
     }
 }
 
@@ -25594,16 +15757,6 @@ impl TypedActionView for Workspace {
         let window_id = ctx.window_id();
 
         if self.auth_state.is_anonymous_or_logged_out() && action.blocked_for_anonymous_user() {
-            #[cfg(feature = "agent_runtime")]
-            {
-                AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                    auth_manager.attempt_login_gated_feature(
-                        action.into(),
-                        AuthViewVariant::RequireLoginCloseable,
-                        ctx,
-                    )
-                });
-            }
             return;
         }
 
@@ -25772,16 +15925,9 @@ impl TypedActionView for Workspace {
                             self.add_terminal_tab(false, ctx);
                         }
                     }
-                    DefaultSessionMode::CloudAgent => {
-                        #[cfg(feature = "agent_runtime")]
-                        {
-                            {
-                                self.add_ambient_agent_tab(ctx);
-                            }
-                        }
-                    }
+                    DefaultSessionMode::CloudAgent => {}
                     DefaultSessionMode::DockerSandbox => {
-                        self.add_docker_sandbox_tab(ctx);
+                        self.add_terminal_tab(false, ctx);
                     }
                     // Terminal and Agent are handled by the existing path
                     // (add_terminal_tab applies DefaultSessionMode::Agent internally).
@@ -25806,22 +15952,10 @@ impl TypedActionView for Workspace {
                 self.add_tab_with_shell(shell.clone(), *source, ctx)
             }
             AddGetStartedTab => self.add_get_started_tab(ctx),
-            AddAmbientAgentTab => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.add_ambient_agent_tab(ctx)
-                }
-            }
-            AddAgentTab => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.add_terminal_tab_with_new_agent_view(ctx)
-                }
-            }
-            AddDockerSandboxTab => self.add_docker_sandbox_tab(ctx),
-            StartAgentOnboardingTutorial(tutorial) => {
-                self.start_agent_onboarding_tutorial(tutorial.clone(), ctx)
-            }
+            AddAmbientAgentTab => {}
+            AddAgentTab => {}
+            AddDockerSandboxTab => {}
+            StartAgentOnboardingTutorial(..) => {}
             OpenNewSessionMenu { anchor } => self.open_new_session_dropdown_menu(*anchor, ctx),
             ToggleTabConfigsMenu => self.toggle_tab_configs_menu(ctx),
             ShowSessionConfigModal => self.show_session_config_modal(ctx),
@@ -25829,10 +15963,6 @@ impl TypedActionView for Workspace {
                 self.dismiss_session_config_tab_config_chip(ctx);
             }
             DismissFeatureIntroModal => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.mark_feature_intro_dismissed(ctx);
-                });
                 self.feature_intro_tab_pane_group_id = None;
                 ctx.notify();
             }
@@ -25848,40 +15978,15 @@ impl TypedActionView for Workspace {
             SelectTabConfig(tab_config) => {
                 self.open_tab_config(tab_config.clone(), ctx);
             }
-            OpenNewWorktreeModal => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let cwd = self
-                            .active_session_view(ctx)
-                            .and_then(|view| view.as_ref(ctx).pwd())
-                            .map(PathBuf::from);
-                        self.new_worktree_modal.view.update(ctx, |modal, ctx| {
-                            modal.body().update(ctx, |body, ctx| {
-                                body.on_open(cwd, ctx);
-                            });
-                        });
-                        self.new_worktree_modal.open();
-                        self.current_workspace_state.is_new_worktree_modal_open = true;
-                        ctx.notify();
-                    }
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            OpenNewWorktreeRepoPicker => {
-                self.open_repo_picker_for_new_worktree_modal(ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
+            OpenNewWorktreeModal => {}
             #[allow(unused_variables)]
             OpenNewWorktreeRepoPicker => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
             OpenTabConfigErrorFile {
-                #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
                 path,
                 toast_object_id,
             } => {
-                #[cfg(feature = "local_fs")]
                 {
                     let settings = EditorSettings::as_ref(ctx);
                     let target = resolve_file_target_with_editor_choice(
@@ -25908,7 +16013,6 @@ impl TypedActionView for Workspace {
             TabConfigSidecarMakeDefault {
                 mode,
                 tab_config_path,
-                #[cfg_attr(not(feature = "local_tty"), allow(unused_variables))]
                 shell,
             } => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -25921,7 +16025,6 @@ impl TypedActionView for Workspace {
                         );
                     }
                 });
-                #[cfg(feature = "local_tty")]
                 if let Some(shell) = shell {
                     use crate::terminal::available_shells::AvailableShells;
                     AvailableShells::handle(ctx).update(ctx, |model, ctx| {
@@ -25930,11 +16033,7 @@ impl TypedActionView for Workspace {
                 }
                 self.close_new_session_dropdown_menu(ctx);
             }
-            TabConfigSidecarEditConfig {
-                #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
-                path,
-            } => {
-                #[cfg(feature = "local_fs")]
+            TabConfigSidecarEditConfig { path } => {
                 {
                     let settings = EditorSettings::as_ref(ctx);
                     let target = resolve_file_target_with_editor_choice(
@@ -25971,180 +16070,36 @@ impl TypedActionView for Workspace {
                 ctx.notify();
             }
             OpenSettingsFile => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    let path = crate::settings::user_preferences_toml_file_path();
-                    self.add_tab_for_code_file(path, None, ctx);
-                }
-                #[cfg(not(feature = "agent_runtime"))]
-                {
-                    let path = crate::settings::user_preferences_toml_file_path();
-                    crate::util::file::open_file_path_in_external_editor(None, path, ctx);
-                }
+                let path = crate::settings::user_preferences_toml_file_path();
+                crate::util::file::open_file_path_in_external_editor(None, path, ctx);
             }
             OpenLocalToCloudHandoffPane {
                 launch,
                 environment_id,
                 entry_point,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&launch, &environment_id, &entry_point);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-                    self.start_local_to_cloud_handoff(
-                        launch.clone(),
-                        *environment_id,
-                        *entry_point,
-                        ctx,
-                    );
-                    #[cfg(not(all(feature = "local_fs", not(target_family = "wasm"))))]
-                    {
-                        let _ = (launch, environment_id, entry_point);
-                    }
-                }
             }
             AutoHandoffActiveAgentToCloud {
                 terminal_view_id,
                 conversation_id,
                 trigger,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&terminal_view_id, &conversation_id, &trigger);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-                    {
-                        let intent = LocalToCloudHandoffIntent::Automatic {
-                            trigger: *trigger,
-                            conversation_id: *conversation_id,
-                        };
-                        let launch = Some(PendingCloudLaunch {
-                            prompt: AUTO_CLOUD_HANDOFF_PROMPT.to_owned(),
-                            attachments: HandoffLaunchAttachments::default(),
-                        });
-                        match self.terminal_view(*terminal_view_id, ctx) {
-                            Some(source_view) => {
-                                self.start_local_to_cloud_handoff_from_source(
-                                    source_view,
-                                    launch,
-                                    None,
-                                    intent,
-                                    ctx,
-                                );
-                            }
-                            _ => {
-                                log::debug!(
-                                    "Skipping automatic local-to-cloud handoff via {:?}: terminal view {:?} is no longer open",
-                                    trigger,
-                                    terminal_view_id,
-                                );
-                                Self::record_automatic_handoff_failed(intent, ctx);
-                            }
-                        }
-                    }
-                    #[cfg(not(all(feature = "local_fs", not(target_family = "wasm"))))]
-                    {
-                        let _ = (terminal_view_id, conversation_id, trigger);
-                    }
-                }
             }
-            ShowHandoffEnvironmentCreationModal => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.show_handoff_environment_creation_modal(ctx);
-                }
-            }
-            ShowCloudModeV2EnvironmentCreationModal => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.show_cloud_mode_v2_environment_creation_modal(ctx);
-                }
-            }
+            ShowHandoffEnvironmentCreationModal => {}
+            ShowCloudModeV2EnvironmentCreationModal => {}
             OpenCreateAuthSecretModal { harness } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&harness,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.show_create_auth_secret_modal(*harness, ctx);
-                }
             }
-            OpenNetworkLogPane => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_network_log_pane(ctx);
-                }
-            }
+            OpenNetworkLogPane => {}
             FixSettingsWithOz { error_description } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&error_description,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    use crate::ai::skills::SkillManager;
-                    let modify_settings_skill = SkillManager::as_ref(ctx)
-                        .active_local_bundled_skill("modify-settings", ctx)
-                        .cloned();
-                    let query = format!(
-                        "My settings.toml file has an error: {error_description}. Please fix it."
-                    );
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.add_terminal_pane_in_agent_mode(None, None, ctx);
-                        if let Some(terminal_view) = pane_group.focused_session_view(ctx) {
-                            terminal_view.update(ctx, |terminal_view, terminal_view_ctx| {
-                                // The modify-settings skill should always be available for
-                                // production builds.
-                                if let Some(skill) = modify_settings_skill {
-                                    terminal_view.ai_controller().update(
-                                        terminal_view_ctx,
-                                        |controller, ctx| {
-                                            controller.send_slash_command_request(
-                                                SlashCommandRequest::InvokeSkill {
-                                                    skill,
-                                                    user_query: Some(query),
-                                                },
-                                                ctx,
-                                            );
-                                        },
-                                    );
-                                } else if let Some(conversation_id) =
-                                    terminal_view.active_conversation_id(terminal_view_ctx)
-                                {
-                                    terminal_view.ai_controller().update(
-                                        terminal_view_ctx,
-                                        |controller, ctx| {
-                                            controller.send_user_query_in_conversation(
-                                                query,
-                                                conversation_id,
-                                                None,
-                                                ctx,
-                                            );
-                                        },
-                                    );
-                                }
-                            });
-                        }
-                    });
-                }
             }
             OpenWorktreeInRepo { repo_path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = &repo_path;
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_worktree_in_repo(repo_path.clone(), ctx);
-                }
             }
-            OpenWorktreeAddRepoPicker => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.close_new_session_dropdown_menu(ctx);
-                    self.open_folder_picker_for_worktree_submenu(ctx);
-                }
-            }
+            OpenWorktreeAddRepoPicker => {}
             AutoupdateFailureLink => self.open_autoupdate_failure_link(ctx),
             ApplyUpdate => self.apply_update(ctx),
             LogOut => {
@@ -26152,14 +16107,7 @@ impl TypedActionView for Workspace {
                 // the currently active session in the log out modal.
                 ctx.dispatch_global_action("app:maybe_log_out", ());
             }
-            ExportAllWarpDriveObjects => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.export_all_warp_drive_objects(ctx);
-                    }
-                }
-            }
+            ExportAllWarpDriveObjects => {}
             CopyVersion(version) => self.copy_version(version, ctx),
             DownloadNewVersion => self.download_new_version(ctx),
             ConfigureKeybindingSettings { keybinding_name } => {
@@ -26171,12 +16119,7 @@ impl TypedActionView for Workspace {
                 search_query,
                 section,
             } => self.show_settings_with_search(search_query, *section, ctx),
-            OpenPromptSuggestionsUnavailableModal => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.open_prompt_suggestions_unavailable_modal(ctx)
-                }
-            }
+            OpenPromptSuggestionsUnavailableModal => {}
             ShowThemeChooser(mode) => self.show_theme_chooser(Some(*mode), ctx),
             ShowThemeChooserForActiveTheme => self.show_theme_chooser_for_active_theme(ctx),
             IncreaseFontSize => self.increase_font_size(ctx),
@@ -26215,7 +16158,6 @@ impl TypedActionView for Workspace {
             ViewLatestChangelog => self.view_latest_changelog(ctx),
             ViewPrivacyPolicy => self.view_privacy_policy(ctx),
             SendFeedback => self.send_feedback(ctx),
-            #[cfg(not(target_family = "wasm"))]
             ViewLogs => self.view_logs(ctx),
             ChangeCursor(cursor) => self.change_cursor(*cursor, ctx),
             ToggleErrorUnderlining => self.toggle_error_underlining(ctx),
@@ -26232,15 +16174,8 @@ impl TypedActionView for Workspace {
                 ctx.dispatch_typed_action_for_view(window_id, self.settings_pane.id(), action)
             }
             OpenLink(link) => ctx.open_url(link),
-            #[cfg(target_family = "wasm")]
-            OpenLinkOnDesktop(url) => self.open_link_on_desktop(url, ctx),
             DumpDebugInfo => self.dump_debug_info(ctx),
-            LogReviewCommentSendStatusForActiveTab => {
-                #[cfg(feature = "agent_runtime")]
-                self.right_panel_view.update(ctx, |right_panel_view, ctx| {
-                    right_panel_view.log_review_comment_send_status_for_active_tab(ctx);
-                });
-            }
+            LogReviewCommentSendStatusForActiveTab => {}
             #[cfg(target_os = "macos")]
             InstallOz => self.install_oz(ctx),
             #[cfg(target_os = "macos")]
@@ -26250,13 +16185,7 @@ impl TypedActionView for Workspace {
             #[cfg(target_os = "macos")]
             UninstallWarpctrl => self.uninstall_warpctrl(ctx),
             UndoRevertInCodeReviewPane { window_id, view_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&view_id, &window_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.undo_revert_in_code_review_pane(*window_id, *view_id, ctx)
-                }
             }
             ToggleRecordingMode => self.toggle_recording_mode(ctx),
             ToggleInBandGenerators => self.toggle_in_band_generators(ctx),
@@ -26269,45 +16198,8 @@ impl TypedActionView for Workspace {
                 filter,
                 init_content,
             }) => self.show_command_search(*filter, init_content, ctx),
-            ImportToPersonalDrive => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if let Some(personal_drive) =
-                            UserWorkspaces::as_ref(ctx).personal_drive(ctx)
-                        {
-                            self.open_import_modal(personal_drive, &None, ctx);
-                        }
-                    }
-                }
-            }
-            ImportToTeamDrive => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let team_uid = self.team_uid(ctx);
-                        if let Some(team_uid) = team_uid {
-                            self.open_import_modal(Owner::Team { team_uid }, &None, ctx);
-                        }
-                    }
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            CreatePersonalNotebook => {
-                if let Some(personal_drive) = UserWorkspaces::as_ref(ctx).personal_drive(ctx) {
-                    self.open_notebook(
-                        &NotebookSource::New {
-                            title: None,
-                            owner: personal_drive,
-                            initial_folder_id: None,
-                        },
-                        &OpenWarpDriveObjectSettings::default(),
-                        ctx,
-                        true,
-                    );
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
+            ImportToPersonalDrive => {}
+            ImportToTeamDrive => {}
             #[allow(unused_variables)]
             CreatePersonalNotebook => {
                 log::warn!("This pane action is unavailable in the native terminal build");
@@ -26329,26 +16221,7 @@ impl TypedActionView for Workspace {
                     ctx.notify();
                 }
             }
-            CreatePersonalEnvVarCollection => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if let Some(personal_drive) =
-                            UserWorkspaces::as_ref(ctx).personal_drive(ctx)
-                        {
-                            self.open_env_var_collection(
-                                &EnvVarCollectionSource::New {
-                                    title: None,
-                                    owner: personal_drive,
-                                    initial_folder_id: None,
-                                },
-                                false,
-                                ctx,
-                            );
-                        }
-                    }
-                }
-            }
+            CreatePersonalEnvVarCollection => {}
             CreateTeamEnvVarCollection => {
                 let team_uid = self.team_uid(ctx);
                 if let Some(team_uid) = team_uid {
@@ -26364,49 +16237,10 @@ impl TypedActionView for Workspace {
                     ctx.notify();
                 }
             }
-            #[cfg(feature = "agent_runtime")]
-            CreatePersonalWorkflow => {
-                if let Some(personal_drive) = UserWorkspaces::as_ref(ctx).personal_drive(ctx) {
-                    let source = WorkflowOpenSource::New {
-                        title: None,
-                        content: None,
-                        owner: personal_drive,
-                        initial_folder_id: None,
-                        is_for_agent_mode: false,
-                    };
-                    self.open_workflow_in_pane(
-                        &source,
-                        &OpenWarpDriveObjectSettings::default(),
-                        WorkflowViewMode::Create,
-                        ctx,
-                    );
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             CreatePersonalWorkflow => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            CreateTeamWorkflow => {
-                let team_uid = self.team_uid(ctx);
-                if let Some(team_uid) = team_uid {
-                    let source = WorkflowOpenSource::New {
-                        title: None,
-                        content: None,
-                        owner: Owner::Team { team_uid },
-                        initial_folder_id: None,
-                        is_for_agent_mode: false,
-                    };
-                    self.open_workflow_in_pane(
-                        &source,
-                        &OpenWarpDriveObjectSettings::default(),
-                        WorkflowViewMode::Create,
-                        ctx,
-                    );
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             CreateTeamWorkflow => {
                 log::warn!("This pane action is unavailable in the native terminal build");
@@ -26518,7 +16352,6 @@ impl TypedActionView for Workspace {
                 let pane_group_handle = self.active_tab_pane_group().clone();
                 self.toggle_right_panel(&pane_group_handle, ctx);
             }
-            #[cfg(feature = "local_fs")]
             OpenCodeReviewPanel(locator) => {
                 let pane_group_handle = self
                     .tabs
@@ -26563,8 +16396,6 @@ impl TypedActionView for Workspace {
                     }
                 }
             }
-            #[cfg(not(feature = "local_fs"))]
-            OpenCodeReviewPanel(_) => {}
             ToggleVerticalTabsPanel => {
                 self.toggle_vertical_tabs_panel(ctx);
             }
@@ -26574,41 +16405,7 @@ impl TypedActionView for Workspace {
                 }
             }
             ToggleNotificationMailbox { select_first } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&select_first,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if FeatureFlag::HOANotifications.is_enabled()
-                            && *AISettings::as_ref(ctx).show_agent_notifications
-                        {
-                            let opening =
-                                !self.current_workspace_state.is_notification_mailbox_open;
-                            self.current_workspace_state.is_notification_mailbox_open = opening;
-                            if let Some(stack) = &self.notification_toast_stack {
-                                stack
-                                    .update(ctx, |stack, ctx| stack.set_mailbox_open(opening, ctx));
-                            }
-                            if opening {
-                                if self.tab_bar_mode(ctx).has_tab_bar() {
-                                    self.tab_bar_pinned_by_popup = true;
-                                }
-                                if let Some(view) = &self.notification_mailbox_view {
-                                    view.update(ctx, |mailbox, ctx| {
-                                        mailbox.reset_for_open(*select_first, ctx);
-                                    });
-                                    ctx.focus(view);
-                                }
-                            } else {
-                                self.tab_bar_pinned_by_popup = false;
-                                self.sync_window_button_visibility(ctx);
-                                self.focus_active_tab(ctx);
-                            }
-                            ctx.notify();
-                        }
-                    }
-                }
             }
             ToggleVerticalTabsSettingsPopup => {
                 if FeatureFlag::VerticalTabs.is_enabled()
@@ -26739,69 +16536,10 @@ impl TypedActionView for Workspace {
                 );
                 ctx.notify();
             }
-            ToggleAgentManagementView => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-                            && FeatureFlag::AgentManagementView.is_enabled()
-                        {
-                            let is_open =
-                                !self.current_workspace_state.is_agent_management_view_open;
-                            self.set_is_agent_management_view_open(is_open, ctx);
-
-                            send_telemetry_from_ctx!(
-                                AgentManagementTelemetryEvent::ViewToggled { is_open },
-                                ctx
-                            );
-
-                            if is_open {
-                                ctx.focus(&self.agent_management_view);
-                            } else {
-                                self.focus_active_tab(ctx);
-                            }
-
-                            ctx.notify();
-                        }
-                    }
-                }
-            }
-            OpenAgentManagementView => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-                            && FeatureFlag::AgentManagementView.is_enabled()
-                        {
-                            self.set_is_agent_management_view_open(true, ctx);
-                            ctx.focus(&self.agent_management_view);
-                            ctx.notify();
-                        }
-                    }
-                }
-            }
+            ToggleAgentManagementView => {}
+            OpenAgentManagementView => {}
             ViewAgentRunsForEnvironment { environment_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&environment_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-                            && FeatureFlag::AgentManagementView.is_enabled()
-                        {
-                            self.set_is_agent_management_view_open(true, ctx);
-                            ctx.focus(&self.agent_management_view);
-
-                            let environment_id = environment_id.clone();
-                            self.agent_management_view.update(ctx, |view, ctx| {
-                                view.apply_environment_filter_from_link(environment_id, ctx);
-                            });
-
-                            ctx.notify();
-                        }
-                    }
-                }
             }
             ClosePanel => {
                 if self.left_panel_view.is_self_or_child_focused(ctx) {
@@ -26843,73 +16581,14 @@ impl TypedActionView for Workspace {
 
                 self.add_terminal_pane_in_ai_mode(*zero_state_prompt_suggestion_type, ctx);
             }
-            OpenCloudAgentSetupGuide => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-                            && FeatureFlag::AgentManagementView.is_enabled()
-                        {
-                            self.set_is_agent_management_view_open(true, ctx);
-                            ctx.focus(&self.agent_management_view);
-                            self.agent_management_view.update(ctx, |view, ctx| {
-                                view.show_setup_guide_from_link(ctx);
-                            });
-                            ctx.notify();
-                        }
-                    }
-                }
-            }
-            ToggleAIAssistant => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.toggle_ai_assistant_panel(ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::ToggleWarpAI {
-                                opened: self.current_workspace_state.is_ai_assistant_panel_open
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
-            ClickedAIAssistantIcon => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if !FeatureFlag::AgentMode.is_enabled() {
-                            self.toggle_ai_assistant_panel(ctx);
-                            if self.current_workspace_state.is_ai_assistant_panel_open {
-                                send_telemetry_from_ctx!(
-                                    TelemetryEvent::OpenedWarpAI {
-                                        source: OpenedWarpAISource::GlobalEntryButton
-                                    },
-                                    ctx
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            OpenCloudAgentSetupGuide => {}
+            ToggleAIAssistant => {}
+            ClickedAIAssistantIcon => {}
             ShowAIAssistantWarmWelcome => {
                 self.should_show_ai_assistant_warm_welcome = true;
                 ctx.notify();
             }
-            ClickedAIAssistantWarmWelcome => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.toggle_ai_assistant_panel(ctx);
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::OpenedWarpAI {
-                                source: OpenedWarpAISource::WarmWelcome
-                            },
-                            ctx
-                        );
-                    }
-                }
-            }
+            ClickedAIAssistantWarmWelcome => {}
             DragTab {
                 tab_index,
                 tab_position,
@@ -26980,18 +16659,8 @@ impl TypedActionView for Workspace {
                 }
             }
             DismissWorkspaceBanner(banner_type) => self.dismiss_workspace_banner(ctx, banner_type),
-            DismissAIAssistantWarmWelcome => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.dismiss_ai_assistant_warm_welcome(ctx);
-                    }
-                }
-            }
-            Crash => {
-                #[cfg(feature = "crash_reporting")]
-                crate::crash_reporting::crash();
-            }
+            DismissAIAssistantWarmWelcome => {}
+            Crash => {}
             Panic => {
                 panic!("WorkspaceAction::Panic triggered from command palette");
             }
@@ -27077,90 +16746,23 @@ impl TypedActionView for Workspace {
                 });
                 send_telemetry_from_ctx!(TelemetryEvent::DisableInputSync, ctx);
             }
-            Reauth => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                            let sign_in_url = auth_manager.sign_in_url();
-                            ctx.open_url(&sign_in_url);
-                        });
-                        send_telemetry_from_ctx!(TelemetryEvent::InitiateReauth, ctx);
-                    }
-                }
-            }
-            SignupAnonymousUser => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.initiate_user_signup(AnonymousUserSignupEntrypoint::SignUpButton, ctx);
-                    }
-                }
-            }
+            Reauth => {}
+            SignupAnonymousUser => {}
             SignInAnonymousWebUser => {
                 self.redirect_to_sign_in();
             }
-            #[cfg(feature = "agent_runtime")]
-            HandleConflictingWorkflow(workflow_id) => {
-                self.toast_stack.update(ctx, |view, ctx| {
-                    view.dismiss_older_toasts(&workflow_id.uid(), ctx);
-                });
-                self.open_workflow_with_existing(
-                    *workflow_id,
-                    &OpenWarpDriveObjectSettings::default(),
-                    ctx,
-                );
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             HandleConflictingWorkflow(workflow_id) => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
             HandleConflictingEnvVarCollection(env_var_collection_id) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&env_var_collection_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.toast_stack.update(ctx, |view, ctx| {
-                            view.dismiss_older_toasts(&env_var_collection_id.uid(), ctx);
-                        });
-                        self.open_env_var_collection(
-                            &EnvVarCollectionSource::Existing(*env_var_collection_id),
-                            true,
-                            ctx,
-                        );
-                    }
-                }
             }
             OpenPromptEditor { open_source } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&open_source,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_prompt_editor(*open_source, ctx);
-                    }
-                }
             }
-            OpenAgentToolbarEditor => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_agent_toolbar_editor(AgentToolbarEditorMode::AgentView, ctx);
-                    }
-                }
-            }
-            OpenCLIAgentToolbarEditor => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_agent_toolbar_editor(AgentToolbarEditorMode::CLIAgent, ctx);
-                    }
-                }
-            }
+            OpenAgentToolbarEditor => {}
+            OpenCLIAgentToolbarEditor => {}
             OpenHeaderToolbarEditor => {
                 self.open_header_toolbar_editor(ctx);
             }
@@ -27176,66 +16778,21 @@ impl TypedActionView for Workspace {
                 // perform nested updates on the workspace.
                 ctx.dispatch_global_action("app:undo_close", ());
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenShareSessionModal(index) => {
-                self.open_share_session_modal(*index, ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenShareSessionModal(index) => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
             StopSharingSessionFromTabMenu { terminal_view_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&terminal_view_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.stop_sharing_session(
-                            terminal_view_id,
-                            SharedSessionActionSource::Tab,
-                            ctx,
-                        )
-                    }
-                }
             }
             StopSharingAllSessionsInTab { pane_group } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&pane_group,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.stop_sharing_all_panes_in_tab(pane_group, ctx)
-                }
             }
             CopySharedSessionLinkFromTab { tab_index } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&tab_index,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.copy_shared_session_link_from_tab(*tab_index, ctx)
-                }
             }
             OpenSharedSessionQrCode { session_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&session_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        use terminal::shared_session::manager::Manager;
-                        let manager = Manager::as_ref(ctx);
-                        if let Some(terminal_view) =
-                            manager.shared_view_by_session_id(session_id, ctx)
-                        {
-                            terminal_view.update(ctx, |view, ctx| {
-                                view.open_shared_session_qr_code(ctx);
-                            });
-                        }
-                    }
-                }
             }
             AddWindow => {
                 ctx.dispatch_global_action("root_view:open_new", ());
@@ -27256,15 +16813,7 @@ impl TypedActionView for Workspace {
                 self.view_in_and_focus_warp_drive(*item_id, ctx);
             }
             OpenObjectSharingSettings { object_id, source } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&object_id, &source);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.open_object_sharing_settings(*object_id, None, *source, ctx);
-                    }
-                }
             }
             UndoTrash(cloud_object_type_and_id) => {
                 self.update_warp_drive_view(ctx, |warp_drive, ctx| {
@@ -27280,28 +16829,7 @@ impl TypedActionView for Workspace {
                 }
             }
             RunAISuggestedCommand(code) => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&code,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        let command = code.trim().to_string();
-                        let workflow = Workflow::new("Command from Oz", command);
-                        self.run_workflow_in_active_input(
-                            &WorkflowType::AIGenerated {
-                                workflow,
-                                origin: AIWorkflowOrigin::AgentMode,
-                            },
-                            WorkflowSource::WarpAI,
-                            WorkflowSelectionSource::WarpAI,
-                            None,
-                            TerminalSessionFallbackBehavior::default(),
-                            ctx,
-                        );
-                        ctx.notify();
-                    }
-                }
             }
             RunCommand(code) => {
                 let command = code.trim().to_string();
@@ -27316,65 +16844,15 @@ impl TypedActionView for Workspace {
                 self.insert_in_input(content, *replace_buffer, false, *ensure_agent_mode, ctx);
                 ctx.notify();
             }
-            AttemptLoginGatedAIUpgrade => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                            auth_manager.attempt_login_gated_feature(
-                                "Upgrade AI Usage",
-                                AuthViewVariant::RequireLoginCloseable,
-                                ctx,
-                            )
-                        });
-                    }
-                }
-            }
+            AttemptLoginGatedAIUpgrade => {}
             #[cfg(all(enable_crash_recovery, target_os = "linux"))]
             DismissWaylandCrashRecoveryBannerAndOpenLink => {
                 self.dismiss_workspace_banner(ctx, &WorkspaceBanner::WaylandCrashRecovery);
                 ctx.open_url("https://docs.warp.dev/terminal/more-features/linux#native-wayland");
             }
             FixInAgentMode { query } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&query,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                            pane_group.add_terminal_pane_in_agent_mode(None, None, ctx);
-                            if let Some(terminal_view) = pane_group.focused_session_view(ctx) {
-                                terminal_view.update(ctx, |terminal_view, terminal_view_ctx| {
-                                    terminal_view.ai_controller().update(
-                                        terminal_view_ctx,
-                                        |controller, ctx| {
-                                            controller.send_user_query_in_new_conversation(
-                                                query.to_owned(),
-                                                None,
-                                                EntrypointType::UserInitiated,
-                                                None,
-                                                ctx,
-                                            );
-                                        },
-                                    );
-                                });
-                            }
-                        });
-                    }
-                }
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenAIFactCollection => {
-                self.open_ai_fact_collection_pane(None, None, ctx);
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::KnowledgePaneOpened {
-                        entrypoint: KnowledgePaneEntrypoint::Global,
-                    },
-                    ctx
-                );
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenAIFactCollection => {
                 log::warn!("This pane action is unavailable in the native terminal build");
@@ -27389,35 +16867,10 @@ impl TypedActionView for Workspace {
                     ctx
                 );
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenEnvironmentManagementPane => {
-                self.open_environment_management_pane(None, EnvironmentsPage::Create, ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenEnvironmentManagementPane => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            ToggleAIDocumentPane {
-                document_id,
-                document_version,
-            } => {
-                let conversation_id =
-                    AIDocumentModel::as_ref(ctx).get_conversation_id_for_document_id(document_id);
-
-                if let Some(conversation_id) = conversation_id {
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.toggle_ai_document_pane(
-                            conversation_id,
-                            *document_id,
-                            *document_version,
-                            ctx,
-                        );
-                    });
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             ToggleAIDocumentPane {
                 document_id,
@@ -27425,37 +16878,10 @@ impl TypedActionView for Workspace {
             } => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            HideAIDocumentPanes => {
-                self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                    pane_group.close_all_ai_document_panes(ctx);
-                });
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             HideAIDocumentPanes => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenAIDocumentPane {
-                document_id,
-                document_version,
-            } => {
-                let conversation_id =
-                    AIDocumentModel::as_ref(ctx).get_conversation_id_for_document_id(document_id);
-
-                if let Some(conversation_id) = conversation_id {
-                    self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                        pane_group.open_ai_document_pane(
-                            conversation_id,
-                            *document_id,
-                            *document_version,
-                            ctx,
-                        );
-                    });
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenAIDocumentPane {
                 document_id,
@@ -27482,87 +16908,9 @@ impl TypedActionView for Workspace {
                 self.focus_pane(*locator, ctx);
             }
             StartNewConversation { terminal_view_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&terminal_view_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        Self::set_pending_query_state_for_terminal_view(
-                            *terminal_view_id,
-                            PendingQueryState::default(),
-                            ctx,
-                        );
-
-                        self.handle_action(
-                            &WorkspaceAction::FocusTerminalViewInWorkspace {
-                                terminal_view_id: *terminal_view_id,
-                            },
-                            ctx,
-                        );
-                    }
-                }
             }
-            JumpToLatestToast => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        if FeatureFlag::HOANotifications.is_enabled() {
-                            let newest = AgentNotificationsModel::as_ref(ctx)
-                                .notifications()
-                                .items_filtered(NotificationFilter::Unread)
-                                .next()
-                                .map(|item| (item.id, item.terminal_view_id));
-                            if let Some((id, terminal_view_id)) = newest {
-                                AgentNotificationsModel::handle(ctx).update(ctx, |model, ctx| {
-                                    model.mark_item_read(id, ctx);
-                                });
-                                self.handle_action(
-                                    &WorkspaceAction::FocusTerminalViewInWorkspace {
-                                        terminal_view_id,
-                                    },
-                                    ctx,
-                                );
-                            }
-                        } else if let Some((window_id, tab_index, terminal_view_id)) = self
-                            .agent_toast_stack
-                            .as_ref(ctx)
-                            .get_latest_toast_navigation_data()
-                        {
-                            ctx.windows().show_window_and_focus_app(window_id);
-
-                            self.activate_tab(tab_index, ctx);
-
-                            // Focus the terminal view using the existing FocusTerminalViewInWorkspace logic
-                            for (tab_idx, tab) in self.tabs.iter().enumerate() {
-                                let pane_group_handle = &tab.pane_group;
-                                let pane_group = pane_group_handle.as_ref(ctx);
-                                if let Some(pane_id) =
-                                    pane_group.find_pane_id_for_terminal_view(terminal_view_id, ctx)
-                                {
-                                    let locator = PaneViewLocator {
-                                        pane_group_id: pane_group_handle.id(),
-                                        pane_id,
-                                    };
-                                    if tab_idx == tab_index {
-                                        self.focus_pane(locator, ctx);
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // Dismiss any currently visible toasts for this conversation
-                            if let Some(latest_uuid) =
-                                self.agent_toast_stack.as_ref(ctx).latest_toast_uuid()
-                            {
-                                self.agent_toast_stack.update(ctx, |stack, ctx| {
-                                    stack.dismiss_toast_by_uuid(&latest_uuid, ctx);
-                                });
-                            }
-                        }
-                    }
-                }
-            }
+            JumpToLatestToast => {}
             ScrollToSettingsWidget { page, widget_id } => {
                 self.open_settings_pane(Some(*page), None, ctx);
                 self.settings_pane.update(ctx, |settings, ctx| {
@@ -27570,14 +16918,6 @@ impl TypedActionView for Workspace {
                 });
                 ctx.notify();
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenFileInNewTab {
-                full_path,
-                line_and_column,
-            } => {
-                self.add_tab_for_code_file(full_path.clone(), *line_and_column, ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenFileInNewTab {
                 full_path,
@@ -27588,32 +16928,14 @@ impl TypedActionView for Workspace {
             OpenRepository { path } => {
                 self.open_repository(path.as_deref(), ctx);
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenTabConfigRepoPicker { param_index } => {
-                self.open_repo_picker_for_tab_config_modal(*param_index, ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenTabConfigRepoPicker { param_index } => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            NewCodeFile => {
-                self.add_tab_for_new_code_file(ctx);
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             NewCodeFile => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            OpenNotebook { id } => self.open_notebook(
-                &NotebookSource::Existing(*id),
-                &OpenWarpDriveObjectSettings::default(),
-                ctx,
-                true,
-            ),
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             OpenNotebook { id } => {
                 log::warn!("This pane action is unavailable in the native terminal build");
@@ -27624,25 +16946,12 @@ impl TypedActionView for Workspace {
                 workflow_selection_source,
                 argument_override,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (
                     &argument_override,
                     &workflow,
                     &workflow_selection_source,
                     &workflow_source,
                 );
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    self.run_workflow_in_active_input(
-                        workflow,
-                        *workflow_source,
-                        *workflow_selection_source,
-                        argument_override.clone(),
-                        TerminalSessionFallbackBehavior::default(),
-                        ctx,
-                    )
-                }
             }
             RestoreOrNavigateToConversation {
                 pane_view_locator,
@@ -27651,7 +16960,6 @@ impl TypedActionView for Workspace {
                 terminal_view_id,
                 restore_layout,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (
                     &conversation_id,
                     &pane_view_locator,
@@ -27659,94 +16967,18 @@ impl TypedActionView for Workspace {
                     &terminal_view_id,
                     &window_id,
                 );
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.restore_or_navigate_to_conversation(
-                            *conversation_id,
-                            *window_id,
-                            *pane_view_locator,
-                            *terminal_view_id,
-                            *restore_layout,
-                            ctx,
-                        );
-                    }
-                }
             }
             OpenOrAttachAmbientAgentConversation {
                 session_id,
                 task_id,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&session_id, &task_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // An existing pane for this run is only reusable if it can host the live session.
-                        // A read-only pane (e.g. a conversation transcript viewer opened earlier for the
-                        // same run) must not be reused: focusing it would leave the user staring at a
-                        // non-interactive transcript instead of a writable terminal. In that case fall
-                        // through to opening a fresh shared-session tab.
-                        let existing_pane =
-                            self.find_pane_with_ambient_agent_conversation(*task_id, ctx);
-                        let mut attached_locator = None;
-                        if let Some((_, locator)) = existing_pane
-                            && let Some(pane_group) = self
-                                .get_pane_group_view_with_id(locator.pane_group_id)
-                                .cloned()
-                        {
-                            let attached = pane_group.update(ctx, |pane_group, ctx| {
-                                pane_group.attach_execution_session_to_ambient_pane(
-                                    locator.pane_id,
-                                    *session_id,
-                                    ctx,
-                                )
-                            });
-                            if attached {
-                                attached_locator = Some(locator);
-                            }
-                        }
-
-                        match attached_locator {
-                            Some(locator) => self.focus_pane(locator, ctx),
-                            // Attaching to a known ambient run: build the pane in ambient mode.
-                            None => {
-                                #[cfg(feature = "agent_runtime")]
-                                {
-                                    self.add_tab_for_joining_shared_session(*session_id, true, ctx)
-                                }
-                            }
-                        }
-                    }
-                }
             }
             OpenConversationTranscriptViewer {
                 conversation_id,
                 ambient_agent_task_id,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&ambient_agent_task_id, &conversation_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Check if there's already a terminal viewing this conversation's task.
-                        if let Some(task_id) = ambient_agent_task_id
-                            && let Some((_, locator)) =
-                                self.find_pane_with_ambient_agent_conversation(*task_id, ctx)
-                        {
-                            self.focus_pane(locator, ctx);
-                            return;
-                        }
-                        self.load_cloud_conversation_into_new_transcript_viewer(
-                            conversation_id.clone(),
-                            *ambient_agent_task_id,
-                            ctx,
-                        );
-                    }
-                }
             }
             ForkAIConversation {
                 conversation_id,
@@ -27757,7 +16989,6 @@ impl TypedActionView for Workspace {
                 initial_attachments,
                 destination,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (
                     &conversation_id,
                     &destination,
@@ -27767,189 +16998,34 @@ impl TypedActionView for Workspace {
                     &summarization_prompt,
                     &summarize_after_fork,
                 );
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.fork_ai_conversation(
-                            *conversation_id,
-                            *fork_from_exchange,
-                            *summarize_after_fork,
-                            summarization_prompt.clone(),
-                            initial_prompt.clone(),
-                            initial_attachments.clone(),
-                            *destination,
-                            ctx,
-                        );
-                    }
-                }
             }
-            #[cfg(not(target_family = "wasm"))]
             ContinueConversationLocally { conversation_id } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&conversation_id,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.fork_ai_conversation(
-                            *conversation_id,
-                            None,
-                            false,
-                            None,
-                            None,
-                            vec![],
-                            ForkedConversationDestination::SplitPane,
-                            ctx,
-                        );
-                    }
-                }
             }
-            #[cfg(not(target_family = "wasm"))]
-            ContinueThirdPartyConversationLocally { task_id, harness } => {
-                self.continue_third_party_conversation_locally(*task_id, *harness, ctx);
-            }
+            ContinueThirdPartyConversationLocally { .. } => {}
             SummarizeAIConversation {
                 prompt,
                 initial_prompt,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&initial_prompt, &prompt);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.summarize_active_ai_conversation(
-                            prompt.clone(),
-                            initial_prompt.clone(),
-                            ctx,
-                        );
-                    }
-                }
             }
-            InsertForkSlashCommand => {
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                            if let Some(terminal_view) = pane_group.active_session_view(ctx) {
-                                terminal_view.update(ctx, |terminal, ctx| {
-                                    #[cfg(target_family = "wasm")]
-                                    let command_name = commands::FORK.name;
-
-                                    #[cfg(not(target_family = "wasm"))]
-                                    let command_name = {
-                                        let is_cloud_agent_context = terminal
-                                            .is_ambient_agent_session(ctx)
-                                            || terminal
-                                                .input()
-                                                .as_ref(ctx)
-                                                .is_cloud_mode_input_v2_composing(ctx);
-                                        let conversation_id =
-                                            terminal.active_conversation_id(ctx).or_else(|| {
-                                                BlocklistAIHistoryModel::as_ref(ctx)
-                                                    .active_conversation(terminal.id())
-                                                    .map(|conv| conv.id())
-                                            });
-                                        fork_button_action(
-                                            conversation_id,
-                                            is_cloud_agent_context,
-                                            ctx,
-                                        )
-                                        .command_name
-                                    };
-
-                                    terminal.input().update(ctx, |input, ctx| {
-                                        input.replace_buffer_content(
-                                            &format!("{} ", command_name),
-                                            ctx,
-                                        );
-                                        ctx.focus_self();
-                                    });
-                                });
-                            }
-                        });
-                    }
-                }
-            }
-            #[cfg(feature = "agent_runtime")]
-            CreatePersonalAIPrompt => {
-                if let Some(personal_drive) = UserWorkspaces::as_ref(ctx).personal_drive(ctx) {
-                    let source = WorkflowOpenSource::New {
-                        title: None,
-                        content: None,
-                        owner: personal_drive,
-                        initial_folder_id: None,
-                        is_for_agent_mode: true,
-                    };
-                    self.open_workflow_in_pane(
-                        &source,
-                        &OpenWarpDriveObjectSettings::default(),
-                        WorkflowViewMode::Create,
-                        ctx,
-                    );
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
+            InsertForkSlashCommand => {}
             #[allow(unused_variables)]
             CreatePersonalAIPrompt => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "agent_runtime")]
-            CreateTeamAIPrompt => {
-                let team_uid = self.team_uid(ctx);
-                if let Some(team_uid) = team_uid {
-                    let source = WorkflowOpenSource::New {
-                        title: None,
-                        content: None,
-                        owner: Owner::Team { team_uid },
-                        initial_folder_id: None,
-                        is_for_agent_mode: true,
-                    };
-                    self.open_workflow_in_pane(
-                        &source,
-                        &OpenWarpDriveObjectSettings::default(),
-                        WorkflowViewMode::Create,
-                        ctx,
-                    );
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
             #[allow(unused_variables)]
             CreateTeamAIPrompt => {
                 log::warn!("This pane action is unavailable in the native terminal build");
             }
-            #[cfg(feature = "local_fs")]
             FileRenamed { old_path, new_path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&new_path, &old_path);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.rename_tabs_with_file_path(old_path, new_path, ctx);
-                    }
-                }
             }
-            #[cfg(feature = "local_fs")]
             FileDeleted { path } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&path,);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.close_tabs_with_file_path(path, ctx);
-                    }
-                }
             }
             #[cfg(debug_assertions)]
             OpenBuildPlanMigrationModal => {
-                // Force open the modal for debugging
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_build_plan_migration_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -27985,11 +17061,6 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             OpenOzLaunchModal => {
-                // Force open the Oz launch modal for debugging
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_oz_launch_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -28014,11 +17085,6 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             OpenOpenWarpLaunchModal => {
-                // Force open the OpenWarp launch modal for debugging
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_openwarp_launch_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -28047,18 +17113,10 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             OpenOrchestrationLaunchModal => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_orchestration_launch_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
             OpenAutoHandoffSleepModal => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.set_auto_handoff_sleep_modal_open(true, ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -28113,10 +17171,6 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             OpenAgentCliLaunchModal => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_agent_cli_launch_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -28142,10 +17196,6 @@ impl TypedActionView for Workspace {
             }
             #[cfg(debug_assertions)]
             OpenFreeAiRemovalModal => {
-                #[cfg(feature = "agent_runtime")]
-                OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.force_open_free_ai_removal_modal(ctx);
-                });
                 ctx.notify();
             }
             #[cfg(debug_assertions)]
@@ -28166,12 +17216,7 @@ impl TypedActionView for Workspace {
                     .first()
                     .map(|intro| intro.id)
                 {
-                    #[cfg(not(feature = "agent_runtime"))]
                     let _ = &id;
-                    #[cfg(feature = "agent_runtime")]
-                    OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                        model.force_open_feature_intro(id, ctx);
-                    });
                     ctx.notify();
                 }
             }
@@ -28253,36 +17298,6 @@ impl TypedActionView for Workspace {
                             Ok(Ok(output)) if output.status.success() => {
                                 ctx.open_file_path_in_explorer(Path::new(&output_path));
 
-                                #[cfg(feature = "crash_reporting")]
-                                if ChannelState::channel().is_dogfood() {
-                                    // For dogfood process samples, we raise a sentry warning with the sample attatched.
-                                    // We do this so that our performance bot can then read through the performance logs
-                                    // in sentry and write up a report of findings/possible optimizations.
-                                    if let Ok(sample_data) = fs::read(&output_path) {
-                                        let filename = Path::new(&output_path)
-                                            .file_name()
-                                            .map(|f| f.to_string_lossy().to_string())
-                                            .unwrap_or_else(|| "process_sample.txt".to_string());
-                                        let attachment = Attachment {
-                                            buffer: sample_data,
-                                            filename,
-                                            ty: Some(AttachmentType::Attachment),
-                                            ..Default::default()
-                                        };
-                                        sentry::with_scope(
-                                            |scope| {
-                                                scope.add_attachment(attachment);
-                                            },
-                                            || {
-                                                sentry::capture_message(
-                                                    "[FOR PERFORMANCE BOT] Dev took performance sample with results: ",
-                                                    sentry::Level::Warning,
-                                                )
-                                            },
-                                        );
-                                    }
-                                }
-
                                 format!("Process sample saved to {output_path}")
                             }
                             Ok(Ok(output)) => {
@@ -28296,7 +17311,8 @@ impl TypedActionView for Workspace {
                             }
                             Ok(Err(io_err)) => {
                                 report_error!(
-                                    anyhow::Error::new(io_err).context("Failed to run sample command")
+                                    anyhow::Error::new(io_err)
+                                        .context("Failed to run sample command")
                                 );
                                 "Failed to sample process (check logs)".to_string()
                             }
@@ -28354,31 +17370,7 @@ impl TypedActionView for Workspace {
                     report_if_error!(settings.show_hidden_files.toggle_and_save_value(ctx));
                 });
             }
-            OpenGlobalSearch => {
-                #[cfg(not(feature = "warp_lite"))]
-                if FeatureFlag::GlobalSearch.is_enabled()
-                    && *CodeSettings::as_ref(ctx).show_global_search
-                {
-                    if let Some(selected_text) = self.get_selected_text_from_focused_view(ctx)
-                        && let Some(global_search_view) = self
-                            .left_panel_view
-                            .as_ref(ctx)
-                            .active_global_search_view(ctx)
-                    {
-                        // If we detect selected text in the active pane, pre-populate the global search input
-                        global_search_view.update(ctx, |view, ctx| {
-                            view.set_initial_query(selected_text, ctx);
-                        });
-                    }
-
-                    self.open_left_panel_view(
-                        &LeftPanelAction::GlobalSearch {
-                            entry_focus: GlobalSearchEntryFocus::QueryEditor,
-                        },
-                        ctx,
-                    );
-                }
-            }
+            OpenGlobalSearch => {}
             ToggleConversationListView => {
                 if FeatureFlag::AgentViewConversationListView.is_enabled() {
                     let is_showing = self.left_panel_view.as_ref(ctx).active_view()
@@ -28400,135 +17392,20 @@ impl TypedActionView for Workspace {
                 exchange_id,
                 conversation_id,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&ai_block_view_id, &conversation_id, &exchange_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        self.show_rewind_confirmation_dialog(
-                            RewindDialogSource {
-                                ai_block_view_id: *ai_block_view_id,
-                                exchange_id: *exchange_id,
-                                conversation_id: *conversation_id,
-                            },
-                            ctx,
-                        );
-                    }
-                }
             }
             ExecuteRewindAIConversation {
                 ai_block_view_id,
                 exchange_id,
                 conversation_id,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&ai_block_view_id, &conversation_id, &exchange_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Extract the user query before the rewind to prefill the input
-                        let user_query = BlocklistAIHistoryModel::as_ref(ctx)
-                            .conversation(conversation_id)
-                            .and_then(|c| c.root_task_exchanges().find(|e| e.id == *exchange_id))
-                            .and_then(|e| query_for_rewind_prefill(&e.input));
-
-                        // Dispatch to the active terminal to execute the rewind
-                        if let Some(terminal_view) = self
-                            .active_tab_pane_group()
-                            .as_ref(ctx)
-                            .focused_session_view(ctx)
-                        {
-                            terminal_view.update(ctx, |terminal, ctx| {
-                                terminal.handle_action(
-                                    &TerminalAction::ExecuteRewindAIConversation {
-                                        ai_block_view_id: *ai_block_view_id,
-                                        exchange_id: *exchange_id,
-                                        conversation_id: *conversation_id,
-                                    },
-                                    ctx,
-                                );
-                            });
-                        }
-
-                        // Prefill the input after the rewind
-                        if let Some(query) = user_query {
-                            self.insert_in_input(&query, true, false, true, ctx);
-                        }
-                    }
-                }
             }
             ExecuteDeleteConversation {
                 conversation_id,
                 terminal_view_id,
             } => {
-                #[cfg(not(feature = "agent_runtime"))]
                 let _ = (&conversation_id, &terminal_view_id);
-
-                #[cfg(feature = "agent_runtime")]
-                {
-                    {
-                        // Exit agent view first if this conversation is currently expanded.
-                        // This must happen before updating BlocklistAIHistoryModel to avoid
-                        // circular model references.
-                        if let Some(controller) = ActiveAgentViewsModel::as_ref(ctx)
-                            .get_controller_for_conversation(*conversation_id, ctx)
-                        {
-                            let succesfully_exited_agent_view =
-                                controller.update(ctx, |controller, ctx| {
-                                    controller.exit_agent_view(ctx);
-                                    !controller.is_active()
-                                });
-
-                            if !succesfully_exited_agent_view {
-                                ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                            toast_stack.add_ephemeral_toast(
-                                DismissibleToast::error(
-                                    "Failed to delete conversation. Please exit the agent view and try again.".to_string(),
-                                ),
-                                window_id,
-                                ctx,
-                            );
-                        });
-                                return;
-                            }
-                        }
-
-                        conversation_utils::delete_conversation(
-                            *conversation_id,
-                            *terminal_view_id,
-                            ctx,
-                        );
-
-                        send_telemetry_from_ctx!(TelemetryEvent::ConversationListItemDeleted, ctx);
-                        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                            toast_stack.add_ephemeral_toast(
-                                DismissibleToast::success("Conversation deleted".to_string()),
-                                window_id,
-                                ctx,
-                            );
-                        });
-                    }
-                }
-            }
-            #[cfg(target_family = "wasm")]
-            ToggleConversationTranscriptDetailsPanel => {
-                let is_open = !self
-                    .current_workspace_state
-                    .is_transcript_details_panel_open;
-                self.current_workspace_state
-                    .is_transcript_details_panel_open = is_open;
-
-                self.transcript_info_button.update(ctx, |button, ctx| {
-                    button.set_active(is_open, ctx);
-                });
-
-                if is_open {
-                    self.update_transcript_details_panel_data(ctx);
-                }
-
-                ctx.notify();
             }
             OpenLightbox {
                 images,
@@ -28728,10 +17605,10 @@ impl View for Workspace {
             context.set.insert(flags::SHOW_CONVERSATION_HISTORY);
         }
 
-        if !cfg!(feature = "warp_lite") && *CodeSettings::as_ref(app).show_project_explorer {
+        if !true && *CodeSettings::as_ref(app).show_project_explorer {
             context.set.insert(flags::SHOW_PROJECT_EXPLORER);
         }
-        if !cfg!(feature = "warp_lite") && *CodeSettings::as_ref(app).show_global_search {
+        if !true && *CodeSettings::as_ref(app).show_global_search {
             context.set.insert(flags::SHOW_GLOBAL_SEARCH);
         }
         if *CodeSettings::as_ref(app).show_hidden_files {
@@ -28813,24 +17690,6 @@ impl View for Workspace {
             if terminal_view.is_long_running() {
                 context.set.insert("LongRunningCommand");
             }
-
-            #[cfg(feature = "agent_runtime")]
-            if FeatureFlag::AgentView.is_enabled() {
-                let agent_view_state = terminal_view
-                    .agent_view_controller()
-                    .as_ref(app)
-                    .agent_view_state();
-                if agent_view_state.is_fullscreen() {
-                    context.set.insert(flags::ACTIVE_AGENT_VIEW);
-                } else if agent_view_state.is_inline() {
-                    context.set.insert(flags::ACTIVE_INLINE_AGENT_VIEW);
-                }
-            }
-        }
-
-        #[cfg(target_family = "wasm")]
-        if self.is_conversation_transcript_viewer_focused(app) {
-            context.set.insert("Workspace_CloudConversationWebViewer");
         }
 
         context
@@ -28843,13 +17702,7 @@ impl View for Workspace {
 
         // For WASM simplified tab bar views (Warp Drive objects, shared sessions, conversation transcripts),
         // we render the tab bar outside of panels so that the details panel only affects content below the tab bar.
-        cfg_if::cfg_if! {
-            if #[cfg(target_family = "wasm")] {
-                let use_simplified_wasm_tab_bar = self.get_simplified_wasm_tab_bar_content(app).is_some();
-            } else {
-                let use_simplified_wasm_tab_bar = false;
-            }
-        }
+        let use_simplified_wasm_tab_bar = false;
 
         let panels = if use_simplified_wasm_tab_bar {
             // For the simplified WASM tab bar, we want to render the tab bar on top of all other content
@@ -28879,52 +17732,6 @@ impl View for Workspace {
                 .finish()
         };
         let mut stack = Stack::new();
-
-        #[cfg(target_family = "wasm")]
-        {
-            let pane_group = self.active_tab_pane_group().as_ref(app);
-            if warpui::platform::wasm::is_mobile_device() && pane_group.left_panel_open {
-                let scrim = Rect::new()
-                    .with_background(Fill::Solid(ColorU::new(
-                        0,
-                        0,
-                        0,
-                        MOBILE_OVERLAY_SCRIM_ALPHA,
-                    )))
-                    .finish();
-                let clickable_scrim = EventHandler::new(scrim)
-                    .on_left_mouse_down(|ctx, _, _| {
-                        ctx.dispatch_typed_action(WorkspaceAction::ToggleLeftPanel);
-                        DispatchEventResult::StopPropagation
-                    })
-                    .finish();
-                stack.add_positioned_overlay_child(
-                    Percentage::width(1.0 - MOBILE_OVERLAY_PANEL_WIDTH_RATIO, clickable_scrim)
-                        .finish(),
-                    OffsetPositioning::offset_from_save_position_element(
-                        TAB_BAR_POSITION_ID,
-                        vec2f(0., 0.),
-                        PositionedElementOffsetBounds::WindowBySize,
-                        PositionedElementAnchor::BottomRight,
-                        ChildAnchor::TopRight,
-                    ),
-                );
-
-                let panel_content = Container::new(ChildView::new(&self.left_panel_view).finish())
-                    .with_background(appearance.theme().surface_1())
-                    .finish();
-                stack.add_positioned_overlay_child(
-                    Percentage::width(MOBILE_OVERLAY_PANEL_WIDTH_RATIO, panel_content).finish(),
-                    OffsetPositioning::offset_from_save_position_element(
-                        TAB_BAR_POSITION_ID,
-                        vec2f(0., 0.),
-                        PositionedElementOffsetBounds::WindowBySize,
-                        PositionedElementAnchor::BottomLeft,
-                        ChildAnchor::TopLeft,
-                    ),
-                );
-            }
-        }
 
         stack.add_child(
             Container::new(panels)
@@ -28980,55 +17787,6 @@ impl View for Workspace {
                     bounds,
                     parent_anchor,
                     child_anchor,
-                ),
-            );
-        }
-
-        // Transcript details panel overlay (right side, mobile only)
-        #[cfg(target_family = "wasm")]
-        if warpui::platform::wasm::is_mobile_device()
-            && self
-                .current_workspace_state
-                .is_transcript_details_panel_open
-        {
-            // Dimming scrim on the left (10% width); tapping closes the panel
-            let scrim = Rect::new()
-                .with_background(Fill::Solid(ColorU::new(
-                    0,
-                    0,
-                    0,
-                    MOBILE_OVERLAY_SCRIM_ALPHA,
-                )))
-                .finish();
-            let clickable_scrim = EventHandler::new(scrim)
-                .on_left_mouse_down(|ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        WorkspaceAction::ToggleConversationTranscriptDetailsPanel,
-                    );
-                    DispatchEventResult::StopPropagation
-                })
-                .finish();
-            stack.add_positioned_overlay_child(
-                Percentage::width(1.0 - MOBILE_OVERLAY_PANEL_WIDTH_RATIO, clickable_scrim).finish(),
-                OffsetPositioning::offset_from_save_position_element(
-                    TAB_BAR_POSITION_ID,
-                    vec2f(0., 0.),
-                    PositionedElementOffsetBounds::WindowBySize,
-                    PositionedElementAnchor::BottomLeft,
-                    ChildAnchor::TopLeft,
-                ),
-            );
-
-            // Details panel overlay (90% width, positioned on the right)
-            let panel_content = ChildView::new(&self.transcript_details_panel).finish();
-            stack.add_positioned_overlay_child(
-                Percentage::width(MOBILE_OVERLAY_PANEL_WIDTH_RATIO, panel_content).finish(),
-                OffsetPositioning::offset_from_save_position_element(
-                    TAB_BAR_POSITION_ID,
-                    vec2f(0., 0.),
-                    PositionedElementOffsetBounds::WindowBySize,
-                    PositionedElementAnchor::BottomRight,
-                    ChildAnchor::TopRight,
                 ),
             );
         }
@@ -29477,51 +18235,12 @@ impl View for Workspace {
             stack.add_child(ChildView::new(&self.ctrl_tab_palette).finish());
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_require_login_modal_open {
-                stack.add_child(ChildView::new(&self.require_login_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_auth_override_modal_open {
-                stack.add_child(ChildView::new(&self.auth_override_warning_modal).finish());
-            }
-        }
-
         if self.current_workspace_state.is_theme_creator_modal_open {
             stack.add_child(ChildView::new(&self.theme_creator_modal).finish());
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_import_modal_open {
-                stack.add_child(ChildView::new(&self.import_modal).finish());
-            }
-        }
-
         if self.current_workspace_state.is_theme_deletion_modal_open {
             stack.add_child(ChildView::new(&self.theme_deletion_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_shared_objects_creation_denied_modal_open
-            {
-                stack
-                    .add_child(ChildView::new(&self.shared_objects_creation_denied_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_reward_modal_open {
-                stack.add_child(Clipped::new(ChildView::new(&self.reward_modal).finish()).finish());
-            }
         }
 
         if self.launch_config_save_modal.is_open() {
@@ -29572,101 +18291,8 @@ impl View for Workspace {
             }
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.new_worktree_modal.is_open() {
-                stack.add_child(self.new_worktree_modal.render());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.workflow_modal.as_ref(app).is_open() {
-                stack.add_child(ChildView::new(&self.workflow_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_prompt_editor_open {
-                stack.add_child(ChildView::new(&self.prompt_editor_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if FeatureFlag::AgentToolbarEditor.is_enabled()
-                && self.current_workspace_state.is_agent_toolbar_editor_open
-            {
-                stack.add_child(ChildView::new(&self.agent_toolbar_editor_modal).finish());
-            }
-        }
-
         if self.current_workspace_state.is_header_toolbar_editor_open {
             stack.add_child(ChildView::new(&self.header_toolbar_editor_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_suggested_agent_mode_workflow_modal_open
-            {
-                stack.add_child(ChildView::new(&self.suggested_agent_mode_workflow_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_suggested_rule_modal_open {
-                stack.add_child(ChildView::new(&self.suggested_rule_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        let one_time_modal_model = OneTimeModalModel::as_ref(app);
-        #[cfg(feature = "agent_runtime")]
-        let should_show_modal = one_time_modal_model.target_window_id() == Some(self.window_id);
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_oz_launch_modal_open() {
-            stack.add_child(ChildView::new(&self.oz_launch_modal.view).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_openwarp_launch_modal_open() {
-            stack.add_child(ChildView::new(&self.openwarp_launch_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_orchestration_launch_modal_open() {
-            stack.add_child(ChildView::new(&self.orchestration_launch_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_agent_cli_launch_modal_open() {
-            stack.add_child(ChildView::new(&self.agent_cli_launch_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_auto_handoff_sleep_modal_open() {
-            stack.add_child(ChildView::new(&self.auto_handoff_sleep_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_free_ai_removal_modal_open() {
-            stack.add_child(ChildView::new(&self.free_ai_removal_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_prompt_suggestions_unavailable_modal_open
-            {
-                stack
-                    .add_child(ChildView::new(&self.prompt_suggestions_unavailable_modal).finish());
-            }
         }
 
         if let Some(hoa_flow) = &self.hoa_onboarding_flow {
@@ -29785,58 +18411,11 @@ impl View for Workspace {
             }
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_enable_auto_reload_modal_open
-            {
-                stack.add_child(ChildView::new(&self.enable_auto_reload_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        if should_show_modal && one_time_modal_model.is_build_plan_migration_modal_open() {
-            stack.add_child(ChildView::new(&self.build_plan_migration_modal).finish());
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_codex_modal_open {
-                stack.add_child(ChildView::new(&self.codex_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if FeatureFlag::CloudMode.is_enabled()
-                && self
-                    .current_workspace_state
-                    .is_cloud_agent_capacity_modal_open
-            {
-                stack.add_child(ChildView::new(&self.cloud_agent_capacity_modal).finish());
-            }
-        }
-
         if let Some(lightbox_view) = &self.lightbox_view {
             stack.add_child(ChildView::new(lightbox_view).finish());
         }
 
-        #[cfg(feature = "agent_runtime")]
-        {
-            if let Some(handoff_modal) = &self.handoff_environment_creation_modal {
-                stack.add_child(ChildView::new(handoff_modal).finish());
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if let Some(create_auth_secret_modal) = &self.create_auth_secret_modal {
-                stack.add_child(ChildView::new(create_auth_secret_modal).finish());
-            }
-        }
-
-        if (cfg!(feature = "warp_lite")
+        if (true
             || (FeatureFlag::CreatingSharedSessions.is_enabled()
                 && ContextFlag::CreateSharedSession.is_enabled()))
             && self
@@ -29852,42 +18431,6 @@ impl View for Workspace {
                     ChildAnchor::Center,
                 ),
             );
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_rewind_confirmation_dialog_open
-            {
-                stack.add_positioned_overlay_child(
-                    ChildView::new(&self.rewind_confirmation_dialog).finish(),
-                    OffsetPositioning::offset_from_parent(
-                        Vector2F::zero(),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::Center,
-                        ChildAnchor::Center,
-                    ),
-                );
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self
-                .current_workspace_state
-                .is_delete_conversation_confirmation_dialog_open
-            {
-                stack.add_positioned_overlay_child(
-                    ChildView::new(&self.delete_conversation_confirmation_dialog).finish(),
-                    OffsetPositioning::offset_from_parent(
-                        Vector2F::zero(),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::Center,
-                        ChildAnchor::Center,
-                    ),
-                );
-            }
         }
 
         if self.current_workspace_state.is_native_quit_modal_open {
@@ -29928,55 +18471,6 @@ impl View for Workspace {
                     ChildAnchor::TopRight,
                 ),
             );
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if self.current_workspace_state.is_notification_mailbox_open
-                && let Some(view) = &self.notification_mailbox_view
-            {
-                let mailbox_on_left = Self::is_mailbox_on_left(
-                    &TabSettings::as_ref(app).header_toolbar_chip_selection,
-                );
-                let (anchor, child_anchor) = if mailbox_on_left {
-                    (PositionedElementAnchor::BottomLeft, ChildAnchor::TopLeft)
-                } else {
-                    (PositionedElementAnchor::BottomRight, ChildAnchor::TopRight)
-                };
-                stack.add_positioned_overlay_child(
-                    ChildView::new(view).finish(),
-                    OffsetPositioning::offset_from_save_position_element(
-                        NOTIFICATIONS_MAILBOX_POSITION_ID,
-                        Vector2F::zero(),
-                        PositionedElementOffsetBounds::WindowByPosition,
-                        anchor,
-                        child_anchor,
-                    ),
-                );
-            }
-        }
-
-        #[cfg(feature = "agent_runtime")]
-        {
-            if !FeatureFlag::AgentMode.is_enabled()
-                && AISettings::as_ref(app).is_any_ai_enabled(app)
-                && self.should_show_ai_assistant_warm_welcome
-                && !self.current_workspace_state.is_changelog_modal_open
-                && !self.current_workspace_state.is_resource_center_open
-                && !self.current_workspace_state.is_ai_assistant_panel_open
-                && tab_bar_mode.has_tab_bar()
-            {
-                stack.add_positioned_child(
-                    self.render_ai_assistant_warm_welcome(appearance),
-                    OffsetPositioning::offset_from_save_position_element(
-                        AI_ASSISTANT_BUTTON_ID,
-                        vec2f(0., 10.),
-                        PositionedElementOffsetBounds::Unbounded,
-                        PositionedElementAnchor::BottomRight,
-                        ChildAnchor::TopRight,
-                    ),
-                );
-            }
         }
 
         // Cross-window ghost drag: floating chip that follows the cursor in the target window.
@@ -30047,79 +18541,11 @@ impl View for Workspace {
             self.global_toast_positioning(),
         );
 
-        // Render agent toast stack (for agent-related notifications) if popup is not open
-        #[cfg(feature = "agent_runtime")]
-        {
-            if FeatureFlag::HOANotifications.is_enabled()
-                && *AISettings::as_ref(app).show_agent_notifications
-            {
-                if !self.current_workspace_state.is_notification_mailbox_open
-                    && let Some(stack_view) = &self.notification_toast_stack
-                {
-                    let mailbox_on_left = Self::is_mailbox_on_left(
-                        &TabSettings::as_ref(app).header_toolbar_chip_selection,
-                    );
-                    let (anchor, child_anchor, offset_x) = if mailbox_on_left {
-                        (
-                            PositionedElementAnchor::BottomLeft,
-                            ChildAnchor::TopLeft,
-                            WORKSPACE_PADDING,
-                        )
-                    } else {
-                        (
-                            PositionedElementAnchor::BottomRight,
-                            ChildAnchor::TopRight,
-                            -WORKSPACE_PADDING,
-                        )
-                    };
-                    stack.add_positioned_overlay_child(
-                        ChildView::new(stack_view).finish(),
-                        OffsetPositioning::offset_from_save_position_element(
-                            TAB_BAR_POSITION_ID,
-                            vec2f(offset_x, 4.),
-                            PositionedElementOffsetBounds::WindowByPosition,
-                            anchor,
-                            child_anchor,
-                        ),
-                    );
-                }
-            } else if !self.current_workspace_state.is_agent_management_popup_open {
-                stack.add_positioned_overlay_child(
-                    ChildView::new(&self.agent_toast_stack).finish(),
-                    self.agent_toast_positioning(),
-                );
-            }
-        }
-
         // Feature-intro popover: a non-blocking bottom-right card anchored just above
         // the input box (or the window corner when there is no input). Pinned to
         // the tab that first received it so it does not follow tab switches.
         // Added before the changelog chip below so the chip renders above it.
         let show_feature_intro = self.is_feature_intro_visible_on_active_tab(app);
-        #[cfg(feature = "agent_runtime")]
-        {
-            if show_feature_intro {
-                let positioning = match &input_position_id {
-                    Some(input_position_id) => {
-                        self.update_toast_positioning(input_position_id.clone(), app)
-                    }
-                    None => OffsetPositioning::offset_from_parent(
-                        vec2f(-16., -16.),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::BottomRight,
-                        ChildAnchor::BottomRight,
-                    ),
-                };
-                stack.add_positioned_overlay_child(
-                    SavePosition::new(
-                        ChildView::new(&self.feature_intro_modal).finish(),
-                        FEATURE_INTRO_MODAL_POSITION_ID,
-                    )
-                    .finish(),
-                    positioning,
-                );
-            }
-        }
 
         if let Some(input_position_id) = input_position_id
             && FeatureFlag::AvatarInTabBar.is_enabled()
@@ -30135,19 +18561,6 @@ impl View for Workspace {
             stack.add_positioned_overlay_child(
                 ChildView::new(&self.update_toast_stack).finish(),
                 positioning,
-            );
-        }
-
-        #[cfg(target_family = "wasm")]
-        if self.show_wasm_nux_dialog {
-            stack.add_positioned_overlay_child(
-                ChildView::new(&self.wasm_nux_dialog).finish(),
-                OffsetPositioning::offset_from_parent(
-                    vec2f(-10., 67.),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::TopRight,
-                    ChildAnchor::TopRight,
-                ),
             );
         }
 

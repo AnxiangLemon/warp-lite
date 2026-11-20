@@ -3,20 +3,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pathfinder_geometry::vector::vec2f;
-#[cfg(not(target_family = "wasm"))]
 use remote_server::manager::RemoteServerManager;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::icons::ICON_DIMENSIONS;
 use warp_editor::model::CoreEditorModel;
-#[cfg(feature = "local_fs")]
 use warp_files::{FileModel, FileModelEvent};
-#[cfg(feature = "local_fs")]
 use warp_util::file::FileId;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::user_friendly_path;
 use warp_util::remote_path::RemotePath;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
-#[cfg(feature = "local_fs")]
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::{
     Align, Container, CrossAxisAlignment, DispatchEventResult, Empty, EventHandler, Flex,
@@ -38,7 +34,6 @@ use super::link::{NotebookLinks, SessionSource};
 use super::telemetry::NotebookTelemetryAction;
 use super::{NotebookLocation, styles};
 use crate::appearance::Appearance;
-#[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::editor::InteractionState;
 use crate::menu::{MenuItem, MenuItemFields};
@@ -55,13 +50,11 @@ use crate::server::telemetry::{NotebookActionEvent, NotebookTelemetryMetadata, T
 use crate::settings::FontSettings;
 use crate::terminal::model::session::Session;
 use crate::ui_components::icons::Icon;
-#[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::FileTarget;
 // `renders_in_warp_notebook_viewer` is only consumed by non-wasm views
 // (`code::view` resolves to `view.rs` off-wasm and to `wasm.rs` on-wasm, and the
 // tooltips helper is `local_fs`-gated). Gate the re-export to match, otherwise it
 // is flagged as an unused import on the wasm build where those consumers are absent.
-#[cfg(not(target_family = "wasm"))]
 pub use crate::util::openable_file_type::renders_in_warp_notebook_viewer;
 pub use crate::util::openable_file_type::{is_jupyter_notebook_file, is_markdown_file};
 use crate::view_components::{MarkdownToggleEvent, MarkdownToggleView};
@@ -85,7 +78,6 @@ pub struct FileNotebookView {
     retry_button_mouse_state: MouseStateHandle,
     file_state: FileState,
     /// File watcher id for the currently opened file, if any.
-    #[cfg(feature = "local_fs")]
     file_id: Option<FileId>,
     pane_configuration: ModelHandle<PaneConfiguration>,
     focus_handle: Option<PaneFocusHandle>,
@@ -95,7 +87,6 @@ pub struct FileNotebookView {
     markdown_display_mode: MarkdownDisplayMode,
     display_mode_segmented_control: ViewHandle<MarkdownToggleView>,
     /// Set when the file was opened from a CodePane, and restored on a raw/rendered toggle.
-    #[cfg(feature = "local_fs")]
     code_source: Option<CodeSource>,
     /// Persistent hover state for the header title tooltip.
     header_title_mouse_state: MouseStateHandle,
@@ -110,7 +101,6 @@ pub enum FileNotebookEvent {
     TitleUpdated,
     FileLoaded,
     Pane(PaneEvent),
-    #[cfg(feature = "local_fs")]
     OpenFileWithTarget {
         path: PathBuf,
         target: FileTarget,
@@ -130,11 +120,8 @@ pub enum FileNotebookAction {
     Close,
     FocusTerminalInput,
     ReloadFile,
-    #[cfg(feature = "local_fs")]
     CopyFilePath,
-    #[cfg(feature = "local_fs")]
     OpenInEditor,
-    #[cfg(feature = "local_fs")]
     OpenAsCode,
     ContextMenu(ContextMenuAction),
     ToggleMarkdownDisplayMode(MarkdownDisplayMode),
@@ -282,7 +269,6 @@ impl FileNotebookView {
             editor,
             file_state: FileState::NoFile,
             retry_button_mouse_state: Default::default(),
-            #[cfg(feature = "local_fs")]
             file_id: None,
             pane_configuration,
             focus_handle: None,
@@ -291,18 +277,15 @@ impl FileNotebookView {
             view_position_id,
             markdown_display_mode: MarkdownDisplayMode::Rendered,
             display_mode_segmented_control,
-            #[cfg(feature = "local_fs")]
             code_source: None,
             header_title_mouse_state: Default::default(),
         }
     }
 
-    #[cfg(feature = "local_fs")]
     pub fn set_code_source(&mut self, source: Option<CodeSource>) {
         self.code_source = source;
     }
 
-    #[cfg(feature = "local_fs")]
     pub fn code_source(&self) -> Option<&CodeSource> {
         self.code_source.as_ref()
     }
@@ -344,7 +327,6 @@ impl FileNotebookView {
         });
     }
 
-    #[cfg(feature = "local_fs")]
     fn open_telemetry_metadata(&self, ctx: &ViewContext<Self>) -> NotebookTelemetryMetadata {
         NotebookTelemetryMetadata::new(None, None, NotebookLocation::LocalFile, None)
             .with_markdown_table_count(
@@ -426,7 +408,6 @@ impl FileNotebookView {
             session: session.clone(),
         });
 
-        #[cfg(feature = "local_fs")]
         {
             if let Some(prev_id) = self.file_id.take() {
                 FileModel::handle(ctx).update(ctx, |m, ctx| {
@@ -493,20 +474,6 @@ impl FileNotebookView {
                 },
             );
         }
-
-        #[cfg(not(feature = "local_fs"))]
-        {
-            // WASM builds should never call `open_local`, so we should never get here!
-            safe_warn!(
-                safe: ("Local filesystem access is not available in this build"),
-                full: ("Local filesystem access is not available in this build (feature \"local_fs\" disabled)")
-            );
-            self.file_state = FileState::Error(SourceFile::FileBased {
-                path: LocalOrRemotePath::Local(local_path),
-                session,
-            });
-            ctx.notify();
-        }
     }
 
     /// Open static Markdown as a file pane.
@@ -516,7 +483,6 @@ impl FileNotebookView {
         content: &str,
         ctx: &mut ViewContext<Self>,
     ) {
-        #[cfg(feature = "local_fs")]
         {
             if let Some(prev_id) = self.file_id.take() {
                 FileModel::handle(ctx).update(ctx, |m, ctx| m.unsubscribe(prev_id, ctx));
@@ -662,7 +628,6 @@ impl FileNotebookView {
         );
     }
 
-    #[cfg(feature = "local_fs")]
     fn open_as_code(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(path) = self.file_state.path().cloned() {
             ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
@@ -918,7 +883,6 @@ impl FileNotebookView {
 
     /// Returns `true` when this notebook is backed by a remote file whose
     /// host no longer has any connected session.
-    #[cfg(not(target_family = "wasm"))]
     fn is_remote_disconnected(&self, app: &AppContext) -> bool {
         let Some(LocalOrRemotePath::Remote(remote_path)) = self.file_state.path() else {
             return false;
@@ -936,7 +900,6 @@ impl FileNotebookView {
             FileState::Loaded(_) => ChildView::new(&self.editor).finish(),
         };
 
-        #[cfg(not(target_family = "wasm"))]
         if matches!(self.file_state, FileState::Loaded(_)) && self.is_remote_disconnected(_app) {
             let banner =
                 crate::code::local_code_editor::render_remote_disconnected_banner(appearance);
@@ -1014,14 +977,12 @@ impl TypedActionView for FileNotebookView {
                 ctx.emit(FileNotebookEvent::Pane(PaneEvent::FocusActiveSession))
             }
             FileNotebookAction::ReloadFile => self.reload_file(ctx),
-            #[cfg(feature = "local_fs")]
             FileNotebookAction::CopyFilePath => {
                 if let Some(path) = self.file_state.path() {
                     ctx.clipboard()
                         .write(ClipboardContent::plain_text(path.display_path()));
                 }
             }
-            #[cfg(feature = "local_fs")]
             FileNotebookAction::OpenInEditor => {
                 if self.is_jupyter_notebook_file() {
                     self.open_as_code(ctx);
@@ -1043,7 +1004,6 @@ impl TypedActionView for FileNotebookView {
                     }));
                 }
             }
-            #[cfg(feature = "local_fs")]
             FileNotebookAction::OpenAsCode => self.open_as_code(ctx),
             FileNotebookAction::ContextMenu(action) => {
                 if matches!(action, ContextMenuAction::Open(_)) {
@@ -1066,14 +1026,11 @@ impl TypedActionView for FileNotebookView {
                         self.update_editor_display_mode(ctx);
                     }
                     MarkdownDisplayMode::Raw => {
-                        #[cfg(feature = "local_fs")]
-                        {
-                            if let Some(path) = self.file_state.path().cloned() {
-                                ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
-                                    path,
-                                    source: self.code_source.clone(),
-                                }));
-                            }
+                        if let Some(path) = self.file_state.path().cloned() {
+                            ctx.emit(FileNotebookEvent::Pane(PaneEvent::ReplaceWithCodePane {
+                                path,
+                                source: self.code_source.clone(),
+                            }));
                         }
                     }
                 }
@@ -1125,7 +1082,6 @@ impl BackingView for FileNotebookView {
                     .into_item(),
             );
 
-            #[cfg(feature = "local_fs")]
             {
                 // The markdown rendered/raw toggle is always visible in the pane header, so it is
                 // not duplicated here. "Open in editor" stays available for local files.
@@ -1146,7 +1102,6 @@ impl BackingView for FileNotebookView {
     }
 
     fn close(&mut self, ctx: &mut ViewContext<Self>) {
-        #[cfg(feature = "local_fs")]
         {
             // Unsubscribe from the file watcher before closing.
             if let Some(prev_id) = self.file_id.take() {

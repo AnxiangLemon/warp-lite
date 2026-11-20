@@ -216,7 +216,3 @@ impl Entity for RemoteAgentContext {
 }
 
 impl SingletonEntity for RemoteAgentContext {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "remote_agent_context_tests.rs"]
-mod tests;

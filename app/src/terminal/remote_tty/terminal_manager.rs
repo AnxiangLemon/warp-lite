@@ -40,7 +40,7 @@ pub struct TerminalManager {
 
     _view: ViewHandle<TerminalView>,
 }
-#[cfg_attr(not(feature = "remote_tty"), allow(dead_code))]
+#[allow(dead_code)]
 pub struct TerminalManagerInit {
     pub(crate) manager: ModelHandle<Box<dyn TerminalManagerTrait>>,
     pub(crate) view: ViewHandle<TerminalView>,

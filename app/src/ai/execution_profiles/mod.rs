@@ -93,12 +93,10 @@ pub fn resolve_cloud_agent_computer_use_state(ctx: &AppContext) -> CloudAgentCom
 
 // Eval builds always use the hard-coded eval profile, so every caller of these helpers is
 // compiled out there (see `AIExecutionProfilesModel::new` and `migrate_settings_profiles`).
-#[cfg(not(feature = "agent_mode_evals"))]
 pub fn create_default_from_legacy_settings(app: &AppContext) -> AIExecutionProfile {
     create_default_from_legacy_settings_with_profile(AIExecutionProfile::default(), app)
 }
 
-#[cfg(not(feature = "agent_mode_evals"))]
 fn create_default_for_tui_from_legacy_settings(app: &AppContext) -> AIExecutionProfile {
     create_default_from_legacy_settings_with_profile(
         AIExecutionProfile::default_profile_for_tui(),
@@ -106,7 +104,6 @@ fn create_default_for_tui_from_legacy_settings(app: &AppContext) -> AIExecutionP
     )
 }
 
-#[cfg(not(feature = "agent_mode_evals"))]
 fn create_default_from_legacy_settings_with_profile(
     default_profile: AIExecutionProfile,
     app: &AppContext,

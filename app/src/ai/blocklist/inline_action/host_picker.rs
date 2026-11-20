@@ -570,7 +570,3 @@ impl View for HostPicker {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "host_picker_tests.rs"]
-mod tests;

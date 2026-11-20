@@ -17,8 +17,6 @@ use std::str::FromStr;
 
 use anyhow::Result;
 pub use block_onboarding_layer::BLOCK_ONBOARDING_LAYER;
-#[cfg(feature = "agent_runtime")]
-pub use block_onboarding_layer::BlockOnboarding;
 use dashmap::DashMap;
 pub use improved_palette_search_layer::{IMPROVED_PALETTE_SEARCH_LAYER, ImprovedPaletteSearch};
 use lazy_static::lazy_static;
@@ -29,8 +27,6 @@ use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::auth_state::AuthStateProvider;
 use crate::channel::{Channel, ChannelState};
-#[cfg(feature = "cloud_services")]
-use crate::send_telemetry_sync_from_app_ctx;
 
 /// Number of buckets we are using to partition user traffic. The largest valid
 /// bucket index is NUM_BUCKETS - 1.
@@ -333,32 +329,12 @@ pub trait Experiment<T: Experiment<T>>: FromStr {
         if assigned_group.is_none() {
             let anonymous_id = AuthStateProvider::as_ref(ctx).get().anonymous_id();
             assigned_group = Self::layer().get_assigned_group(&anonymous_id);
-
-            #[cfg(feature = "cloud_services")]
-            if let Some(group) = assigned_group.as_ref() {
-                let group_assignment = group.variant();
-                // Send synchronously since this we rely on this event to collect experiment data.
-                send_telemetry_sync_from_app_ctx!(
-                    crate::server::telemetry::TelemetryEvent::ExperimentTriggered {
-                        experiment: Self::name(),
-                        layer: Self::layer().name(),
-                        group_assignment,
-                    },
-                    ctx
-                );
-            }
         }
 
         // If the user is in a group for this experiment, cache the result of
         // the work above and do any one-time accounting.
         if let Some(group) = assigned_group.as_ref() {
             GROUP_ASSIGNMENTS.insert(Self::name(), group.variant());
-
-            #[cfg(feature = "crash_reporting")]
-            {
-                let tag_name = format!("warp.experiments.{}", Self::name());
-                crate::crash_reporting::set_tag(&tag_name, group.variant());
-            }
         }
 
         assigned_group

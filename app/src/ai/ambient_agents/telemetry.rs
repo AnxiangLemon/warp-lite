@@ -23,9 +23,8 @@ pub enum CloudModeEntryPoint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HandoffSurface {
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     Gui,
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
+    #[allow(dead_code)]
     Tui,
 }
 
@@ -47,7 +46,6 @@ pub enum HandoffEntryPoint {
 /// Describes which synthetic-input path drives an empty-prompt handoff.
 /// Captured at handoff initiation so telemetry reflects the intended path
 /// regardless of whether the snapshot derivation later produces content.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum HandoffInjectionPath {
@@ -92,7 +90,6 @@ pub enum CloudAgentTelemetryEvent {
         environment_id: Option<ServerId>,
     },
     /// Docker image was successfully suggested for an environment.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     ImageSuggested {
         /// The suggested Docker image string.
         image: String,
@@ -100,7 +97,6 @@ pub enum CloudAgentTelemetryEvent {
         needs_custom_image: bool,
     },
     /// Docker image suggestion failed.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     ImageSuggestionFailed {
         /// Error message describing why the suggestion failed.
         error: String,
@@ -115,7 +111,6 @@ pub enum CloudAgentTelemetryEvent {
         error: String,
     },
     /// User initiated a local-to-cloud handoff.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     HandoffInitiated {
         /// How the handoff was triggered.
         entry_point: HandoffEntryPoint,
@@ -135,7 +130,6 @@ pub enum CloudAgentTelemetryEvent {
     /// Fires once per handoff after `derive_touched_workspace` completes.
     /// Pair with `HandoffInitiated` on the same run to learn whether the
     /// `SnapshotRehydration` injection path actually carried snapshot content.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     HandoffSnapshotPrepared {
         /// True when the derived `TouchedWorkspace` had at least one repo or
         /// orphan file. Reports what the snapshot pipeline produced; the upload
@@ -143,13 +137,10 @@ pub enum CloudAgentTelemetryEvent {
         derived_workspace_had_content: bool,
     },
     /// The auto-handoff sleep discoverability prompt was surfaced on wake.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     SleepPromptShown,
     /// User clicked "Enable" on the auto-handoff sleep prompt.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     SleepPromptEnabled,
     /// User clicked "Dismiss" on the auto-handoff sleep prompt.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     SleepPromptDismissed,
 }
 

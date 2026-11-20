@@ -3,17 +3,14 @@
 //! This module owns frontend-neutral request construction and startup issue semantics;
 //! frontend-specific callers remain responsible for lifecycle state and presentation.
 use std::path::{Path, PathBuf};
-#[cfg(not(target_family = "wasm"))]
 use std::str::FromStr;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use prost::Message as _;
 use warp_cli::agent::Harness;
-#[cfg(not(target_family = "wasm"))]
 use warp_cli::skill::SkillSpec;
 use warp_multi_agent_api as multi_agent_api;
-#[cfg(not(target_family = "wasm"))]
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{AppContext, SingletonEntity as _};
 
@@ -26,9 +23,7 @@ use crate::ai::ambient_agents::{
     OUT_OF_CREDITS_TASK_FAILURE_MESSAGE, SERVER_OVERLOADED_TASK_FAILURE_MESSAGE, github_auth_url,
 };
 use crate::ai::blocklist::StartAgentRequest;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::skills::resolve_skill_spec;
-use crate::ai::skills::{SkillManager, SkillReference};
+use crate::ai::skills::{SkillManager, SkillReference, resolve_skill_spec};
 use crate::server::server_api::ai::{AgentConfigSnapshot, SpawnAgentRequest};
 use crate::server::server_api::{AIApiError, ClientError, CloudAgentCapacityError};
 use crate::settings::PrivacySettings;
@@ -66,7 +61,6 @@ impl RemoteChildLaunchConfig {
 /// ids, remote paths, and active/absolute local paths stay on the fast path:
 /// `resolve_skill_spec` only resolves repo-qualified specs off the local
 /// filesystem and does not honor bundled-skill activation.
-#[cfg(not(target_family = "wasm"))]
 fn resolve_repo_qualified_skill(
     reference: &SkillReference,
     working_dir: &Path,
@@ -85,17 +79,8 @@ fn resolve_repo_qualified_skill(
     )
 }
 
-#[cfg(target_family = "wasm")]
-fn resolve_repo_qualified_skill(
-    _reference: &SkillReference,
-    _working_dir: &Path,
-    _ctx: &AppContext,
-) -> Option<Result<ai::skills::ParsedSkill, String>> {
-    None
-}
-
 /// Frontend-neutral output used to launch one remote child.
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct PreparedRemoteChildLaunch {
     pub display_name: String,
@@ -136,7 +121,7 @@ pub enum CloudAgentStartupBlocker {
     GitHubAuthRequired { message: String, auth_url: String },
 }
 
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+#[allow(dead_code)]
 impl CloudAgentStartupBlocker {
     pub fn message(&self) -> &str {
         match self {
@@ -164,7 +149,7 @@ pub enum CloudAgentStartupFailure {
     Other { message: String },
 }
 
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+#[allow(dead_code)]
 impl CloudAgentStartupFailure {
     pub fn message(&self) -> &str {
         match self {
@@ -180,7 +165,7 @@ impl CloudAgentStartupFailure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudAgentStartupAuthFlow {
     RetryRetainedRequest,
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
+    #[allow(dead_code)]
     RerunOrchestrationRequest,
 }
 
@@ -381,7 +366,7 @@ pub(crate) fn should_disable_snapshot(ctx: &AppContext) -> bool {
 }
 
 /// Builds the Oz web URL for a server-assigned agent run ID.
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+#[allow(dead_code)]
 pub fn oz_run_url(run_id: &str) -> String {
     format!("{}/runs/{run_id}", ChannelState::oz_root_url())
 }
@@ -424,7 +409,3 @@ fn resolve_runtime_skills(
         })
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "remote_child_tests.rs"]
-mod tests;

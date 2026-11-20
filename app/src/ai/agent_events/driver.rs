@@ -25,14 +25,12 @@ pub(crate) const DEFAULT_AGENT_EVENT_FAILURES_BEFORE_ERROR_LOG: usize = 5;
 /// are permanently invalid.
 // Only consumed by the (native-only) cloud-agent message bridge via
 // `bounded_run_ids`, so it is dead code on the wasm target.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(crate) const DEFAULT_AUTH_ERROR_GIVE_UP_FAILURES: usize = 3;
 
 /// Total wall-clock time a bounded listener keeps retrying, measured from the
 /// first failure since the last successful open/event, before it gives up. Set
 /// larger than the proactive reconnect window so healthy streams are never
 /// affected; it only bounds sustained failure.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 pub(crate) const DEFAULT_AGENT_EVENT_MAX_RETRY_DURATION: Duration = Duration::from_secs(30 * 60);
 
 /// Selects which server-side filter shape an [`AgentEventSource`] should use
@@ -139,7 +137,6 @@ impl AgentEventDriverConfig {
     /// rejected) shuts down instead of reconnecting indefinitely.
     // Only called by the (native-only) cloud-agent message bridge, so it is dead
     // code on the wasm target.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) fn bounded_run_ids(run_ids: Vec<String>, since_sequence: i64) -> Self {
         Self {
             auth_error_give_up_failures: Some(DEFAULT_AUTH_ERROR_GIVE_UP_FAILURES),
@@ -202,19 +199,10 @@ pub(crate) enum AgentEventSourceItem {
     Event(AgentRunEvent),
 }
 
-cfg_if::cfg_if! {
-    if #[cfg(target_family = "wasm")] {
-        type AgentEventSourceStream =
-            futures::stream::LocalBoxStream<'static, Result<AgentEventSourceItem>>;
-    } else {
-        type AgentEventSourceStream =
-            futures::stream::BoxStream<'static, Result<AgentEventSourceItem>>;
-    }
-}
+type AgentEventSourceStream = futures::stream::BoxStream<'static, Result<AgentEventSourceItem>>;
 
 /// Opens a stream of parsed agent events for the supplied filter.
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 pub(crate) trait AgentEventSource: Send + Sync {
     async fn open_stream(
         &self,
@@ -234,8 +222,7 @@ impl ServerApiAgentEventSource {
     }
 }
 
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 impl AgentEventSource for ServerApiAgentEventSource {
     async fn open_stream(
         &self,
@@ -289,7 +276,6 @@ impl AgentEventSource for ServerApiAgentEventSource {
                                 "SSE stream error: invalid status code {status_code}: {body}"
                             ))
                         }
-                        #[cfg(not(target_family = "wasm"))]
                         reqwest_eventsource::Error::Transport(err) => {
                             anyhow::Error::new(err).context("SSE stream error")
                         }
@@ -300,13 +286,7 @@ impl AgentEventSource for ServerApiAgentEventSource {
             }
         });
 
-        cfg_if::cfg_if! {
-            if #[cfg(target_family = "wasm")] {
-                Ok(stream.boxed_local())
-            } else {
-                Ok(stream.boxed())
-            }
-        }
+        Ok(stream.boxed())
     }
 }
 
@@ -316,8 +296,7 @@ impl AgentEventSource for ServerApiAgentEventSource {
 /// be safely processed. [`persist_cursor`](Self::persist_cursor) and
 /// [`on_driver_state`](Self::on_driver_state) are treated as best-effort hooks:
 /// their errors are logged and the driver continues.
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 pub(crate) trait AgentEventConsumer: Send {
     async fn on_event(&mut self, event: AgentRunEvent) -> Result<AgentEventConsumerControlFlow>;
 

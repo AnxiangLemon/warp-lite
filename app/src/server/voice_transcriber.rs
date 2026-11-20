@@ -17,8 +17,7 @@ impl ServerVoiceTranscriber {
     }
 }
 
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 impl Transcriber for ServerVoiceTranscriber {
     async fn transcribe(
         &self,

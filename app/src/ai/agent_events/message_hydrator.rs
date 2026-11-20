@@ -2,20 +2,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
-#[cfg(not(target_family = "wasm"))]
 use futures::future::Either;
-#[cfg(not(target_family = "wasm"))]
 use instant::Instant;
-#[cfg(not(target_family = "wasm"))]
 use reqwest::Error as ReqwestError;
-#[cfg(not(target_family = "wasm"))]
 use warpui::r#async::Timer;
 
 use crate::ai::agent::ReceivedMessageInput;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::server::server_api::ServerApi;
 use crate::server::server_api::ai::{AIClient, AgentRunEvent, ReadAgentMessageResponse};
-#[cfg(not(target_family = "wasm"))]
 use crate::server::server_api::presigned_upload::HttpStatusError;
 
 pub(crate) const DEFAULT_AGENT_MESSAGE_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -28,9 +23,7 @@ pub(crate) struct MessageHydrator {
     ai_client: Arc<dyn AIClient>,
     task_scoped_server_api: Option<Arc<ServerApi>>,
     task_id: Option<AmbientAgentTaskId>,
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     fetch_timeout: Duration,
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     retry_delay: Duration,
 }
 
@@ -130,7 +123,6 @@ impl MessageHydrator {
         })
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) async fn read_message_with_timeout(
         &self,
         message_id: &str,
@@ -165,14 +157,6 @@ impl MessageHydrator {
                 Either::Right(_) => return Err(message_read_timeout_error(message_id, last_error)),
             }
         }
-    }
-
-    #[cfg(target_family = "wasm")]
-    pub(crate) async fn read_message_with_timeout(
-        &self,
-        message_id: &str,
-    ) -> Result<ReadAgentMessageResponse> {
-        self.read_message(message_id).await
     }
 
     pub(crate) async fn read_message_from_event_with_timeout(
@@ -217,7 +201,6 @@ impl MessageHydrator {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn should_retry_message_read_error(err: &anyhow::Error) -> bool {
     // Immediate read-after-event lag can surface as a short-lived 404 before
     // the message row becomes readable. Restrict retries to status-preserving
@@ -234,7 +217,6 @@ fn should_retry_message_read_error(err: &anyhow::Error) -> bool {
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn message_read_error_status(err: &anyhow::Error) -> Option<u16> {
     err.chain().find_map(|cause| {
         cause
@@ -243,12 +225,10 @@ fn message_read_error_status(err: &anyhow::Error) -> Option<u16> {
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn is_transient_message_read_transport_error(err: &ReqwestError) -> bool {
     err.is_timeout() || err.is_connect()
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn message_read_timeout_error(
     message_id: &str,
     last_error: Option<anyhow::Error>,

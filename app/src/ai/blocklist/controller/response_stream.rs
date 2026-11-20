@@ -7,7 +7,6 @@ use chrono::{DateTime, Local, TimeDelta};
 use futures::channel::oneshot;
 use uuid::Uuid;
 use warp_errors::report_error;
-#[cfg(not(target_family = "wasm"))]
 use warp_multi_agent_api as maa_api;
 use warp_multi_agent_api::response_event;
 use warpui::{Entity, ModelContext, SingletonEntity};
@@ -26,12 +25,10 @@ const MAX_RETRIES: usize = 3;
 /// Maximum time to wait for a request-time Grok OAuth token refresh before
 /// sending with the currently stored token. Bounded so a hung refresh can't
 /// stall the request.
-#[cfg(not(target_family = "wasm"))]
 const GROK_REFRESH_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// How long a request will hold for a request-time GEAP credential mint before
 /// giving up and sending anyway.
-#[cfg(not(target_family = "wasm"))]
 const GEAP_REFRESH_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What to do about a failed or truncated MAA response attempt.
@@ -267,7 +264,6 @@ impl ResponseStream {
         ctx: &mut ModelContext<Self>,
     ) {
         // The Grok subscription and its OAuth refresh are native-only.
-        #[cfg(not(target_family = "wasm"))]
         {
             use ::ai::api_keys::{ApiKeyManager, GeapRefreshOutcome, GrokRefreshOutcome};
             use warpui::r#async::FutureExt as _;
@@ -391,7 +387,6 @@ impl ResponseStream {
     /// Emits a terminal, user-visible error for a failed request-time Grok token
     /// refresh instead of sending the request with an expired token. Mirrors the
     /// terminal-error emission in [`Self::handle_response_stream_result`].
-    #[cfg(not(target_family = "wasm"))]
     fn surface_grok_refresh_failure(&mut self, request_id: Uuid, ctx: &mut ModelContext<Self>) {
         let error = Arc::new(AIApiError::GrokSubscriptionTokenRefreshFailed);
         self.error_event_emitted = true;
@@ -674,36 +669,6 @@ impl ResponseStream {
     /// Reports a non-retried request failure to crash reporting with classification
     /// tags.
     fn report_request_failure(&self, error: &Arc<AIApiError>, is_online: bool) {
-        #[cfg(feature = "crash_reporting")]
-        sentry::with_scope(
-            |scope| {
-                scope.set_tag(
-                    "has_received_client_actions",
-                    self.has_received_client_actions,
-                );
-                scope.set_tag("error", format!("{error:?}"));
-                scope.set_tag("is_recoverable", error.is_recoverable());
-                scope.set_tag(
-                    "will_attempt_resume",
-                    self.should_resume_conversation_after_stream_finished,
-                );
-                scope.set_tag("is_online", is_online);
-            },
-            || {
-                report_error!(
-                    error.as_ref(),
-                    extra: {
-                        "has_received_client_actions" => self.has_received_client_actions,
-                        "is_recoverable" => error.is_recoverable(),
-                        "will_attempt_resume" => self.should_resume_conversation_after_stream_finished,
-                        "is_online" => is_online,
-                        "retry_count" => self.retry_count,
-                        "error_debug" => %format!("{error:?}"),
-                    }
-                );
-            },
-        );
-        #[cfg(not(feature = "crash_reporting"))]
         {
             report_error!(
                 error.as_ref(),
@@ -740,7 +705,6 @@ impl ResponseStream {
 /// Applies the result of a request-time GEAP mint to the request snapshot.
 ///
 /// A successful mint swaps in the fresh credential.
-#[cfg(not(target_family = "wasm"))]
 fn apply_geap_refresh_to_params(
     params: &mut api::RequestParams,
     fresh_credentials: Option<maa_api::request::settings::api_keys::GoogleCloudCredentials>,
@@ -807,7 +771,3 @@ pub enum ResponseStreamEvent {
 impl Entity for ResponseStream {
     type Event = ResponseStreamEvent;
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "response_stream_tests.rs"]
-mod tests;

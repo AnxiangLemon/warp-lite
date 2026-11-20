@@ -15,7 +15,7 @@ use crate::view_components::DropdownItem;
 
 impl AppearanceSettingsPageView {
     pub(super) fn refresh_rendering_dropdowns(&mut self, ctx: &mut ViewContext<Self>) {
-        if !cfg!(windows) || (!cfg!(feature = "warp_lite") && cfg!(feature = "agent_runtime")) {
+        if !cfg!(windows) || (!true && false) {
             return;
         }
         self.rendering_device_dropdown.update(ctx, |dropdown, ctx| {
@@ -68,7 +68,7 @@ impl AppearanceSettingsPageView {
                 )];
                 // Lite keeps driver initialization off the settings path; unavailable preferences
                 // fall back through the existing adapter selection on the next window.
-                let backends = if cfg!(feature = "warp_lite") {
+                let backends = if true {
                     vec![
                         GraphicsBackend::Dx12,
                         GraphicsBackend::Vulkan,
@@ -254,10 +254,8 @@ impl SettingsWidget for GraphicsBackendWidget {
                     .build()
                     .finish(),
             );
-            if cfg!(feature = "warp_lite") {
-                col.add_child(appearance.ui_builder().wrappable_text(
-                    "默认：自动选择。DirectX 12：Windows 首选，支持 GPU 和 CPU 软件渲染。Vulkan：需兼容驱动。OpenGL：兼容性备选，并不保证更省 CPU。不可用时自动回退；新建窗口或重启后生效。", true).build().finish());
-            }
+            col.add_child(appearance.ui_builder().wrappable_text(
+                "默认：自动选择。DirectX 12：Windows 首选，支持 GPU 和 CPU 软件渲染。Vulkan：需兼容驱动。OpenGL：兼容性备选，并不保证更省 CPU。不可用时自动回退；新建窗口或重启后生效。", true).build().finish());
         }
         if view.graphics_backend_preference_changed {
             col.add_child(

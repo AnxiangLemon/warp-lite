@@ -9,7 +9,6 @@ fn custom_router_deeplink_keeps_its_widget_id_without_loading_the_page() {
     );
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[test]
 fn cli_agent_deeplink_keeps_its_widget_id_without_loading_the_page() {
     assert_eq!(

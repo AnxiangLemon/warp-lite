@@ -1,9 +1,6 @@
-// Re-export types from cloud_objects.
-#[cfg(feature = "agent_runtime")]
-pub use cloud_objects::ids::ApiKeyUid;
 #[allow(unused_imports)]
 pub use cloud_objects::ids::GenericStringObjectId;
-#[cfg(any(test, feature = "agent_runtime"))]
+#[cfg(test)]
 pub use cloud_objects::ids::ServerIdAndType;
 pub use cloud_objects::ids::{
     ClientId, HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId,

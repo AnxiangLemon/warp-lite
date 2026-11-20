@@ -140,15 +140,13 @@ pub struct FileMCPWatcher {
 impl FileMCPWatcher {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let (file_mcp_tx, file_mcp_rx) = async_channel::unbounded::<FileMCPDetectionMessage>();
-        if cfg!(feature = "warp_lite") {
-            return Self {
-                file_mcp_tx,
-                parse_abort_handles: HashMap::new(),
-                home_provider_watchers: HashMap::new(),
-                project_repo_watchers: HashSet::new(),
-                cloud_env_pending: HashMap::new(),
-            };
-        }
+        return Self {
+            file_mcp_tx,
+            parse_abort_handles: HashMap::new(),
+            home_provider_watchers: HashMap::new(),
+            project_repo_watchers: HashSet::new(),
+            cloud_env_pending: HashMap::new(),
+        };
 
         let settings_mode = settings::settings_mode();
 
@@ -238,19 +236,6 @@ impl FileMCPWatcher {
             watcher.update_servers_from_config_file(&config_path, root_path, provider, ctx);
         }
         watcher
-    }
-
-    #[cfg(feature = "tui")]
-    pub fn reload_global_config(&mut self, ctx: &mut ModelContext<Self>) {
-        let Some(config) = warp_managed_mcp_config_path() else {
-            return;
-        };
-        self.update_servers_from_config_file(
-            &config.config_path,
-            config.root_path,
-            MCPProvider::Warp,
-            ctx,
-        );
     }
 
     /// Register a project repo for file-based MCP watching via DirectoryWatcher.
@@ -862,7 +847,3 @@ impl Entity for FileMCPWatcher {
 }
 
 impl SingletonEntity for FileMCPWatcher {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "file_mcp_watcher_tests.rs"]
-mod tests;

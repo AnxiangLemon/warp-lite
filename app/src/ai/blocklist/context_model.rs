@@ -345,7 +345,7 @@ impl BlocklistAIContextModel {
         // `pwd` is the shell-reported path used for directory context and local indexing.
         // The location is passed separately because it preserves remote host identity for rules.
         let pwd = self.current_pwd();
-        let is_pwd_indexed = if cfg!(feature = "agent_mode_evals") {
+        let is_pwd_indexed = if false {
             // In evals, we want to disable file outline based search. Full
             // source code embedding based context is still available.
             false
@@ -917,7 +917,3 @@ pub enum BlocklistAIContextEvent {
 impl Entity for BlocklistAIContextModel {
     type Event = BlocklistAIContextEvent;
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "context_model_tests.rs"]
-mod tests;

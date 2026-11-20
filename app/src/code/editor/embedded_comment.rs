@@ -244,7 +244,3 @@ pub(super) fn comment_embedded_item_conversion(
         comment_id, entity_id, window_id,
     )))
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "embedded_comment_tests.rs"]
-mod tests;

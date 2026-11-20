@@ -226,7 +226,3 @@ impl ConversationSelection for AgentViewConversationSelection {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "conversation_selection_tests.rs"]
-mod tests;

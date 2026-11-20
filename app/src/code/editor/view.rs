@@ -1,4 +1,3 @@
-#![cfg_attr(target_family = "wasm", allow(dead_code, unused_imports))]
 // Adding this file level gate as some of the code around editability is not used in WASM yet.
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
@@ -2489,6 +2488,3 @@ impl CodeEditorView {
         Some(line_number_config.display_line_number(line_count))
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-mod view_tests;

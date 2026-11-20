@@ -20,13 +20,6 @@ use super::{
     InputSettings, LocalControlSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
     SelectionSettings, SshSettings, ThemeSettings, VimBannerSettings, WarpDrivePrivacySettings,
 };
-#[cfg(feature = "agent_runtime")]
-use super::{
-    SharedObjectLimitBannerSettings, TuiAutoupdateSettings, TuiThemeSettings, TuiVoiceSettings,
-    TuiZeroStateSettings,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::cloud_agent_settings::CloudAgentSettings;
 use crate::appearance;
 use crate::banner::BannerState;
 use crate::drive::settings::WarpDriveSettings;
@@ -40,8 +33,6 @@ use crate::terminal::ligature_settings::LigatureSettings;
 use crate::terminal::safe_mode_settings::SafeModeSettings;
 use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
 use crate::terminal::settings::TerminalSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::terminal::shared_session::settings::SharedSessionSettings;
 use crate::terminal::warpify::settings::WarpifySettings;
 use crate::undo_close::UndoCloseSettings;
 use crate::window_settings::WindowSettings;
@@ -80,20 +71,10 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     ChangelogSettings::register(ctx);
     GeneralSettings::register(ctx);
     AISettings::register_and_subscribe_to_events(ctx);
-    #[cfg(feature = "agent_runtime")]
-    CloudAgentSettings::register(ctx);
     ScrollSettings::register(ctx);
     SelectionSettings::register(ctx);
     InputModeSettings::register(ctx);
     ThemeSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    TuiAutoupdateSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    TuiThemeSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    TuiVoiceSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    TuiZeroStateSettings::register(ctx);
     AccessibilitySettings::register(ctx);
     NativePreferenceSettings::register(ctx);
     CloudPreferencesSettings::register(ctx);
@@ -107,10 +88,6 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     UndoCloseSettings::register(ctx);
     SshSettings::register(ctx);
     VimBannerSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    SharedObjectLimitBannerSettings::register(ctx);
-    #[cfg(feature = "agent_runtime")]
-    SharedSessionSettings::register(ctx);
     WarpDriveSettings::register(ctx);
     WorkflowAliases::register(ctx);
     EmacsBindingsSettings::register(ctx);
@@ -123,7 +100,6 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     super::LinuxAppConfiguration::register(ctx);
 
-    #[cfg(feature = "local_fs")]
     crate::util::file::external_editor::EditorSettings::register(ctx);
 }
 
@@ -147,7 +123,6 @@ pub fn init(
         migrate_native_settings_to_settings_file(ctx);
     }
 
-    #[cfg(feature = "warp_lite")]
     crate::workspace::tab_settings::migrate_lite_sidebar_settings(ctx);
 
     let use_thin_strokes = *FontSettings::as_ref(ctx).use_thin_strokes;
@@ -248,7 +223,6 @@ pub fn init(
     // Set up hot-reload for the settings file. When the WarpConfig watcher
     // detects a change to settings.toml, reload preferences from disk and
     // push changed values into setting models.
-    #[cfg(feature = "local_fs")]
     {
         let prefs = <settings::PublicPreferences as warpui::SingletonEntity>::as_ref(ctx);
         if prefs.is_settings_file() {
@@ -264,7 +238,6 @@ pub fn init(
 
 /// Handles a `WarpConfig` change event, reloading settings from disk when
 /// the settings file is modified, created, or deleted.
-#[cfg(feature = "local_fs")]
 fn handle_warp_config_change(
     _: warpui::ModelHandle<crate::user_config::WarpConfig>,
     event: &crate::user_config::WarpConfigUpdateEvent,
@@ -474,7 +447,7 @@ fn migrate_native_settings_to_settings_file(ctx: &mut AppContext) {
     );
 }
 
-#[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+#[cfg(test)]
 pub fn init_and_register_user_preferences(ctx: &mut AppContext) {
     let public_prefs = Box::<user_preferences::in_memory::InMemoryPreferences>::default();
     let private_prefs = settings::PrivatePreferences::new(Box::<

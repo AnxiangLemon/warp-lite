@@ -976,7 +976,3 @@ enum ActionResult {
     Cancelled,
     BlockNotFound,
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "shell_command_tests.rs"]
-mod tests;

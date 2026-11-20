@@ -60,7 +60,6 @@ use crate::terminal::model::TerminalModel;
 use crate::terminal::view::TerminalAction;
 use crate::ui_components::blended_colors;
 use crate::util::bindings::keybinding_name_to_keystroke;
-#[cfg(not(target_family = "wasm"))]
 use crate::workspace::WorkspaceAction;
 use crate::workspace::tab_settings::{TabSettings, TabSettingsChangedEvent};
 
@@ -312,7 +311,7 @@ impl AgentMessageBar {
     }
 
     fn record_visible_promotion(&self, ctx: &mut ViewContext<Self>) {
-        if cfg!(target_family = "wasm")
+        if false
             || !self.agent_view_controller.as_ref(ctx).is_active()
             || self
                 .input_suggestions_model
@@ -401,7 +400,7 @@ impl View for AgentMessageBar {
             return Empty::new().finish();
         };
 
-        let right_element = if cfg!(target_family = "wasm") {
+        let right_element = if false {
             None
         } else if let Some(message) = PricingPromotionState::as_ref(app)
             .visible_message(PricingPromotionSurface::AgentMessageBar, app)
@@ -719,7 +718,6 @@ impl MessageProvider<AgentMessageArgs<'_>> for ZeroStateMessageProducer {
         }
 
         // Code review only works locally.
-        #[cfg(not(target_family = "wasm"))]
         if !is_cloud_agent
             && !ai_settings.is_cloud_handoff_enabled(app)
             && *TabSettings::as_ref(app).show_code_review_button
@@ -874,10 +872,7 @@ impl MessageProvider<AgentMessageArgs<'_>> for ForkSlashCommandMessageProducer {
         let is_fork_family = command_name == commands::FORK.name
             || command_name == commands::FORK_FROM.name
             || command_name == commands::FORK_AND_COMPACT.name;
-        #[cfg(not(target_family = "wasm"))]
         let is_continue_locally = command_name == commands::CONTINUE_LOCALLY.name;
-        #[cfg(target_family = "wasm")]
-        let is_continue_locally = false;
         if !is_fork_family && !is_continue_locally {
             return None;
         }

@@ -320,21 +320,18 @@ pub(crate) fn surface_unavailable_reason(
             Some("AI features are disabled")
         }
         SurfaceDestination::AiAssistant => None,
-        SurfaceDestination::CodeReview | SurfaceDestination::RightPanel
-            if !cfg!(feature = "local_fs") =>
-        {
+        SurfaceDestination::CodeReview | SurfaceDestination::RightPanel if !true => {
             Some("code review is unavailable without local filesystem support")
         }
         SurfaceDestination::CodeReview | SurfaceDestination::RightPanel => None,
         SurfaceDestination::ProjectExplorer
-            if !cfg!(feature = "local_fs")
-                || !*CodeSettings::as_ref(ctx).show_project_explorer.value() =>
+            if !true || !*CodeSettings::as_ref(ctx).show_project_explorer.value() =>
         {
             Some("project explorer is unavailable or disabled")
         }
         SurfaceDestination::ProjectExplorer => None,
         SurfaceDestination::GlobalSearch
-            if !cfg!(feature = "local_fs")
+            if !true
                 || !FeatureFlag::GlobalSearch.is_enabled()
                 || !*CodeSettings::as_ref(ctx).show_global_search.value() =>
         {

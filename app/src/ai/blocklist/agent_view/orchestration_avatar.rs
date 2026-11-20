@@ -35,7 +35,3 @@ impl OrchestrationAvatar {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_avatar_tests.rs"]
-mod tests;

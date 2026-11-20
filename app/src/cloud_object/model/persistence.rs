@@ -1688,7 +1688,7 @@ impl CloudModel {
             .collect::<HashMap<_, _>>()
     }
 
-    #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
+    #[cfg(test)]
     pub fn mock(_ctx: &mut ModelContext<Self>) -> Self {
         Self::new(None, Vec::new(), None)
     }
@@ -1831,7 +1831,3 @@ impl Entity for CloudModel {
 
 /// Mark CloudModel as global application state.
 impl SingletonEntity for CloudModel {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "model_tests.rs"]
-mod tests;

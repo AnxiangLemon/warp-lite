@@ -454,7 +454,3 @@ mod testing {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "task_store_tests.rs"]
-mod tests;

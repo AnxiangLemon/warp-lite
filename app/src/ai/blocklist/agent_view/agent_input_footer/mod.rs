@@ -3,12 +3,9 @@ pub mod editor;
 mod environment_selector;
 pub mod toolbar_item;
 
-#[cfg(not(target_family = "wasm"))]
 use std::env;
-#[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
 use std::sync::Arc;
-#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
 use ai::document::{AIDocumentId, AIDocumentVersion};
@@ -16,16 +13,9 @@ use chrono::{DateTime, Local};
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
-#[cfg(feature = "voice_input")]
-use settings::Setting;
 use settings::ToggleableSetting;
-#[cfg(not(target_family = "wasm"))]
 use tokio::fs;
 use toolbar_item::AgentToolbarItemKind;
-#[cfg(feature = "voice_input")]
-use voice_input::{
-    StartListeningError, VoiceInputLifecycle, VoiceInputLifecycleState, VoiceSessionResult,
-};
 use warp_cli::agent::Harness;
 use warp_core::context_flag::ContextFlag;
 use warp_core::ui::color::ContrastingColor;
@@ -33,9 +23,7 @@ use warp_core::ui::color::blend::Blend;
 use warp_core::ui::color::contrast::MinimumAllowedContrast;
 use warp_core::ui::theme::color::internal_colors;
 use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
-#[cfg(any(not(target_family = "wasm"), feature = "voice_input"))]
-use warp_errors::report_error;
-use warp_errors::report_if_error;
+use warp_errors::{report_error, report_if_error};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::elements::{
     ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
@@ -68,18 +56,13 @@ use crate::context_chips::{self, ContextChipKind};
 use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::send_telemetry_from_ctx;
-#[cfg(feature = "voice_input")]
-use crate::server::server_api::TranscribeError;
-#[cfg(not(target_family = "wasm"))]
-use crate::server::telemetry::PluginChipTelemetryAction;
-use crate::server::telemetry::{PluginChipTelemetryKind, TelemetryEvent};
+use crate::server::telemetry::{
+    PluginChipTelemetryAction, PluginChipTelemetryKind, TelemetryEvent,
+};
 use crate::settings::{
     AISettings, AISettingsChangedEvent, PrivacySettings, PrivacySettingsChangedEvent,
 };
 use crate::settings_view::SettingsSection;
-#[cfg(not(target_family = "wasm"))]
-use crate::terminal::ShellLaunchData;
-#[cfg(not(target_family = "wasm"))]
 use crate::terminal::cli_agent_sessions::plugin_manager::{
     CliAgentPluginManager, PluginInstallError, PluginModalKind, compare_versions,
     plugin_manager_for, plugin_manager_for_with_shell,
@@ -89,7 +72,6 @@ use crate::terminal::cli_agent_sessions::{
 };
 use crate::terminal::input::models::InlineModelSelectorTab;
 use crate::terminal::input::{HandoffComposeState, MenuPositioningProvider};
-#[cfg(not(target_family = "wasm"))]
 use crate::terminal::local_shell::LocalShellState;
 use crate::terminal::profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent};
 use crate::terminal::session_settings::{
@@ -101,18 +83,14 @@ use crate::terminal::view::ambient_agent::{
 };
 use crate::terminal::view::init::OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING;
 use crate::terminal::view::{AIQueryRouting, TerminalAction, resolve_ai_query_routing};
-use crate::terminal::{CLIAgent, TerminalModel};
+use crate::terminal::{CLIAgent, ShellLaunchData, TerminalModel};
 use crate::ui_components::icons::Icon;
-use crate::view_components::DismissibleToast;
-#[cfg(not(target_family = "wasm"))]
-use crate::view_components::ToastLink;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, AdjoinedSide, ButtonSize, KeystrokeSource, TooltipAlignment,
 };
-use crate::workspace::ToastStack;
-#[cfg(not(target_family = "wasm"))]
-use crate::workspace::WorkspaceAction;
+use crate::view_components::{DismissibleToast, ToastLink};
 use crate::workspace::view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME;
+use crate::workspace::{ToastStack, WorkspaceAction};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const ENABLE_NLD_TOOLTIP: &str = "Enable terminal command autodetection";
@@ -133,10 +111,8 @@ const CLOUD_MODE_V2_FOOTER_GAP: f32 = 4.;
 
 /// How long to wait after session creation before showing the install chip.
 /// Gives the plugin time to connect and send its `SessionStart` event.
-#[cfg(not(target_family = "wasm"))]
 const PLUGIN_CHIP_DEBOUNCE: Duration = Duration::from_secs(3);
 
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PluginChipKind {
     Install,
@@ -185,7 +161,7 @@ fn is_conversation_transcript_context(
 /// `UseAgentToolbar`, rendering the appropriate mode in each context.
 pub struct AgentInputFooter {
     terminal_view_id: EntityId,
-    #[cfg_attr(not(feature = "voice_input"), allow(unused))]
+    #[allow(unused)]
     mic_button: ViewHandle<ActionButton>,
     nld_button: ViewHandle<ActionButton>,
     file_button: ViewHandle<ActionButton>,
@@ -236,13 +212,6 @@ pub struct AgentInputFooter {
     // `Workspace::start_local_to_cloud_handoff`.
     handoff_to_cloud_button: ViewHandle<ActionButton>,
 
-    // CLI agent voice input state (self-contained, bypasses editor voice flow).
-    #[cfg(feature = "voice_input")]
-    cli_voice_input_lifecycle: VoiceInputLifecycle,
-    #[cfg(feature = "voice_input")]
-    cli_recording_handle: Option<SpawnedFutureHandle>,
-    #[cfg(feature = "voice_input")]
-    cli_transcription_handle: Option<SpawnedFutureHandle>,
     v2_model_selector: Option<ViewHandle<ModelSelector>>,
 
     /// Pending one-shot timer that refreshes the context-window button at the
@@ -273,11 +242,6 @@ impl AgentInputFooter {
             return;
         }
         self.ambient_agent_view_model = Some(ambient_agent_view_model.clone());
-        #[cfg(feature = "agent_runtime")]
-        {
-            self.display_chip_config.ambient_agent_view_model =
-                Some(ambient_agent_view_model.clone());
-        }
 
         // Push the model into the model/harness selector chip too. It captured `None` at
         // construction on this link-join path, so without this it shows the local default model
@@ -384,35 +348,8 @@ impl AgentInputFooter {
                 .with_tooltip("Voice input")
                 .with_size(button_size)
                 .with_tooltip_alignment(TooltipAlignment::Left);
-            #[cfg(feature = "voice_input")]
-            let button = button.on_click(|ctx| {
-                ctx.dispatch_typed_action(AgentInputFooterAction::ToggleVoiceInput);
-            });
             button
         });
-
-        #[cfg(feature = "voice_input")]
-        {
-            let tooltip = AISettings::as_ref(ctx)
-                .voice_input_toggle_key
-                .value()
-                .tooltip_message();
-            mic_button.update(ctx, |button, ctx| {
-                button.set_tooltip(Some(tooltip), ctx);
-            });
-
-            ctx.subscribe_to_model(&AISettings::handle(ctx), |me, _, event, ctx| {
-                if let AISettingsChangedEvent::VoiceInputToggleKey { .. } = event {
-                    let tooltip = AISettings::as_ref(ctx)
-                        .voice_input_toggle_key
-                        .value()
-                        .tooltip_message();
-                    me.mic_button.update(ctx, |button, ctx| {
-                        button.set_tooltip(Some(tooltip), ctx);
-                    });
-                }
-            });
-        }
 
         let file_button = ctx.add_typed_action_view(|_ctx| {
             ActionButton::new("", AgentInputButtonTheme)
@@ -575,8 +512,6 @@ impl AgentInputFooter {
                 // Reset the debounce when a session ends so the next
                 // session gets a fresh debounce window.
                 if let CLIAgentSessionsModelEvent::Ended { .. } = event {
-                    #[cfg(feature = "voice_input")]
-                    me.stop_cli_voice_and_reset(ctx);
                     me.plugin_chip_ready = false;
                 }
 
@@ -592,7 +527,6 @@ impl AgentInputFooter {
 
                 // When a session starts, update the install chip label and
                 // start a debounce timer for non-auto-install agents.
-                #[cfg(not(target_family = "wasm"))]
                 if let CLIAgentSessionsModelEvent::Started { .. } = event
                     && let Some(agent) = me.cli_agent(ctx)
                 {
@@ -790,13 +724,6 @@ impl AgentInputFooter {
                 ctx.notify()
             }
         });
-        #[cfg(feature = "agent_runtime")]
-        ctx.subscribe_to_model(
-            &display_chip_config.agent_view_controller,
-            |me, _, _, ctx| {
-                me.sync_fast_forward_button(ctx);
-            },
-        );
 
         // Keep the remote-control chip in sync with login state so we can
         // disable it and swap the tooltip when the user is anonymous or
@@ -923,12 +850,6 @@ impl AgentInputFooter {
             display_chip_config,
             fast_forward_button,
             handoff_to_cloud_button,
-            #[cfg(feature = "voice_input")]
-            cli_voice_input_lifecycle: VoiceInputLifecycle::default(),
-            #[cfg(feature = "voice_input")]
-            cli_recording_handle: None,
-            #[cfg(feature = "voice_input")]
-            cli_transcription_handle: None,
             v2_model_selector,
             prompt_cache_expiry_timer_handle: None,
             prompt_cache_expired: false,
@@ -1000,7 +921,6 @@ impl AgentInputFooter {
     fn render_cloud_mode_v2_footer(&self, app: &AppContext) -> Box<dyn Element> {
         // `app` is only consumed under the `voice_input` cfg below; reference it here so the
         // parameter doesn't trip the unused-variable lint when the feature is disabled.
-        #[cfg(not(feature = "voice_input"))]
         let _ = app;
 
         let mut left = Flex::row()
@@ -1015,13 +935,6 @@ impl AgentInputFooter {
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(CLOUD_MODE_V2_FOOTER_GAP);
-
-        // Only show the mic button when voice input is compiled in *and* the
-        // user has voice input enabled in settings, matching V1's behavior.
-        #[cfg(feature = "voice_input")]
-        if AISettings::as_ref(app).is_voice_input_enabled(app) {
-            right = right.with_child(ChildView::new(&self.mic_button).finish());
-        }
 
         right = right.with_child(ChildView::new(&self.file_button).finish());
 
@@ -1124,12 +1037,6 @@ impl AgentInputFooter {
 
     /// Which plugin chip to show, if any.
     fn plugin_chip_kind(&self, app: &AppContext) -> Option<PluginChipKind> {
-        #[cfg(target_family = "wasm")]
-        {
-            let _ = (app, self.plugin_operation_in_progress);
-            None
-        }
-        #[cfg(not(target_family = "wasm"))]
         {
             if self.plugin_operation_in_progress
                 || self.terminal_model.lock().is_shared_ambient_agent_session()
@@ -1218,7 +1125,6 @@ impl AgentInputFooter {
             return true;
         }
 
-        #[cfg(not(target_family = "wasm"))]
         if let Some(manager) = plugin_manager_for(session.agent)
             && !manager.can_auto_install()
         {
@@ -1235,7 +1141,6 @@ impl AgentInputFooter {
         //
         // `ShellLaunchData` is only available on native builds; wasm builds
         // can't produce a `DockerSandbox` variant either way.
-        #[cfg(not(target_family = "wasm"))]
         {
             let shell_data = {
                 let model = self.terminal_model.lock();
@@ -1250,7 +1155,6 @@ impl AgentInputFooter {
 
     /// Records that the auto plugin operation could not start, shows an error toast,
     /// and re-renders so the chip switches to manual-instructions mode.
-    #[cfg(not(target_family = "wasm"))]
     fn record_plugin_auto_failure_and_notify(&mut self, ctx: &mut ViewContext<Self>) {
         if let Some(agent) = self.cli_agent(ctx) {
             let remote_host = CLIAgentSessionsModel::as_ref(ctx)
@@ -1277,7 +1181,6 @@ impl AgentInputFooter {
 
     /// Shared handler for both install and update plugin operations.
     /// `progress_toast` is shown while the operation runs; `success_toast` on success.
-    #[cfg(not(target_family = "wasm"))]
     fn handle_plugin_operation<F, Fut>(
         &mut self,
         progress_toast: &str,
@@ -1436,7 +1339,6 @@ impl AgentInputFooter {
         true
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn handle_install_plugin(&mut self, ctx: &mut ViewContext<Self>) -> bool {
         let success_msg = self
             .cli_agent(ctx)
@@ -1453,7 +1355,6 @@ impl AgentInputFooter {
         )
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn handle_update_plugin(&mut self, ctx: &mut ViewContext<Self>) -> bool {
         let success_msg = self
             .cli_agent(ctx)
@@ -1516,15 +1417,7 @@ impl AgentInputFooter {
                 .is_enabled()
                 .then(|| ChildView::new(&self.rich_input_button).finish()),
             AgentToolbarItemKind::FileAttach => Some(ChildView::new(&self.file_button).finish()),
-            AgentToolbarItemKind::VoiceInput => {
-                #[cfg(feature = "voice_input")]
-                {
-                    let enabled = AISettings::as_ref(app).is_voice_input_enabled(app);
-                    enabled.then(|| ChildView::new(&self.mic_button).finish())
-                }
-                #[cfg(not(feature = "voice_input"))]
-                None
-            }
+            AgentToolbarItemKind::VoiceInput => None,
             AgentToolbarItemKind::ShareSession => {
                 if is_conversation_transcript_context {
                     return None;
@@ -1744,264 +1637,7 @@ impl AgentInputFooter {
         });
     }
 
-    #[cfg(feature = "voice_input")]
-    fn stop_cli_voice_and_reset(&mut self, ctx: &mut ViewContext<Self>) {
-        let lifecycle_state = self.cli_voice_input_lifecycle.state();
-        if lifecycle_state == VoiceInputLifecycleState::Idle
-            && self.cli_recording_handle.is_none()
-            && self.cli_transcription_handle.is_none()
-        {
-            return;
-        }
-        if let Some(handle) = self.cli_recording_handle.take() {
-            handle.abort();
-        }
-        if let Some(handle) = self.cli_transcription_handle.take() {
-            handle.abort();
-        }
-        voice_input::VoiceInput::handle(ctx).update(ctx, |voice_input, _| {
-            if voice_input.is_listening() {
-                voice_input.abort_listening();
-            }
-            voice_input.set_transcribing_active(false);
-        });
-
-        self.cli_voice_input_lifecycle.cancel();
-        self.update_cli_mic_button_state(ctx);
-    }
-
     // ── CLI agent voice input (self-contained, bypasses editor) ──────
-
-    /// Toggle voice input for CLI agent mode. Records audio and writes the
-    /// transcription directly to the PTY, bypassing the editor voice flow.
-    #[cfg(feature = "voice_input")]
-    pub fn toggle_cli_voice_input(
-        &mut self,
-        source: &voice_input::VoiceInputToggledFrom,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !UserWorkspaces::as_ref(ctx).is_voice_enabled() {
-            return;
-        }
-
-        if !AISettings::as_ref(ctx).is_voice_input_enabled(ctx) {
-            return;
-        }
-
-        // For key-based toggling, validate the key state against current voice state.
-        if let voice_input::VoiceInputToggledFrom::Key { state } = source {
-            match (self.cli_voice_input_lifecycle.state(), state) {
-                (VoiceInputLifecycleState::Idle, warpui::event::KeyState::Released) => return,
-                (VoiceInputLifecycleState::Listening, warpui::event::KeyState::Pressed) => return,
-                _ => {}
-            }
-        }
-
-        match self.cli_voice_input_lifecycle.state() {
-            VoiceInputLifecycleState::Idle => {
-                if !crate::ai::AIRequestUsageModel::as_ref(ctx).can_request_voice() {
-                    self.show_cli_voice_error_toast("Voice input limit reached", ctx);
-                    return;
-                }
-
-                let session_result = voice_input::VoiceInput::handle(ctx)
-                    .update(ctx, |voice_input, ctx| {
-                        voice_input.start_listening(ctx, source.clone())
-                    });
-
-                match session_result {
-                    Ok(session) => {
-                        if !self.cli_voice_input_lifecycle.start() {
-                            return;
-                        }
-                        self.update_cli_mic_button_state(ctx);
-
-                        if let Some(agent) = self.cli_agent(ctx) {
-                            send_telemetry_from_ctx!(
-                                TelemetryEvent::CLIAgentToolbarVoiceInputUsed {
-                                    cli_agent: agent.into(),
-                                },
-                                ctx
-                            );
-                        }
-
-                        if matches!(*source, voice_input::VoiceInputToggledFrom::Button) {
-                            self.maybe_show_first_time_cli_voice_toast(ctx);
-                        }
-
-                        self.cli_recording_handle = Some(ctx.spawn(
-                            async move { session.await_result().await },
-                            AgentInputFooter::handle_cli_voice_session_result,
-                        ));
-                    }
-                    Err(StartListeningError::AccessDenied) => {
-                        self.show_cli_microphone_access_toast(ctx);
-                    }
-                    Err(e) => {
-                        report_error!(
-                            anyhow::Error::new(e).context("Failed to start CLI voice input")
-                        );
-                    }
-                }
-            }
-            VoiceInputLifecycleState::Listening => {
-                voice_input::VoiceInput::handle(ctx).update(ctx, |voice_input, ctx| {
-                    if let Err(e) = anyhow::Context::context(
-                        voice_input.stop_listening(ctx),
-                        "Failed to stop CLI voice input",
-                    ) {
-                        report_error!(e);
-                    }
-                });
-            }
-            VoiceInputLifecycleState::Transcribing => {
-                // Don't allow toggling while transcribing.
-            }
-        }
-        ctx.notify();
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn handle_cli_voice_session_result(
-        &mut self,
-        result: VoiceSessionResult,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        use crate::editor::VoiceTranscriber;
-        self.cli_recording_handle = None;
-
-        match result {
-            VoiceSessionResult::Audio {
-                wav_base64,
-                session_duration_ms: _,
-            } => {
-                let voice_transcriber = VoiceTranscriber::as_ref(ctx);
-                if let Some(transcriber) = voice_transcriber.transcriber() {
-                    let transcriber = transcriber.clone();
-                    let language = AISettings::as_ref(ctx)
-                        .voice_input_language_code()
-                        .map(str::to_owned);
-                    if !self.cli_voice_input_lifecycle.begin_transcribing() {
-                        return;
-                    }
-
-                    voice_input::VoiceInput::handle(ctx).update(ctx, |voice, _| {
-                        voice.set_transcribing_active(true);
-                    });
-
-                    self.cli_transcription_handle = Some(ctx.spawn(
-                        async move { transcriber.transcribe(wav_base64, language).await },
-                        AgentInputFooter::apply_cli_transcribed_voice_input,
-                    ));
-                } else {
-                    self.cli_voice_input_lifecycle.fail();
-                }
-            }
-            VoiceSessionResult::Aborted { .. } => {
-                self.cli_voice_input_lifecycle.fail();
-            }
-        }
-        self.update_cli_mic_button_state(ctx);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn apply_cli_transcribed_voice_input(
-        &mut self,
-        result: Result<String, TranscribeError>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !self.cli_voice_input_lifecycle.complete() {
-            return;
-        }
-
-        voice_input::VoiceInput::handle(ctx).update(ctx, |voice, _| {
-            voice.set_transcribing_active(false);
-        });
-
-        match result {
-            Ok(transcribed_text) => {
-                if !transcribed_text.is_empty() {
-                    if self.has_active_cli_agent_input_session(ctx) {
-                        ctx.emit(AgentInputFooterEvent::InsertIntoCLIRichInput(
-                            transcribed_text,
-                        ));
-                    } else {
-                        ctx.emit(AgentInputFooterEvent::InsertIntoCLIPty(transcribed_text));
-                    }
-                }
-            }
-            Err(e) => match e {
-                TranscribeError::QuotaLimit => {
-                    self.show_cli_voice_error_toast("Voice input limit reached", ctx);
-                }
-                _ => {
-                    report_error!(
-                        anyhow::Error::new(e).context("Failed to transcribe CLI voice input")
-                    );
-                    self.show_cli_voice_error_toast("Failed to transcribe voice input", ctx);
-                }
-            },
-        }
-
-        self.cli_transcription_handle = None;
-        self.update_cli_mic_button_state(ctx);
-        ctx.notify();
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn update_cli_mic_button_state(&self, ctx: &mut ViewContext<Self>) {
-        let icon = match self.cli_voice_input_lifecycle.state() {
-            VoiceInputLifecycleState::Idle => Icon::Microphone,
-            VoiceInputLifecycleState::Listening => Icon::Stop,
-            VoiceInputLifecycleState::Transcribing => Icon::DotsHorizontal,
-        };
-        let is_transcribing = matches!(
-            self.cli_voice_input_lifecycle.state(),
-            VoiceInputLifecycleState::Transcribing
-        );
-
-        self.mic_button.update(ctx, |button, ctx| {
-            button.set_icon(Some(icon), ctx);
-            button.set_active(is_transcribing, ctx);
-        });
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn show_cli_voice_error_toast(&self, message: &str, ctx: &mut ViewContext<Self>) {
-        let window_id = ctx.window_id();
-        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::error(message.to_string());
-            toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-        });
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn show_cli_microphone_access_toast(&self, ctx: &mut ViewContext<Self>) {
-        let window_id = ctx.window_id();
-        ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-            let toast = DismissibleToast::error(String::from(
-                "Failed to start voice input (you may need to enable Microphone access)",
-            ));
-            toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-        });
-    }
-
-    #[cfg(feature = "voice_input")]
-    fn maybe_show_first_time_cli_voice_toast(&self, ctx: &mut ViewContext<Self>) {
-        let window_id = ctx.window_id();
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Some(toggle_key) = settings.maybe_setup_first_time_voice(ctx) {
-                ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                    let toast = DismissibleToast::success(format!(
-                        "Voice input is enabled. You can also press and hold the `{}` key to activate voice input (configure in Settings > AI > Voice)",
-                        toggle_key.display_name()
-                    ));
-                    toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-                });
-            }
-        });
-    }
 
     fn sync_fast_forward_button(&self, ctx: &mut ViewContext<Self>) {
         // In cloud agent conversations fast forward is force-enabled.
@@ -2166,16 +1802,7 @@ impl AgentInputFooter {
                 show.then(|| ChildView::new(&self.model_selector).finish())
             }
             AgentToolbarItemKind::NLDToggle => Some(ChildView::new(&self.nld_button).finish()),
-            AgentToolbarItemKind::VoiceInput => {
-                #[cfg(feature = "voice_input")]
-                {
-                    let enabled =
-                        crate::settings::AISettings::as_ref(app).is_voice_input_enabled(app);
-                    enabled.then(|| ChildView::new(&self.mic_button).finish())
-                }
-                #[cfg(not(feature = "voice_input"))]
-                None
-            }
+            AgentToolbarItemKind::VoiceInput => None,
             AgentToolbarItemKind::FileAttach => Some(ChildView::new(&self.file_button).finish()),
             AgentToolbarItemKind::ContextWindowUsage => {
                 let has_conversation = FeatureFlag::ContextWindowUsageV2.is_enabled()
@@ -2424,8 +2051,6 @@ impl View for AgentInputFooter {
 
 #[derive(Debug, Clone)]
 pub enum AgentInputFooterAction {
-    #[cfg(feature = "voice_input")]
-    ToggleVoiceInput,
     SelectFile,
     InsertFilePath(String),
     ToggleCodeReview,
@@ -2454,18 +2079,6 @@ impl TypedActionView for AgentInputFooter {
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut warpui::ViewContext<Self>) {
         match action {
-            #[cfg(feature = "voice_input")]
-            AgentInputFooterAction::ToggleVoiceInput => {
-                // In CLI agent mode, handle voice recording/transcription
-                // directly so text is written to the PTY instead of the editor.
-                if self.is_cli_agent_session_active(ctx) {
-                    self.toggle_cli_voice_input(&voice_input::VoiceInputToggledFrom::Button, ctx);
-                } else {
-                    ctx.emit(AgentInputFooterEvent::ToggleVoiceInput(
-                        voice_input::VoiceInputToggledFrom::Button,
-                    ));
-                }
-            }
             AgentInputFooterAction::SelectFile => {
                 // Fork based on CLI agent session: in CLI mode, open a file
                 // picker and insert/write the path; in normal mode, use the
@@ -2522,41 +2135,34 @@ impl TypedActionView for AgentInputFooter {
                 });
             }
             AgentInputFooterAction::InstallPlugin => {
-                #[cfg(not(target_family = "wasm"))]
-                {
-                    if let Some(agent) = self.cli_agent(ctx) {
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
-                                action: PluginChipTelemetryAction::Install,
-                            },
-                            ctx
-                        );
-                    }
-                    if !self.handle_install_plugin(ctx) {
-                        self.record_plugin_auto_failure_and_notify(ctx);
-                    }
+                if let Some(agent) = self.cli_agent(ctx) {
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::CLIAgentPluginChipClicked {
+                            cli_agent: agent.into(),
+                            action: PluginChipTelemetryAction::Install,
+                        },
+                        ctx
+                    );
+                }
+                if !self.handle_install_plugin(ctx) {
+                    self.record_plugin_auto_failure_and_notify(ctx);
                 }
             }
             AgentInputFooterAction::UpdatePlugin => {
-                #[cfg(not(target_family = "wasm"))]
-                {
-                    if let Some(agent) = self.cli_agent(ctx) {
-                        send_telemetry_from_ctx!(
-                            TelemetryEvent::CLIAgentPluginChipClicked {
-                                cli_agent: agent.into(),
-                                action: PluginChipTelemetryAction::Update,
-                            },
-                            ctx
-                        );
-                    }
-                    if !self.handle_update_plugin(ctx) {
-                        self.record_plugin_auto_failure_and_notify(ctx);
-                    }
+                if let Some(agent) = self.cli_agent(ctx) {
+                    send_telemetry_from_ctx!(
+                        TelemetryEvent::CLIAgentPluginChipClicked {
+                            cli_agent: agent.into(),
+                            action: PluginChipTelemetryAction::Update,
+                        },
+                        ctx
+                    );
+                }
+                if !self.handle_update_plugin(ctx) {
+                    self.record_plugin_auto_failure_and_notify(ctx);
                 }
             }
             AgentInputFooterAction::OpenPluginInstallInstructionsPane => {
-                #[cfg(not(target_family = "wasm"))]
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
@@ -2572,7 +2178,6 @@ impl TypedActionView for AgentInputFooter {
                 }
             }
             AgentInputFooterAction::OpenPluginUpdateInstructionsPane => {
-                #[cfg(not(target_family = "wasm"))]
                 if let Some(agent) = self.cli_agent(ctx) {
                     send_telemetry_from_ctx!(
                         TelemetryEvent::CLIAgentPluginChipClicked {
@@ -2608,7 +2213,6 @@ impl TypedActionView for AgentInputFooter {
                     let chip_key =
                         plugin_chip_key(session.agent.command_prefix(), &session.remote_host);
                     if is_update {
-                        #[cfg(not(target_family = "wasm"))]
                         if let Some(manager) = plugin_manager_for(session.agent) {
                             let version = manager.minimum_plugin_version().to_owned();
                             AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -2630,7 +2234,6 @@ impl TypedActionView for AgentInputFooter {
                 ctx.emit(AgentInputFooterEvent::StopRemoteControl);
             }
             AgentInputFooterAction::OpenCodingAgentSettings => {
-                #[cfg(not(target_family = "wasm"))]
                 ctx.dispatch_typed_action_deferred(WorkspaceAction::ScrollToSettingsWidget {
                     page: SettingsSection::ThirdPartyCLIAgents,
                     widget_id: crate::settings_view::cli_agent_settings_widget_id(),
@@ -2639,7 +2242,7 @@ impl TypedActionView for AgentInputFooter {
             AgentInputFooterAction::HandoffChipClicked => {
                 if FeatureFlag::OzHandoff.is_enabled()
                     && FeatureFlag::HandoffLocalCloud.is_enabled()
-                    && cfg!(all(feature = "local_fs", not(target_family = "wasm")))
+                    && true
                 {
                     // The terminal `Input` subscriber decides what to do with
                     // the chip click — auto-handoff when the input buffer is
@@ -2658,8 +2261,6 @@ impl TypedActionView for AgentInputFooter {
 }
 
 pub enum AgentInputFooterEvent {
-    #[cfg(feature = "voice_input")]
-    ToggleVoiceInput(voice_input::VoiceInputToggledFrom),
     SelectFile,
     WriteToPty(String),
     /// Insert text into the CLI agent's PTY input using its paste strategy.
@@ -2694,7 +2295,6 @@ pub enum AgentInputFooterEvent {
     },
     OpenEnvironmentManagementPane,
     PluginInstalled(CLIAgent),
-    #[cfg(not(target_family = "wasm"))]
     OpenPluginInstructionsPane(CLIAgent, PluginModalKind),
     /// Local-to-cloud handoff chip clicked. The terminal `Input` subscriber
     /// either dispatches the immediate empty-prompt handoff (empty buffer +
@@ -2856,7 +2456,6 @@ impl ActionButtonTheme for InstallPluginButtonTheme {
 
 /// Writes the detailed plugin installation log to a temp file.
 /// Returns the log file path on success, or `None` if writing failed.
-#[cfg(not(target_family = "wasm"))]
 async fn write_install_log(agent: CLIAgent, err: &PluginInstallError) -> Option<PathBuf> {
     let log_path = env::temp_dir().join("warp-plugin-install.log");
     let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC");

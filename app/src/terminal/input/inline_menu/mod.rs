@@ -18,17 +18,7 @@ pub use view::{
 
 use super::{InputSuggestionsMode, UserQueryMenuAction};
 
-pub(crate) fn agent_view_is_active(
-    #[cfg(feature = "agent_runtime")] controller: &warpui::ModelHandle<
-        crate::ai::blocklist::agent_view::AgentViewController,
-    >,
-    app: &warpui::AppContext,
-) -> bool {
-    #[cfg(feature = "agent_runtime")]
-    {
-        controller.as_ref(app).is_active()
-    }
-    #[cfg(not(feature = "agent_runtime"))]
+pub(crate) fn agent_view_is_active(app: &warpui::AppContext) -> bool {
     {
         let _ = app;
         false

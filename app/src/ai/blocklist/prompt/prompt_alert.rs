@@ -533,7 +533,3 @@ impl TypedActionView for PromptAlertView {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "prompt_alert_tests.rs"]
-mod tests;

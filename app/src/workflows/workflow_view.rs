@@ -90,8 +90,6 @@ use crate::ui_components::breadcrumb::{BreadcrumbState, render_breadcrumbs};
 use crate::ui_components::buttons::{accent_icon_button, icon_button};
 use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::ui_components::icons::Icon;
-#[cfg(target_family = "wasm")]
-use crate::uri::web_intent_parser::open_url_on_desktop;
 use crate::util::bindings::CustomAction;
 use crate::view_components::{DismissibleToast, ToastLink, ToastType};
 use crate::workflows::CloudWorkflow;
@@ -886,7 +884,7 @@ impl WorkflowView {
     }
 
     /// Generic object telemetry metadata for the currently-open object.
-    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+    #[allow(dead_code)]
     fn telemetry_metadata(&self, ctx: &mut ViewContext<Self>) -> CloudObjectTelemetryMetadata {
         let space = CloudModel::as_ref(ctx)
             .get_workflow(&self.workflow_id)
@@ -3142,17 +3140,6 @@ impl TypedActionView for WorkflowView {
                 ctx.clipboard()
                     .write(ClipboardContent::plain_text(link.to_owned()));
             }
-            #[cfg(target_family = "wasm")]
-            WorkflowAction::OpenLinkOnDesktop(url) => {
-                send_telemetry_from_ctx!(
-                    TelemetryEvent::WebCloudObjectOpenedOnDesktop {
-                        object_metadata: self.telemetry_metadata(ctx)
-                    },
-                    ctx
-                );
-                open_url_on_desktop(url);
-            }
-            #[cfg(not(target_family = "wasm"))]
             WorkflowAction::OpenLinkOnDesktop(_) => {
                 // No-op when not on wasm
             }

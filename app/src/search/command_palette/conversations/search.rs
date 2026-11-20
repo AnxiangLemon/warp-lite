@@ -1,18 +1,6 @@
 use fuzzy_match::match_indices_case_insensitive;
-#[cfg(feature = "agent_runtime")]
-use warpui::AppContext;
 
 use crate::ai::conversation_navigation::ConversationNavigationData;
-#[cfg(feature = "agent_runtime")]
-use crate::search::SyncDataSource;
-#[cfg(feature = "agent_runtime")]
-use crate::search::command_palette::conversations::DataSource;
-#[cfg(feature = "agent_runtime")]
-use crate::search::command_palette::conversations::search_item::{
-    ConversationAction, ConversationSearchItem,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::search::data_source::QueryResult;
 
 /// A conversation that was fuzzy matched against a search term.
 #[derive(Debug)]
@@ -174,52 +162,3 @@ where
             match_result,
         })
 }
-
-#[cfg(feature = "agent_runtime")]
-type SearcherAction = <DataSource as SyncDataSource>::Action;
-
-#[cfg(feature = "agent_runtime")]
-pub trait ConversationSearcher {
-    fn search(
-        &self,
-        _search_term: &str,
-        _app: &AppContext,
-    ) -> anyhow::Result<Vec<QueryResult<SearcherAction>>>;
-}
-
-#[cfg(feature = "agent_runtime")]
-pub struct FuzzyConversationSearcher;
-
-#[cfg(feature = "agent_runtime")]
-impl FuzzyConversationSearcher {
-    pub fn new() -> Self {
-        Self
-    }
-
-    pub fn searchable_conversations(&self, app: &AppContext) -> Vec<ConversationNavigationData> {
-        ConversationNavigationData::all_conversations(app)
-    }
-}
-
-#[cfg(feature = "agent_runtime")]
-impl ConversationSearcher for FuzzyConversationSearcher {
-    fn search(
-        &self,
-        search_term: &str,
-        app: &AppContext,
-    ) -> anyhow::Result<Vec<QueryResult<SearcherAction>>> {
-        let conversations = self.searchable_conversations(app);
-        Ok(filter_conversations(conversations.as_slice(), search_term)
-            .map(|matched_conversation| {
-                ConversationSearchItem::new(ConversationAction::Resume(Box::new(
-                    matched_conversation,
-                )))
-                .into()
-            })
-            .collect())
-    }
-}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "search_tests.rs"]
-mod tests;

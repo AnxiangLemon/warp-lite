@@ -1,18 +1,9 @@
-#![cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 
-cfg_if::cfg_if! {
-    if #[cfg(feature = "local_fs")] {
-        #[cfg(feature = "agent_runtime")]
-        pub mod agent;
-        mod block_list;
-        mod sqlite;
-        pub mod commands;
-    }
-}
+mod block_list;
+pub mod commands;
+mod sqlite;
 
-pub use persistence::model;
-#[cfg_attr(not(feature = "local_fs"), expect(unused_imports))]
-pub use persistence::schema;
+pub use persistence::{model, schema};
 
 #[cfg(feature = "integration_tests")]
 pub mod testing;
@@ -28,15 +19,11 @@ use ai::workspace::WorkspaceMetadata as CodeWorkspaceMetadata;
 use chrono::{DateTime, Local, Utc};
 use instant::Instant;
 use lsp::supported_servers::LSPServerType;
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::database_file_path_for_current_scope;
 // Only re-exported for integration tests (via `integration_testing::persistence`);
 // in-crate code should resolve paths through `database_file_path_for_current_scope`.
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
 #[cfg_attr(not(feature = "integration_tests"), expect(unused_imports))]
 pub use sqlite::database_file_path_for_scope;
-#[cfg(any(feature = "local_fs", feature = "integration_tests"))]
-pub use sqlite::establish_ro_connection;
+pub use sqlite::{database_file_path_for_current_scope, establish_ro_connection};
 use uuid::Uuid;
 use warp_core::command::ExitCode;
 use warp_errors::report_error;
@@ -135,21 +122,6 @@ impl PersistedDataScope {
                 | PersistedDataScope::TerminalOnly
         )
     }
-
-    /// User profiles used to identify cloud-object creators in both interactive frontends.
-    #[cfg(feature = "agent_runtime")]
-    fn user_profiles(self) -> bool {
-        matches!(
-            self,
-            PersistedDataScope::Full | PersistedDataScope::TuiFrontend
-        )
-    }
-
-    /// Pending object actions, which only the GUI consumes.
-    #[cfg(feature = "agent_runtime")]
-    fn gui_only_data(self) -> bool {
-        matches!(self, PersistedDataScope::Full)
-    }
 }
 
 /// A conversation whose `summary` column had to be derived from its task
@@ -176,7 +148,6 @@ pub struct ConversationSummaryBackfill {
 /// writing updated data to persist, if the persistence subsystem is
 /// available.
 #[tracing::instrument(name = "persistence::initialize", skip_all, fields(tags.cloud_agent = true))]
-#[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
 pub fn initialize(
     ctx: &mut AppContext,
     scope: PersistenceScope,
@@ -185,41 +156,21 @@ pub fn initialize(
     // Record the scope for ad-hoc read-only connections; keep the first value
     // if this is ever called more than once in a process (e.g. tests).
     let _ = CURRENT_SCOPE.set(scope.clone());
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "local_fs")] {
-            sqlite::initialize(ctx, scope, data_scope)
-        } else {
-            (None, None)
-        }
-    }
+    sqlite::initialize(ctx, scope, data_scope)
 }
 
 // Remove sqlite database as part of Logout v0.
 // TODO: Implement per user scoping of sqlite.
-#[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
 pub fn remove(sender: &Option<SyncSender<ModelEvent>>) {
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "local_fs")] {
-            if let Some(sender) = sender.clone() {
-                sqlite::remove(sender);
-            }
-        } else {
-            log::info!("Local filesystem persistence is not enabled.");
-        }
+    if let Some(sender) = sender.clone() {
+        sqlite::remove(sender);
     }
 }
 
 // Reconstruct sqlite database as part of Logout v0.
-#[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
 pub fn reconstruct(sender: &Option<SyncSender<ModelEvent>>) {
-    cfg_if::cfg_if! {
-        if #[cfg(feature = "local_fs")] {
-            if let Some(sender) = sender.clone() {
-                sqlite::reconstruct(sender);
-            }
-        } else {
-            log::info!("Local filesystem persistence is not enabled.");
-        }
+    if let Some(sender) = sender.clone() {
+        sqlite::reconstruct(sender);
     }
 }
 
@@ -354,7 +305,6 @@ pub struct FinishedCommandMetadata {
     pub session_id: SessionId,
 }
 
-#[cfg_attr(feature = "agent_runtime", derive(Debug))]
 pub enum ModelEvent {
     SaveBlock(BlockCompleted),
     DeleteBlocks(Vec<u8>),
@@ -421,7 +371,6 @@ pub enum ModelEvent {
     // These are employed as part of Logout v0 to ensure that the writer thread
     // does not continue writing to the DB after the user has logged out and the DB is deleted.
     PauseAndRemoveDatabase,
-    #[cfg(feature = "local_fs")]
     ReconstructAndResume,
     InsertObjectAction {
         object_action: ObjectAction,
@@ -515,7 +464,6 @@ pub enum ModelEvent {
     },
 }
 
-#[cfg(not(feature = "agent_runtime"))]
 impl std::fmt::Debug for ModelEvent {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {
@@ -545,7 +493,6 @@ impl std::fmt::Debug for ModelEvent {
             Self::RecordTimeOfNextRefresh { .. } => "RecordTimeOfNextRefresh",
             Self::SaveExperiments { .. } => "SaveExperiments",
             Self::PauseAndRemoveDatabase => "PauseAndRemoveDatabase",
-            #[cfg(feature = "local_fs")]
             Self::ReconstructAndResume => "ReconstructAndResume",
             Self::InsertObjectAction { .. } => "InsertObjectAction",
             Self::SyncObjectActions { .. } => "SyncObjectActions",

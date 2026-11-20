@@ -30,8 +30,7 @@ use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::object::ObjectClient;
 use crate::server::sync_queue::{QueueItem, SerializedModel};
 
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 impl CloudModelType for CloudNotebookModel {
     type CloudObjectType = CloudNotebook;
     type IdType = NotebookId;
@@ -205,7 +204,6 @@ pub fn init(app: &mut AppContext) {
 /// This:
 /// * Normalizes code block languages
 /// * Includes extra context for embedded objects.
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub fn export_notebook(data: &str, ctx: &AppContext) -> anyhow::Result<String> {
     use warp_editor::content::buffer::Buffer;
     use warp_editor::content::markdown::MarkdownStyle;

@@ -118,7 +118,6 @@ pub struct ScheduledAgentManager {
     pending_deletes: HashMap<SyncId, oneshot::Sender<anyhow::Result<()>>>,
 }
 
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
 impl ScheduledAgentManager {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         ctx.subscribe_to_model(

@@ -154,57 +154,6 @@ pub(super) fn wrap_input_with_terminal_padding_and_focus_handler(
     }
 }
 
-/// Renders the selected workflow info overlay over the input.
-#[cfg(feature = "agent_runtime")]
-pub(super) fn add_workflow_info_overlay(
-    stack: &mut Stack,
-    selected_workflow_state: &super::SelectedWorkflowState,
-    pane_height_px: f32,
-    menu_positioning: MenuPositioning,
-) {
-    let workflows_info_view =
-        Container::new(ChildView::new(&selected_workflow_state.more_info_view).finish())
-            .with_margin_left(16.)
-            .with_margin_right(16.)
-            .finish();
-
-    stack.add_positioned_overlay_child(
-        ConstrainedBox::new(workflows_info_view)
-            .with_max_height(pane_height_px * 0.35)
-            .finish(),
-        OffsetPositioning::from_axes(
-            PositioningAxis::relative_to_parent(
-                ParentOffsetBounds::ParentByPosition,
-                OffsetType::Pixel(0.),
-                AnchorPair::new(XAxisAnchor::Left, XAxisAnchor::Left),
-            ),
-            PositioningAxis::relative_to_parent(
-                ParentOffsetBounds::Unbounded,
-                OffsetType::Pixel(0.),
-                menu_positioning.workflows_info_y_anchor(),
-            ),
-        ),
-    );
-}
-
-/// Renders the voltron overlay over the input.
-#[cfg(feature = "agent_runtime")]
-pub(super) fn add_voltron_overlay(
-    stack: &mut Stack,
-    voltron_view: &ViewHandle<crate::voltron::Voltron>,
-    menu_positioning: MenuPositioning,
-) {
-    stack.add_positioned_overlay_child(
-        ChildView::new(voltron_view).finish(),
-        OffsetPositioning::offset_from_parent(
-            menu_positioning.voltron_offset(),
-            ParentOffsetBounds::Unbounded,
-            menu_positioning.voltron_parent_anchor(),
-            menu_positioning.voltron_child_anchor(),
-        ),
-    );
-}
-
 /// Renders the appropriate input suggestions overlay over the input, based on the current input
 /// suggestions mode (if any).
 pub(super) fn add_input_suggestions_overlays(
@@ -304,10 +253,7 @@ pub(super) fn add_input_suggestions_overlays(
                 ),
             );
         }
-        InputSuggestionsMode::AIContextMenu { .. } => {
-            #[cfg(feature = "agent_runtime")]
-            input.render_ai_context_menu(stack, &menu_positioning, app);
-        }
+        InputSuggestionsMode::AIContextMenu { .. } => {}
         // SlashCommandsMenu is rendered separately via inline_slash_commands_menu_view
         InputSuggestionsMode::SlashCommands => {}
         // Conversation menu is rendered separately via inline_conversation_menu_view
@@ -487,9 +433,7 @@ pub(super) fn maybe_add_buy_credits_banner(
     is_input_at_top: bool,
     app: &AppContext,
 ) {
-    if cfg!(feature = "warp_lite") {
-        return;
-    }
+    return;
 
     let workspaces = UserWorkspaces::as_ref(app);
     let can_purchase_addon_credits = workspaces

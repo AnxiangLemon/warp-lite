@@ -4,7 +4,6 @@ use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
 use ai::project_context::model::ProjectContextModel;
 use enum_iterator::Sequence;
 use lsp::supported_servers::LSPServerType;
-#[cfg(not(target_family = "wasm"))]
 use repo_metadata::repositories::DetectedRepositories;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::{Entity, ModelContext, SingletonEntity as _};
@@ -112,7 +111,6 @@ pub struct InitProjectModel {
     /// If project already has all setup done before /init started
     is_already_setup: bool,
     /// Root path for this /init session
-    #[cfg(feature = "local_fs")]
     root_path: PathBuf,
     path_env_var: Option<String>,
 }
@@ -131,7 +129,6 @@ impl InitProjectModel {
             current_step_index: 0,
             is_cancelled: false,
             is_already_setup,
-            #[cfg(feature = "local_fs")]
             root_path: pwd_path,
             path_env_var,
         }
@@ -139,10 +136,7 @@ impl InitProjectModel {
 
     /// Start the /init flow: compute steps, emit welcome step, progress to next
     pub fn start(&mut self, ctx: &mut ModelContext<Self>) {
-        #[cfg(feature = "local_fs")]
         let pwd_path = self.root_path.clone();
-        #[cfg(not(feature = "local_fs"))]
-        let pwd_path = PathBuf::new();
 
         // Welcome step is always Completed immediately (no async needed)
         self.set_step(
@@ -235,7 +229,6 @@ impl InitProjectModel {
         !self.is_completed() && !self.is_cancelled
     }
 
-    #[cfg(feature = "local_fs")]
     pub fn root_path(&self) -> &Path {
         &self.root_path
     }
@@ -405,13 +398,10 @@ impl InitProjectModel {
         );
 
         let pwd_path = pwd_path.to_path_buf();
-        #[cfg(not(target_family = "wasm"))]
         let repo_root = DetectedRepositories::as_ref(ctx)
             .get_root_for_path(&LocalOrRemotePath::Local(pwd_path.clone()))
             .and_then(|r| r.to_local_path().map(std::path::Path::to_path_buf))
             .unwrap_or_else(|| pwd_path.clone());
-        #[cfg(target_family = "wasm")]
-        let repo_root = pwd_path.clone();
         let repo_root_for_callback = repo_root.clone();
         let executor = lsp::CommandBuilder::new(self.path_env_var.clone());
         let http_client =

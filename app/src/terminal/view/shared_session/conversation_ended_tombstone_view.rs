@@ -159,14 +159,10 @@ pub struct ConversationEndedTombstoneView {
     display_data: TombstoneDisplayData,
     artifact_buttons_view: ViewHandle<ArtifactButtonsRow>,
     continue_in_cloud_button: Option<ViewHandle<ActionButton>>,
-    #[cfg(not(target_family = "wasm"))]
     continue_locally_button: Option<ViewHandle<ActionButton>>,
-    #[cfg(target_family = "wasm")]
-    open_in_warp_button: Option<ViewHandle<ActionButton>>,
 }
 
 impl ConversationEndedTombstoneView {
-    #[cfg_attr(target_family = "wasm", allow(unused_variables))]
     pub fn new(
         ctx: &mut ViewContext<Self>,
         terminal_view_id: EntityId,
@@ -211,7 +207,6 @@ impl ConversationEndedTombstoneView {
             Some(TombstoneCta::ContinueLocally { .. }) | None => None,
         };
 
-        #[cfg(not(target_family = "wasm"))]
         let continue_locally_button = match tombstone_cta {
             Some(TombstoneCta::ContinueLocally { conversation_id }) => {
                 Some(ctx.add_typed_action_view(move |_| {
@@ -227,34 +222,11 @@ impl ConversationEndedTombstoneView {
             Some(TombstoneCta::ContinueInCloud { .. }) | None => None,
         };
 
-        // In wasm, continuing locally is impossible so we instead
-        // offer to open the conversation in warp (where you can continue locally).
-        #[cfg(target_family = "wasm")]
-        let open_in_warp_button =
-            if matches!(tombstone_cta, Some(TombstoneCta::ContinueInCloud { .. })) {
-                None
-            } else {
-                conversation_id.map(|conv_id| {
-                    ctx.add_typed_action_view(move |_| {
-                        ActionButton::new("Open in Warp", PrimaryTheme)
-                            .with_tooltip("Open this conversation in the Warp desktop app")
-                            .on_click(move |ctx| {
-                                ctx.dispatch_typed_action(
-                                    ConversationEndedTombstoneAction::OpenInWarp(conv_id),
-                                );
-                            })
-                    })
-                })
-            };
-
         let view = Self {
             display_data,
             artifact_buttons_view,
             continue_in_cloud_button,
-            #[cfg(not(target_family = "wasm"))]
             continue_locally_button,
-            #[cfg(target_family = "wasm")]
-            open_in_warp_button,
         };
 
         ctx.subscribe_to_view(
@@ -476,7 +448,6 @@ impl ConversationEndedTombstoneView {
         .finish()
     }
 
-    #[cfg_attr(target_family = "wasm", allow(unused_variables))]
     fn render_action_buttons(
         &self,
         _appearance: &Appearance,
@@ -495,21 +466,9 @@ impl ConversationEndedTombstoneView {
             row.add_child(ChildView::new(continue_in_cloud_button).finish());
             has_button = true;
         }
-        #[cfg(not(target_family = "wasm"))]
         {
             if let Some(continue_locally_button) = &self.continue_locally_button {
                 row.add_child(ChildView::new(continue_locally_button).finish());
-                has_button = true;
-            }
-        }
-
-        #[cfg(target_family = "wasm")]
-        {
-            // Don't show on mobile devices - they can't use the desktop app
-            if !warpui::platform::wasm::is_mobile_device()
-                && let Some(ref open_in_warp_button) = self.open_in_warp_button
-            {
-                row.add_child(ChildView::new(open_in_warp_button).finish());
                 has_button = true;
             }
         }
@@ -535,7 +494,6 @@ impl ConversationEndedTombstoneView {
         self.display_data.credits.as_deref()
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub(in crate::terminal::view) fn has_continue_locally_button_for_test(&self) -> bool {
         self.continue_locally_button.is_some()
     }
@@ -546,13 +504,8 @@ impl ConversationEndedTombstoneView {
 }
 #[derive(Debug, Clone)]
 pub enum ConversationEndedTombstoneAction {
-    ContinueInCloud {
-        task_id: AmbientAgentTaskId,
-    },
-    #[cfg(not(target_family = "wasm"))]
+    ContinueInCloud { task_id: AmbientAgentTaskId },
     ContinueLocally(AIConversationId),
-    #[cfg(target_family = "wasm")]
-    OpenInWarp(AIConversationId),
 }
 
 impl View for ConversationEndedTombstoneView {
@@ -641,7 +594,6 @@ impl TypedActionView for ConversationEndedTombstoneView {
                 );
                 ctx.emit(ConversationEndedTombstoneEvent::ContinueInCloud { task_id: *task_id });
             }
-            #[cfg(not(target_family = "wasm"))]
             ConversationEndedTombstoneAction::ContinueLocally(conversation_id) => {
                 send_telemetry_from_ctx!(
                     AgentManagementTelemetryEvent::TombstoneContinueLocally,
@@ -650,31 +602,6 @@ impl TypedActionView for ConversationEndedTombstoneView {
                 ctx.dispatch_typed_action(&WorkspaceAction::ContinueConversationLocally {
                     conversation_id: *conversation_id,
                 });
-            }
-            #[cfg(target_family = "wasm")]
-            ConversationEndedTombstoneAction::OpenInWarp(conversation_id) => {
-                send_telemetry_from_ctx!(AgentManagementTelemetryEvent::TombstoneOpenInWarp, ctx);
-                let conversation = BlocklistAIHistoryModel::handle(ctx)
-                    .as_ref(ctx)
-                    .conversation(conversation_id);
-
-                if let Some(conversation) = conversation {
-                    if let Some(token) = conversation.server_conversation_token() {
-                        let url_string = token.conversation_link();
-                        if let Ok(url) = url::Url::parse(&url_string) {
-                            ctx.dispatch_typed_action(&WorkspaceAction::OpenLinkOnDesktop(url));
-                        } else {
-                            warp_errors::report_error!(
-                                "Failed to parse conversation URL",
-                                extra: { "url" => %url_string }
-                            );
-                        }
-                    } else {
-                        log::warn!("No server conversation token available for conversation");
-                    }
-                } else {
-                    warp_errors::report_error!("Conversation not found in history model");
-                }
             }
         }
     }

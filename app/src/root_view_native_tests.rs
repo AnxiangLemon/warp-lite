@@ -11,7 +11,6 @@ use crate::auth::paste_auth_token_modal::PasteAuthTokenModalView;
 use crate::workspace::Workspace;
 
 #[test]
-#[cfg(feature = "warp_lite")]
 fn lite_root_starts_a_real_workspace_without_hidden_login_or_onboarding_views() {
     App::test((), |mut app| async move {
         crate::workspace::view::tests::initialize_app(&mut app);

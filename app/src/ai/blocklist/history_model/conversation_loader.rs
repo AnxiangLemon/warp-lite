@@ -2,43 +2,21 @@
 //! from local database and server sources.
 
 use std::collections::{HashMap, HashSet};
-#[cfg(feature = "agent_runtime")]
-use std::future::Future;
-#[cfg(feature = "agent_runtime")]
-use std::sync::Arc;
 
-#[cfg(feature = "agent_runtime")]
-use futures::FutureExt;
 use itertools::Itertools as _;
 use persistence::model::AgentConversationRecord;
-#[cfg(feature = "agent_runtime")]
-use warp_core::features::FeatureFlag;
-#[cfg(feature = "agent_runtime")]
-use warpui::{AppContext, SingletonEntity};
 
 use super::{
     AIConversationMetadata, BlocklistAIHistoryModel, MAX_HISTORICAL_CONVERSATIONS,
     agent_id_key_from_persisted_data,
 };
 use crate::ai::agent::api::ServerConversationToken;
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::api::convert_conversation::{
-    RestorationMode, convert_conversation_data_to_ai_conversation,
-};
-#[cfg(feature = "agent_runtime")]
-use crate::ai::agent::conversation::AIAgentHarness;
 use crate::ai::agent::conversation::{
     AIConversation, AIConversationId, ServerAIConversationMetadata,
 };
-#[cfg(all(feature = "local_fs", feature = "agent_runtime"))]
-use crate::persistence::agent::read_agent_conversation_by_id;
 use crate::persistence::model::{
     AgentConversation, AgentConversationData, AgentConversationSummary,
 };
-#[cfg(feature = "agent_runtime")]
-use crate::server::server_api::ServerApiProvider;
-#[cfg(feature = "agent_runtime")]
-use crate::server::server_api::ai::AIClient;
 use crate::terminal::model::block::SerializedBlock;
 
 /// A conversation transcript from a CLI agent harness (e.g. Claude Code).
@@ -64,7 +42,6 @@ pub enum CloudConversationData {
 /// Converts an `AgentConversation` from the database to an `AIConversation`.
 /// This utility function extracts the conversion logic that was originally embedded
 /// in the terminal view restoration process.
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub fn convert_persisted_conversation_to_ai_conversation(
     persisted_conversation: AgentConversation,
 ) -> Option<AIConversation> {
@@ -112,109 +89,6 @@ pub fn convert_persisted_conversation_to_ai_conversation_with_metadata(
     }
 }
 
-/// Loads a conversation from the server asynchronously.
-/// This is a free-floating function that can be called without a model reference.
-#[cfg(feature = "agent_runtime")]
-pub async fn load_conversation_from_server(
-    conversation_id: AIConversationId,
-    server_conversation_token: ServerConversationToken,
-    server_api: Arc<dyn AIClient>,
-) -> Option<CloudConversationData> {
-    if !FeatureFlag::CloudConversations.is_enabled() {
-        return None;
-    }
-
-    log::info!(
-        "Loading full conversation data for {conversation_id} from server using token {}",
-        server_conversation_token.as_str()
-    );
-
-    match server_api
-        .get_ai_conversation(server_conversation_token.clone())
-        .await
-    {
-        Ok((conversation_data, server_metadata)) => {
-            match server_metadata.harness {
-                AIAgentHarness::Oz => {
-                    // Convert Oz conversations to an AIConversation.
-                    match convert_conversation_data_to_ai_conversation(
-                        conversation_id,
-                        &conversation_data,
-                        server_metadata,
-                        RestorationMode::Continue,
-                    ) {
-                        Some(conversation) => {
-                            log::info!("Loaded Oz conversation {conversation_id} from server");
-                            Some(CloudConversationData::Oz(Box::new(conversation)))
-                        }
-                        None => {
-                            log::warn!(
-                                "Failed to convert Oz server conversation data for {conversation_id}"
-                            );
-                            None
-                        }
-                    }
-                }
-                AIAgentHarness::ClaudeCode | AIAgentHarness::Gemini | AIAgentHarness::Codex => {
-                    if !FeatureFlag::AgentHarness.is_enabled() {
-                        log::warn!(
-                            "Ignoring non-Oz conversation {conversation_id}: AgentHarness flag is disabled"
-                        );
-                        return None;
-                    }
-                    // Fetch snapshot data for third-party harness conversations.
-                    match server_api
-                        .get_block_snapshot(server_conversation_token)
-                        .await
-                    {
-                        Ok(block) => {
-                            log::info!("Loaded CLI agent block snapshot for {conversation_id}");
-                            Some(CloudConversationData::CLIAgent(Box::new(
-                                CLIAgentConversation {
-                                    metadata: server_metadata,
-                                    block,
-                                },
-                            )))
-                        }
-                        Err(e) => {
-                            log::warn!(
-                                "Failed to fetch block snapshot for {conversation_id}: {e:#}"
-                            );
-                            None
-                        }
-                    }
-                }
-                AIAgentHarness::Unknown => {
-                    log::warn!(
-                        "Ignoring conversation {conversation_id}: server reported an unknown harness; this client may be out of date"
-                    );
-                    None
-                }
-            }
-        }
-        Err(e) => {
-            log::warn!("Failed to load conversation {conversation_id} from server: {e:#}");
-            None
-        }
-    }
-}
-
-/// Boxes a future with the right type for the platform.
-/// On WASM, futures must not implement Send.
-#[cfg(feature = "agent_runtime")]
-fn box_future<F>(f: F) -> warpui::r#async::BoxFuture<'static, Option<CloudConversationData>>
-where
-    F: Future<Output = Option<CloudConversationData>> + warpui::r#async::Spawnable,
-{
-    cfg_if::cfg_if! {
-        if #[cfg(target_family = "wasm")] {
-            f.boxed_local()
-        } else {
-            f.boxed()
-        }
-    }
-}
-
 impl AIConversationMetadata {
     fn merge(&mut self, other: AIConversationMetadata) -> &mut Self {
         self.has_local_data |= other.has_local_data;
@@ -240,153 +114,6 @@ impl AIConversationMetadata {
 }
 
 impl BlocklistAIHistoryModel {
-    /// Loads conversation data from the appropriate source (DB or server).
-    ///
-    /// This method automatically determines whether to load from the local database or
-    /// the server based on the conversation's metadata:
-    /// - If the conversation is already in memory, returns it immediately
-    /// - If has_local_data is true, loads from the local database synchronously
-    /// - Otherwise, loads from the server asynchronously
-    ///
-    /// Note: This does NOT insert the conversation into memory. Callers are responsible
-    /// for inserting the loaded conversation if needed.
-    #[cfg(feature = "agent_runtime")]
-    pub fn load_conversation_data(
-        &self,
-        conversation_id: AIConversationId,
-        ctx: &AppContext,
-    ) -> warpui::r#async::BoxFuture<'static, Option<CloudConversationData>> {
-        // First check if the conversation is already in memory
-        if let Some(conversation) = self.conversations_by_id.get(&conversation_id) {
-            return box_future(futures::future::ready(Some(CloudConversationData::Oz(
-                Box::new(conversation.clone()),
-            ))));
-        }
-
-        // Check metadata to determine the source
-        let Some(metadata) = self
-            .all_conversations_metadata
-            .get(&conversation_id)
-            .cloned()
-        else {
-            log::warn!("No metadata found for conversation {conversation_id}");
-            return box_future(futures::future::ready(None));
-        };
-
-        if metadata.has_local_data {
-            // Load from local database synchronously
-            let result = self
-                .load_conversation_from_db(&conversation_id)
-                .map(|c| CloudConversationData::Oz(Box::new(c)));
-            box_future(futures::future::ready(result))
-        } else {
-            // Load from server asynchronously
-            if let Some(server_token) = metadata.server_conversation_token {
-                // Extract the server API before creating the async future
-                let server_api = ServerApiProvider::as_ref(ctx).get_ai_client();
-                box_future(load_conversation_from_server(
-                    conversation_id,
-                    server_token,
-                    server_api,
-                ))
-            } else {
-                log::warn!(
-                    "Cannot load conversation {conversation_id}: no local data and no server token"
-                );
-                box_future(futures::future::ready(None))
-            }
-        }
-    }
-
-    /// Loads a conversation by its server token, with a server fallback.
-    ///
-    /// First attempts to find the conversation in local metadata and load it
-    /// via `load_conversation_data`. If the token is not present locally
-    /// (e.g. cloud metadata hasn't been merged yet), falls back to loading
-    /// the conversation directly from the server.
-    ///
-    /// Note: This does NOT insert the conversation into memory. Callers are responsible
-    /// for inserting the loaded conversation if needed.
-    #[cfg(feature = "agent_runtime")]
-    pub fn load_conversation_by_server_token(
-        &mut self,
-        server_token: &ServerConversationToken,
-        ctx: &AppContext,
-    ) -> warpui::r#async::BoxFuture<'static, Option<CloudConversationData>> {
-        let conversation_id =
-            self.get_or_set_canonical_conversation_id_for_server_token(server_token);
-        if self.conversations_by_id.contains_key(&conversation_id)
-            || self
-                .all_conversations_metadata
-                .contains_key(&conversation_id)
-        {
-            return self.load_conversation_data(conversation_id, ctx);
-        }
-
-        // Fallback: load directly from the server. This handles cases where
-        // cloud metadata hasn't been merged into the local history model yet
-        // (e.g. timing on startup, or conversations only surfaced via
-        // AgentConversationsModel).
-        log::warn!(
-            "No local metadata for server token {}, falling back to server fetch",
-            server_token.as_str()
-        );
-        let server_api = ServerApiProvider::as_ref(ctx).get_ai_client();
-        box_future(load_conversation_from_server(
-            conversation_id,
-            server_token.clone(),
-            server_api,
-        ))
-    }
-
-    /// Loads a conversation from local DB and returns it.
-    /// This is a private helper method. Use `get_load_conversation_data_future` instead.
-    ///
-    /// Note: This does NOT insert the conversation into memory. Callers are responsible
-    /// for inserting the loaded conversation if needed.
-    #[cfg(feature = "agent_runtime")]
-    pub(super) fn load_conversation_from_db(
-        &self,
-        conversation_id: &AIConversationId,
-    ) -> Option<AIConversation> {
-        // First check if the conversation is in memory
-        if let Some(conversation) = self.conversations_by_id.get(conversation_id) {
-            return Some(conversation.clone());
-        }
-
-        // If not in memory, try to load from the database
-        #[cfg(feature = "local_fs")]
-        {
-            let persisted_ai_conversation = self.db_connection.clone().and_then(|conn| {
-                let mut conn = conn.lock().ok()?;
-
-                let id_str = conversation_id.to_string();
-                log::info!("Loading conversation {id_str} from db");
-                match read_agent_conversation_by_id(&mut conn, &id_str) {
-                    Ok(Some(conv)) => Some(conv),
-                    Ok(None) => {
-                        log::warn!("No AgentConversation found with id {id_str}");
-                        None
-                    }
-                    Err(e) => {
-                        log::warn!("Failed to read AgentConversation {id_str}: {e:?}");
-                        None
-                    }
-                }
-            });
-
-            // Convert the persisted conversation to an AIConversation
-            if let Some(persisted_conversation) = persisted_ai_conversation
-                && let Some(conversation) =
-                    convert_persisted_conversation_to_ai_conversation(persisted_conversation)
-            {
-                return Some(conversation);
-            }
-        }
-
-        None
-    }
-
     /// Merges cloud conversation metadata with existing local metadata.
     /// Deduplicates by conversation_id and server_conversation_token.
     /// Also updates server_metadata on any already-restored conversations that match by token.
@@ -588,42 +315,6 @@ impl BlocklistAIHistoryModel {
                     .and_then(|data| self.resolved_parent_conversation_id_from_persisted_data(data))
                 {
                     self.index_child_conversation(conversation_id, parent_id);
-                    // Eagerly hydrate the child conversation into
-                    // `conversations_by_id` so the pill bar and orchestration
-                    // transcript name resolution can find it before the
-                    // parent's hidden child pane materializes lazily. This is
-                    // restricted to orchestration children only — non-child
-                    // historical conversations continue to load lazily via
-                    // `restore_conversations`. We do NOT emit
-                    // `RestoredConversations`, touch
-                    // `live_conversation_ids_for_terminal_view`, or update
-                    // `terminal_view_created_at` here; those still happen
-                    // later when the hidden pane is materialized via
-                    // `restore_conversations`. A subsequent `restore_conversations`
-                    // call replaces this entry idempotently.
-                    //
-                    // Startup rows carry no tasks, so the child's task
-                    // payload is loaded from the local DB; fully-hydrated
-                    // inputs convert directly.
-                    #[cfg(feature = "agent_runtime")]
-                    {
-                    let child_conversation = if agent_conversation.tasks.is_empty() {
-                        self.load_conversation_from_db(&conversation_id)
-                    } else {
-                        convert_persisted_conversation_to_ai_conversation_with_metadata(
-                            agent_conversation.clone(),
-                        )
-                    };
-                    if let Some(child_conversation) = child_conversation {
-                        self.conversations_by_id
-                            .insert(conversation_id, child_conversation);
-                    } else {
-                        log::warn!(
-                            "Failed to eagerly hydrate orchestration child {conversation_id}; \
-                             pill bar / name resolution will fall back to lazy materialization",
-                        );
-                    }
-                    }
                     return None;
                 }
 

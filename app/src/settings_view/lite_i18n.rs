@@ -1,9 +1,6 @@
 use crate::themes::theme::ThemeKind;
 
 pub fn text(value: &str) -> &str {
-    if !cfg!(feature = "warp_lite") {
-        return value;
-    }
     match value {
         "Settings" => "设置",
         "Command" => "操作",
@@ -47,6 +44,11 @@ pub fn text(value: &str) -> &str {
         "Allowed Values: 1-20" => "允许范围：1–20",
         "Supports floating point values between 1 and 20." => "支持 1 到 20 之间的小数。",
         "Use Audible Bell" => "启用终端提示音",
+        "Receive desktop notifications from Warp" => "接收桌面通知",
+        "When a command takes longer than" => "命令运行超过",
+        "seconds to complete" => "秒后完成时通知",
+        "Notify when a command is waiting for a password" => "命令等待输入密码时通知",
+        "Play notification sounds" => "播放通知提示音",
         "Sync with OS" => "跟随系统主题",
         "Light" => "浅色主题",
         "Dark" => "深色主题",
@@ -136,12 +138,10 @@ pub fn text(value: &str) -> &str {
 mod tests;
 
 pub fn search_query(query: &str) -> String {
-    if !cfg!(feature = "warp_lite") {
-        return query.to_string();
-    }
     let mut query = query.to_lowercase();
     for (chinese, english) in [
         ("快捷键", " keyboard "),
+        ("通知", " notifications "),
         ("启动", " startup "),
         ("会话", " session "),
         ("终端", " terminal "),
@@ -205,17 +205,10 @@ pub fn search_query(query: &str) -> String {
 pub fn label(value: impl AsRef<str>) -> String {
     let value = value.as_ref();
     let translated = text(value);
-    if cfg!(feature = "warp_lite") {
-        translated.replace(" (default)", "（默认）")
-    } else {
-        translated.to_owned()
-    }
+    translated.replace(" (default)", "（默认）")
 }
 
 pub fn theme_label(kind: &ThemeKind) -> String {
-    if !cfg!(feature = "warp_lite") {
-        return kind.to_string();
-    }
     match kind {
         ThemeKind::Light => "浅色主题",
         ThemeKind::Dark => "深色主题",

@@ -6,8 +6,7 @@ use warpui::{Entity, SingletonEntity};
 use crate::server::server_api::TranscribeError;
 
 /// Interface for transcribing voice input.
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
+#[async_trait]
 pub trait Transcriber: Send + Sync {
     /// Transcribe the given base64 encoded wav file into text.
     ///
@@ -31,7 +30,7 @@ pub trait Transcriber: Send + Sync {
 /// We set it up this way to avoid the editor having a direct dependency on any server api.
 pub struct VoiceTranscriber {
     /// The transcriber to use. If `None`, the transcriber is disabled.
-    #[cfg_attr(not(feature = "voice_input"), allow(dead_code))]
+    #[allow(dead_code)]
     transcriber: Option<Arc<dyn Transcriber>>,
 }
 

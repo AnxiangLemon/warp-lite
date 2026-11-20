@@ -107,8 +107,7 @@ struct AncestorSseConnectionState {
     abort_handle: futures::future::AbortHandle,
 }
 
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 impl AgentEventConsumer for AncestorForwardingConsumer {
     async fn on_event(
         &mut self,
@@ -144,8 +143,7 @@ impl DormantClaudeWakeConsumer {
     }
 }
 
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 impl AgentEventConsumer for DormantClaudeWakeConsumer {
     async fn on_event(
         &mut self,
@@ -163,8 +161,7 @@ impl AgentEventConsumer for DormantClaudeWakeConsumer {
     }
 }
 
-#[cfg_attr(target_family = "wasm", async_trait(?Send))]
-#[cfg_attr(not(target_family = "wasm"), async_trait)]
+#[async_trait]
 impl AgentEventConsumer for SseForwardingConsumer {
     async fn on_event(
         &mut self,
@@ -315,7 +312,7 @@ pub enum OrchestrationEventStreamerEvent {
         status: ConversationStatus,
     },
     /// Lifecycle transition observed on an owner-side stream for a watched run.
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
+    #[allow(dead_code)]
     WatchedRunStatusChanged {
         owner_conversation_id: AIConversationId,
         run_id: String,
@@ -409,7 +406,6 @@ impl OrchestrationEventStreamer {
         }
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn persist_dormant_claude_wake_cursor(
         &mut self,
         conversation_id: AIConversationId,
@@ -2412,7 +2408,3 @@ pub fn unregister_agent_event_consumer<C>(
         streamer.unregister_consumer(conversation_id, consumer_id, ctx);
     });
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_event_streamer_tests.rs"]
-mod tests;

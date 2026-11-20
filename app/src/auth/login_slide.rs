@@ -1476,7 +1476,3 @@ impl TypedActionView for LoginSlideView {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "login_slide_tests.rs"]
-mod tests;

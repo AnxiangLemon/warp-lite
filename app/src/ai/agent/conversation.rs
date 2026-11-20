@@ -1576,7 +1576,6 @@ impl AIConversation {
             .flat_map(|task| task.exchanges_reversed())
     }
 
-    #[cfg_attr(target_family = "wasm", allow(unused))]
     pub fn exchange_with_id(&self, exchange_id: AIAgentExchangeId) -> Option<&AIAgentExchange> {
         self.task_store.exchange_by_id(exchange_id)
     }
@@ -2637,34 +2636,6 @@ impl AIConversation {
         let exchange = self
             .exchange_with_id(exchange_id)
             .ok_or(UpdateConversationError::ExchangeNotFound)?;
-        #[cfg(feature = "agent_mode_evals")]
-        {
-            // When running evals, log exchanges as they finish so there's a record if the container is killed due to timeout
-            // and there's no chance to gracefully export the whole conversation at the end.
-            let exchange_number = self.all_exchanges().len();
-            let token_usage = self.total_token_usage();
-            let token_usage_json: Vec<serde_json::Value> = token_usage
-                .iter()
-                .map(|usage| {
-                    serde_json::json!({
-                        "model_id": usage.model_id,
-                        "total_input": usage.total_input,
-                        "output": usage.output,
-                        "input_cache_read": usage.input_cache_read,
-                        "input_cache_write": usage.input_cache_write,
-                        "cost_in_cents": usage.cost_in_cents
-                    })
-                })
-                .collect();
-            println!(
-                "===== Exchange {exchange_number} - token_usage={}",
-                serde_json::to_string(&token_usage_json).unwrap_or_default()
-            );
-            for input in &exchange.input {
-                println!("\nInput:\n\n{input}\n");
-            }
-            println!("Output:\n{}\n", &exchange.output_status);
-        }
         Ok(exchange)
     }
 
@@ -4764,7 +4735,3 @@ impl ConversationStatus {
         matches!(self, ConversationStatus::Error)
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "conversation_tests.rs"]
-mod tests;

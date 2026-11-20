@@ -8,7 +8,6 @@ pub mod mixer;
 mod notebooks;
 mod rules;
 pub mod search;
-#[cfg(not(target_family = "wasm"))]
 mod skills;
 mod styles;
 pub mod view;

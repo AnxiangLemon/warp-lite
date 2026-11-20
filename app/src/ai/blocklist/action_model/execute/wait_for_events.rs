@@ -257,7 +257,3 @@ impl WaitForEventsExecutor {
 impl Entity for WaitForEventsExecutor {
     type Event = ();
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "wait_for_events_tests.rs"]
-mod tests;

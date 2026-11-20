@@ -2,10 +2,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
-// Only the legacy import, which eval builds compile out, materializes an ordered collection.
-#[cfg(not(feature = "agent_mode_evals"))]
-#[cfg(feature = "agent_runtime")]
-use indexmap::IndexMap;
 use settings::Setting as _;
 use uuid::Uuid;
 use warp_core::channel::ChannelState;
@@ -22,24 +18,12 @@ use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::auth::AuthStateProvider;
-// The auth-completion trigger for the legacy import is compiled out for eval builds.
-#[cfg(not(feature = "agent_mode_evals"))]
-#[cfg(feature = "agent_runtime")]
-use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::{CloudModelEvent, UpdateSource};
 use crate::cloud_object::{CloudObject as _, GenericStringObjectFormat, JsonObjectType};
 use crate::drive::CloudObjectTypeAndId;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, SyncId};
-#[cfg(feature = "agent_runtime")]
-use crate::settings::cloud_preferences::CloudPreferencesSettings;
-#[cfg(feature = "agent_runtime")]
-use crate::settings::cloud_preferences_syncer::CloudPreferencesSyncer;
-// The syncer's initial-load trigger for the legacy import is compiled out for eval builds.
-#[cfg(not(feature = "agent_mode_evals"))]
-#[cfg(feature = "agent_runtime")]
-use crate::settings::cloud_preferences_syncer::CloudPreferencesSyncerEvent;
 use crate::settings::{
     AISettings, AISettingsChangedEvent, AgentModeCommandExecutionPredicate, ExecutionProfiles,
 };
@@ -49,7 +33,6 @@ use crate::{CloudModel, LaunchMode, TelemetryEvent, send_telemetry_from_ctx};
 #[derive(Clone, Debug)]
 pub struct AIExecutionProfileInfo {
     id: ExecutionProfileId,
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     sync_id: Option<SyncId>,
     data: AIExecutionProfile,
 }
@@ -60,7 +43,6 @@ impl AIExecutionProfileInfo {
     }
 
     /// The Warp Drive sync ID of this profile, if it has been synced.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn sync_id(&self) -> Option<SyncId> {
         self.sync_id
     }
@@ -258,13 +240,10 @@ impl AIExecutionProfilesModel {
         // Resolve the persistence backend before constructing any source-specific state.
         let source = ProfileSource::for_launch_mode(launch_mode);
         let uses_file_backed_profiles = source.is_settings_collection();
-        #[cfg(feature = "agent_runtime")]
-        let imports_legacy_profiles = source.imports_legacy_profiles();
 
         // A TUI with no explicit collection seeds its default from the existing
         // local scalar settings, then uses only the collection. Eval builds never launch the
         // TUI and never read legacy settings, so this seeding is compiled out for them.
-        #[cfg(not(feature = "agent_mode_evals"))]
         let last_settings_profiles = {
             let mut last_settings_profiles =
                 AISettings::as_ref(ctx).execution_profiles.value().clone();
@@ -288,8 +267,6 @@ impl AIExecutionProfilesModel {
             }
             last_settings_profiles
         };
-        #[cfg(feature = "agent_mode_evals")]
-        let last_settings_profiles = AISettings::as_ref(ctx).execution_profiles.value().clone();
 
         let settings_profiles_are_explicit = AISettings::as_ref(ctx)
             .execution_profiles
@@ -303,102 +280,99 @@ impl AIExecutionProfilesModel {
 
         // Build the source-specific legacy state. The settings backend does not
         // need cloud IDs; all effective reads still come directly from AISettings.
-        cfg_if::cfg_if! {
-            if #[cfg(feature = "agent_mode_evals")] {
-                let default_profile_state = DefaultProfileState::Unsynced {
-                    id: ExecutionProfileId::new(),
-                    profile: AIExecutionProfile::create_agent_mode_eval_profile(),
-                };
-                let profile_id_to_sync_id: HashMap<ExecutionProfileId, SyncId> = HashMap::new();
-                let active_profiles_per_session: HashMap<EntityId, ExecutionProfileId> = HashMap::new();
+        let (default_profile_state, profile_id_to_sync_id, active_profiles_per_session) =
+            if settings_are_authoritative {
+                (
+                    DefaultProfileState::Unsynced {
+                        id: ExecutionProfileId::default_profile(),
+                        profile: AIExecutionProfile::default(),
+                    },
+                    HashMap::new(),
+                    HashMap::new(),
+                )
             } else {
-                let (
-                    default_profile_state,
-                    profile_id_to_sync_id,
-                    active_profiles_per_session,
-                ) = if settings_are_authoritative {
-                    (
-                        DefaultProfileState::Unsynced {
-                            id: ExecutionProfileId::default_profile(),
-                            profile: AIExecutionProfile::default(),
-                        },
-                        HashMap::new(),
-                        HashMap::new(),
+                // Legacy GUI/CLI/remote launches reconstruct their local ID
+                // mappings from the currently loaded cloud objects.
+                let cloud_model = CloudModel::handle(ctx).as_ref(ctx);
+                let all_profiles_from_cloud: Vec<&super::CloudAIExecutionProfile> = cloud_model
+                    .get_all_objects_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>(
                     )
-                } else {
-                    // Legacy GUI/CLI/remote launches reconstruct their local ID
-                    // mappings from the currently loaded cloud objects.
-                    let cloud_model = CloudModel::handle(ctx).as_ref(ctx);
-                    let all_profiles_from_cloud: Vec<&super::CloudAIExecutionProfile> = cloud_model
-                        .get_all_objects_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>()
-                        .filter(|p| Self::is_owned_by_current_user(p, ctx))
-                        .collect();
+                    .filter(|p| Self::is_owned_by_current_user(p, ctx))
+                    .collect();
 
-                    let default_profile_from_cloud: Option<&super::CloudAIExecutionProfile> = all_profiles_from_cloud
+                let default_profile_from_cloud: Option<&super::CloudAIExecutionProfile> =
+                    all_profiles_from_cloud
                         .iter()
                         .find(|obj| obj.model().string_model.is_default_profile)
                         .copied();
 
-                    let mut profile_id_to_sync_id: HashMap<ExecutionProfileId, SyncId> = HashMap::new();
-                    let active_profiles_per_session: HashMap<EntityId, ExecutionProfileId> = HashMap::new();
+                let mut profile_id_to_sync_id: HashMap<ExecutionProfileId, SyncId> = HashMap::new();
+                let active_profiles_per_session: HashMap<EntityId, ExecutionProfileId> =
+                    HashMap::new();
 
-                    // Insert all non-default profiles from the cloud
-                    for cloud_profile in all_profiles_from_cloud.iter().filter(|p| !p.model().string_model.is_default_profile) {
-                        let profile_id = source.legacy_profile_id(cloud_profile.id, false);
-                        profile_id_to_sync_id.insert(profile_id, cloud_profile.id);
-                    }
+                // Insert all non-default profiles from the cloud
+                for cloud_profile in all_profiles_from_cloud
+                    .iter()
+                    .filter(|p| !p.model().string_model.is_default_profile)
+                {
+                    let profile_id = source.legacy_profile_id(cloud_profile.id, false);
+                    profile_id_to_sync_id.insert(profile_id, cloud_profile.id);
+                }
 
-                    let default_profile_state = match launch_mode {
-                        LaunchMode::App { .. }
-                        | LaunchMode::Test { .. } => {
-                            match default_profile_from_cloud {
-                                Some(p) => {
-                                    let execution_profile_id =
-                                        source.legacy_profile_id(p.id, true);
-                                    profile_id_to_sync_id.insert(execution_profile_id.clone(), p.id);
-                                    DefaultProfileState::Synced {
-                                        id: execution_profile_id,
-                                    }
+                let default_profile_state = match launch_mode {
+                    LaunchMode::App { .. } | LaunchMode::Test { .. } => {
+                        match default_profile_from_cloud {
+                            Some(p) => {
+                                let execution_profile_id = source.legacy_profile_id(p.id, true);
+                                profile_id_to_sync_id.insert(execution_profile_id.clone(), p.id);
+                                DefaultProfileState::Synced {
+                                    id: execution_profile_id,
                                 }
-                                None => DefaultProfileState::Unsynced {
-                                    id: source.default_profile_id(),
-                                    profile: super::create_default_from_legacy_settings(ctx),
-                                },
                             }
+                            None => DefaultProfileState::Unsynced {
+                                id: source.default_profile_id(),
+                                profile: super::create_default_from_legacy_settings(ctx),
+                            },
                         }
-                        // When running as a CLI, we ignore the GUI default and use a more permissive default.
-                        LaunchMode::CommandLine { is_sandboxed, computer_use_override, .. } => {
-                            DefaultProfileState::Cli {
-                                profile: AIExecutionProfile::create_default_cli_profile(*is_sandboxed, *computer_use_override),
-                                id: ExecutionProfileId::new(),
-                            }
-                        }
-                        // RemoteServerProxy and RemoteServerDaemon don't use AI
-                        // execution profiles. They never reach this code path
-                        // since they don't go through initialize_app, but handle
-                        // exhaustively.
-                        LaunchMode::RemoteServerProxy | LaunchMode::RemoteServerDaemon { .. } => DefaultProfileState::Unsynced {
+                    }
+                    // When running as a CLI, we ignore the GUI default and use a more permissive default.
+                    LaunchMode::CommandLine {
+                        is_sandboxed,
+                        computer_use_override,
+                        ..
+                    } => DefaultProfileState::Cli {
+                        profile: AIExecutionProfile::create_default_cli_profile(
+                            *is_sandboxed,
+                            *computer_use_override,
+                        ),
+                        id: ExecutionProfileId::new(),
+                    },
+                    // RemoteServerProxy and RemoteServerDaemon don't use AI
+                    // execution profiles. They never reach this code path
+                    // since they don't go through initialize_app, but handle
+                    // exhaustively.
+                    LaunchMode::RemoteServerProxy | LaunchMode::RemoteServerDaemon { .. } => {
+                        DefaultProfileState::Unsynced {
                             id: ExecutionProfileId::new(),
                             profile: super::create_default_from_legacy_settings(ctx),
-                        },
-                        // Settings-backed TUI initialization is handled before the
-                        // legacy cloud-object branch.
-                        LaunchMode::Tui { .. } => unreachable!("TUI profiles use settings"),
-                    };
-                    (
-                        default_profile_state,
-                        profile_id_to_sync_id,
-                        active_profiles_per_session,
-                    )
+                        }
+                    }
+                    // Settings-backed TUI initialization is handled before the
+                    // legacy cloud-object branch.
+                    LaunchMode::Tui { .. } => unreachable!("TUI profiles use settings"),
                 };
-            }
-        }
+                (
+                    default_profile_state,
+                    profile_id_to_sync_id,
+                    active_profiles_per_session,
+                )
+            };
 
         // We have to listen for changes to AIExecutionProfiles for a few reasons:
         // (1) In case the default profile is unsynced AND a default profile arrives from the cloud
         // (2) Let views subscribed to us know whenever a backing profile changes.
         // (3) Keep profile_id_to_sync_id map up to date when profiles are created/deleted remotely
-        if !cfg!(feature = "agent_mode_evals") && !uses_file_backed_profiles {
+        if !false && !uses_file_backed_profiles {
             ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
                 me.handle_cloud_model_event(event, ctx);
             });
@@ -410,57 +384,6 @@ impl AIExecutionProfilesModel {
                     me.handle_settings_profiles_changed(ctx);
                 }
             });
-
-            // Eval builds never import legacy cloud profiles into settings.
-            #[cfg(not(feature = "agent_mode_evals"))]
-            #[cfg(feature = "agent_runtime")]
-            if imports_legacy_profiles {
-                if ctx.has_singleton_model::<AuthManager>() {
-                    ctx.subscribe_to_model(&AuthManager::handle(ctx), |me, _, event, ctx| {
-                        if matches!(event, AuthManagerEvent::AuthComplete) {
-                            me.migrate_settings_profiles(ctx);
-                        }
-                    });
-                }
-
-                if ctx.has_singleton_model::<CloudPreferencesSyncer>() {
-                    ctx.subscribe_to_model(
-                        &CloudPreferencesSyncer::handle(ctx),
-                        |me, _, event, ctx| {
-                            if matches!(event, CloudPreferencesSyncerEvent::InitialLoadCompleted) {
-                                me.migrate_settings_profiles(ctx);
-                            }
-                        },
-                    );
-                }
-                ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
-                    if !me.settings_are_authoritative() {
-                        me.handle_cloud_model_event(event, ctx);
-                    }
-                    if let CloudModelEvent::ObjectSynced {
-                        type_and_id:
-                            CloudObjectTypeAndId::GenericStringObject {
-                                object_type:
-                                    GenericStringObjectFormat::Json(
-                                        JsonObjectType::AIExecutionProfile,
-                                    ),
-                                ..
-                            },
-                        client_id,
-                        server_id,
-                    } = event
-                    {
-                        me.replace_client_id_with_server_id(
-                            SyncId::ServerId(*server_id),
-                            SyncId::ClientId(*client_id),
-                            ctx,
-                        );
-                        me.migrate_settings_profiles(ctx);
-                    } else if matches!(event, CloudModelEvent::InitialLoadCompleted) {
-                        me.migrate_settings_profiles(ctx);
-                    }
-                });
-            }
         }
 
         ctx.subscribe_to_model(
@@ -517,18 +440,6 @@ impl AIExecutionProfilesModel {
         if !uses_file_backed_profiles {
             model.maybe_inherit_from_legacy_settings(ctx);
         }
-        // The syncer may finish before this model is registered. In that case its one-shot event
-        // cannot reach this subscription, so run migration from the already-completed state.
-        // Eval builds never import legacy cloud profiles into settings.
-        #[cfg(not(feature = "agent_mode_evals"))]
-        #[cfg(feature = "agent_runtime")]
-        if uses_file_backed_profiles
-            && imports_legacy_profiles
-            && ctx.has_singleton_model::<CloudPreferencesSyncer>()
-            && CloudPreferencesSyncer::as_ref(ctx).has_completed_initial_load()
-        {
-            model.migrate_settings_profiles(ctx);
-        }
         model
     }
 
@@ -568,20 +479,6 @@ impl AIExecutionProfilesModel {
             .contains_key(ExecutionProfiles::storage_key())
     }
 
-    /// Returns whether settings sync must apply an existing cloud collection before local changes.
-    ///
-    /// Deferring in this state prevents stale legacy or local values from overwriting a newer
-    /// collection received from another client.
-    #[cfg(feature = "agent_runtime")]
-    fn cloud_collection_awaiting_reconciliation(ctx: &AppContext) -> bool {
-        *CloudPreferencesSettings::as_ref(ctx)
-            .settings_sync_enabled
-            .value()
-            && Self::cloud_collection_exists(ctx)
-            && ctx.has_singleton_model::<CloudPreferencesSyncer>()
-            && !CloudPreferencesSyncer::as_ref(ctx).has_completed_initial_load()
-    }
-
     /// Makes a locally edited pending collection authoritative in [`AISettings`].
     ///
     /// Returns `false` without changing authority when cloud reconciliation must run first or when
@@ -597,10 +494,6 @@ impl AIExecutionProfilesModel {
             return false;
         }
 
-        #[cfg(feature = "agent_runtime")]
-        if Self::cloud_collection_awaiting_reconciliation(ctx) {
-            return false;
-        }
         let update_result = AISettings::handle(ctx).update(ctx, |settings, ctx| {
             settings.execution_profiles.set_value(profiles, ctx)
         });
@@ -654,153 +547,6 @@ impl AIExecutionProfilesModel {
             self.settings_migration_state = SettingsMigrationState::PendingExplicitSync;
             self.preserve_profile_onboarding_overrides = true;
         }
-    }
-
-    /// Attempts to make the account's file-backed execution-profile collection authoritative.
-    ///
-    /// An explicit collection is reconciled with cloud preferences after their initial-load
-    /// direction is known. Otherwise, owned legacy cloud objects are imported once all have server
-    /// IDs. Missing prerequisites leave the migration pending so a later readiness event can retry.
-    ///
-    /// Eval builds never import legacy profiles, so this is compiled out for them.
-    #[cfg(not(feature = "agent_mode_evals"))]
-    #[cfg(feature = "agent_runtime")]
-    pub(crate) fn migrate_settings_profiles(&mut self, ctx: &mut ModelContext<Self>) {
-        if !self.source.imports_legacy_profiles()
-            || self.settings_migration_state == SettingsMigrationState::Complete
-        {
-            return;
-        }
-        if AuthStateProvider::as_ref(ctx).get().user_id().is_none() {
-            return;
-        }
-
-        if !UpdateManager::as_ref(ctx).has_completed_initial_load() {
-            return;
-        }
-
-        if AISettings::as_ref(ctx)
-            .execution_profiles
-            .is_value_explicitly_set()
-        {
-            if ctx.has_singleton_model::<CloudPreferencesSyncer>()
-                && !CloudPreferencesSyncer::as_ref(ctx).has_completed_initial_load()
-            {
-                return;
-            }
-            self.preserve_profile_onboarding_overrides = true;
-            Self::sync_explicit_settings_collection(ctx);
-            self.settings_migration_state = SettingsMigrationState::Complete;
-            return;
-        }
-        #[cfg(feature = "agent_runtime")]
-        if Self::cloud_collection_awaiting_reconciliation(ctx) {
-            return;
-        }
-
-        if *CloudPreferencesSettings::as_ref(ctx)
-            .settings_sync_enabled
-            .value()
-            && Self::cloud_collection_exists(ctx)
-        {
-            log::error!(
-                "Failed to apply cloud execution profiles; recovering from legacy profiles"
-            );
-        }
-
-        let owned_legacy_profiles = CloudModel::as_ref(ctx)
-            .get_all_objects_of_type::<GenericStringObjectId, CloudAIExecutionProfileModel>()
-            .filter(|profile| Self::is_owned_by_current_user(profile, ctx))
-            .collect::<Vec<_>>();
-        if owned_legacy_profiles
-            .iter()
-            .any(|profile| profile.id.into_server().is_none())
-        {
-            log::info!(
-                "Waiting to migrate execution profiles until pending legacy profiles have server IDs"
-            );
-            return;
-        }
-
-        let mut legacy_profiles = owned_legacy_profiles
-            .into_iter()
-            .map(|profile| {
-                let id = if profile.model().string_model.is_default_profile {
-                    ExecutionProfileId::default_profile()
-                } else {
-                    ExecutionProfileId::from_legacy_server_id(
-                        profile
-                            .id
-                            .into_server()
-                            .expect("pending legacy profiles were filtered above"),
-                    )
-                };
-                (id, profile.model().string_model.clone())
-            })
-            .collect::<Vec<_>>();
-        legacy_profiles.sort_by(|(left, _), (right, _)| left.as_str().cmp(right.as_str()));
-
-        let (profiles, preserve_profile_onboarding_overrides) = if legacy_profiles.is_empty() {
-            let mut profile = super::create_default_from_legacy_settings(ctx);
-            if let Some(base_llm_id) = ctx
-                .private_user_preferences()
-                .read_value("PreferredAgentModeLLMId")
-                .ok()
-                .flatten()
-                .and_then(|value| serde_json::from_str::<Option<LLMId>>(&value).ok())
-                .flatten()
-            {
-                profile.base_model = Some(base_llm_id);
-            }
-            let mut profiles = ExecutionProfilesConfig::default();
-            profiles.insert(ExecutionProfileId::default_profile(), profile);
-            (profiles, false)
-        } else {
-            if !legacy_profiles.iter().any(|(id, _)| id.is_default()) {
-                legacy_profiles.insert(
-                    0,
-                    (
-                        ExecutionProfileId::default_profile(),
-                        super::create_default_from_legacy_settings(ctx),
-                    ),
-                );
-            }
-            (
-                ExecutionProfilesConfig::from_profiles(IndexMap::from_iter(legacy_profiles))
-                    .expect("legacy migration inserts a default profile"),
-                true,
-            )
-        };
-
-        let update_result = AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            settings.execution_profiles.set_value(profiles, ctx)
-        });
-        match update_result {
-            Ok(()) => {
-                self.preserve_profile_onboarding_overrides = preserve_profile_onboarding_overrides;
-                self.settings_migration_state = SettingsMigrationState::Complete;
-                log::info!("Migrated legacy execution profiles to the settings collection");
-            }
-            Err(error) => {
-                report_error!(error.context("Failed to migrate execution profiles to settings"));
-            }
-        }
-    }
-    /// Uploads an explicit local collection after the deferred migration check.
-    ///
-    /// Only the legacy import calls this, so eval builds compile it out.
-    #[cfg(not(feature = "agent_mode_evals"))]
-    #[cfg(feature = "agent_runtime")]
-    fn sync_explicit_settings_collection(ctx: &mut ModelContext<Self>) {
-        if !ctx.has_singleton_model::<CloudPreferencesSyncer>() {
-            return;
-        }
-        CloudPreferencesSyncer::handle(ctx).update(ctx, |syncer, ctx| {
-            syncer.maybe_sync_local_prefs_to_cloud(
-                vec![ExecutionProfiles::storage_key().to_string()],
-                ctx,
-            );
-        });
     }
 
     /// Returns whether onboarding must leave the existing default profile unchanged.
@@ -1172,7 +918,6 @@ impl AIExecutionProfilesModel {
     /// mappings from the current process, then derive deterministic keys for profiles restored on
     /// a later launch. Non-migrating settings backends, such as the TUI, have no legacy sync-ID
     /// mapping.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub fn get_profile_id_by_sync_id(
         &self,
         sync_id: &SyncId,
@@ -2472,7 +2217,3 @@ impl Entity for AIExecutionProfilesModel {
 }
 
 impl SingletonEntity for AIExecutionProfilesModel {}
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "profiles_tests.rs"]
-mod tests;

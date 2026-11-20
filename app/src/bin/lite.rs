@@ -30,7 +30,7 @@ fn main() -> Result<()> {
     warp::run()
 }
 
-#[cfg(all(not(feature = "extern_plist"), target_os = "macos"))]
+#[cfg(target_os = "macos")]
 embed_plist::embed_info_plist_bytes!(r#"
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

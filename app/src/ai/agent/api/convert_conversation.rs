@@ -2217,7 +2217,3 @@ fn convert_api_window_info(window: &api::WindowInfo) -> computer_use::WindowInfo
         layer: window.layer,
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "convert_conversation_tests.rs"]
-mod tests;

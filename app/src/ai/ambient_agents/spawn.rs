@@ -1,5 +1,4 @@
 //! Stream-based API for spawning and monitoring ambient agents.
-#![cfg_attr(target_family = "wasm", expect(dead_code))]
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -332,7 +331,3 @@ fn poll_run_until_joinable_session(
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "spawn_tests.rs"]
-mod tests;

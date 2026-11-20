@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use futures::channel::oneshot;
 use instant::Instant;
 use session_sharing_protocol::common::SessionId;
@@ -16,14 +15,13 @@ use super::AmbientAgentProgressUIState;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::extract_user_query_mode;
 use crate::ai::ambient_agents::github_auth_notifier::{GitHubAuthEvent, GitHubAuthNotifier};
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-use crate::ai::ambient_agents::spawn::monitor_spawned_task;
-use crate::ai::ambient_agents::spawn::{AmbientAgentEvent, spawn_task, submit_run_followup};
+use crate::ai::ambient_agents::spawn::{
+    AmbientAgentEvent, monitor_spawned_task, spawn_task, submit_run_followup,
+};
 use crate::ai::ambient_agents::task::{HarnessAuthSecretsConfig, HarnessConfig};
 use crate::ai::ambient_agents::telemetry::CloudAgentTelemetryEvent;
 use crate::ai::ambient_agents::{AgentSource, AmbientAgentTaskId};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 use crate::ai::blocklist::handoff::{HandoffCommitFailure, HandoffCreated, handoff_dispatch_error};
 use crate::ai::cloud_environments::CloudAmbientAgentEnvironment;
 use crate::ai::execution_profiles::{
@@ -116,7 +114,6 @@ pub enum Status {
     /// The agent was cancelled.
     Cancelled { progress: AgentProgress },
 }
-#[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
 enum LocalToCloudHandoffState {
     Preparing { cancel: oneshot::Sender<()> },
     Monitoring,
@@ -188,7 +185,6 @@ pub struct AmbientAgentViewModel {
     /// Prompt text for a follow-up that has been submitted but not yet attached to a new session.
     pending_followup_prompt: Option<String>,
 
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     local_to_cloud_handoff_state: Option<LocalToCloudHandoffState>,
 }
 
@@ -256,7 +252,6 @@ impl AmbientAgentViewModel {
             active_execution_session_id: None,
             last_ended_execution_session_id: None,
             pending_followup_prompt: None,
-            #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
             local_to_cloud_handoff_state: None,
         }
     }
@@ -271,7 +266,6 @@ impl AmbientAgentViewModel {
     /// Only the local→cloud handoff callers use this, and they are gated to
     /// non-wasm targets; gate the getter the same way so it isn't flagged as
     /// dead code on the wasm build.
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn terminal_view_id(&self) -> EntityId {
         self.terminal_view_id
     }
@@ -487,17 +481,9 @@ impl AmbientAgentViewModel {
     /// True when this pane is a local-to-cloud handoff pane. Set when the handoff opens
     /// the pane and stays true through and past the spawn.
     pub(crate) fn is_local_to_cloud_handoff(&self) -> bool {
-        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
-        {
-            self.local_to_cloud_handoff_state.is_some()
-        }
-        #[cfg(not(all(feature = "local_fs", not(target_family = "wasm"))))]
-        {
-            false
-        }
+        { self.local_to_cloud_handoff_state.is_some() }
     }
 
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn begin_local_to_cloud_handoff(
         &mut self,
         request: SpawnAgentRequest,
@@ -520,7 +506,6 @@ impl AmbientAgentViewModel {
         ctx.emit(AmbientAgentViewModelEvent::DispatchedAgent);
     }
     /// `HandoffInitiated.injection_path`. No-op when no handoff context is set.
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn monitor_created_handoff(
         &mut self,
         created: HandoffCreated,
@@ -569,7 +554,6 @@ impl AmbientAgentViewModel {
         );
     }
 
-    #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     pub(crate) fn handle_handoff_commit_failure(
         &mut self,
         failure: HandoffCommitFailure,
@@ -983,7 +967,6 @@ impl AmbientAgentViewModel {
         self.last_ended_execution_session_id = None;
         self.pending_followup_prompt = None;
         self.request = None;
-        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
         {
             self.local_to_cloud_handoff_state = None;
         }
@@ -1471,7 +1454,6 @@ impl AmbientAgentViewModel {
 
         self.status = Status::Cancelled { progress };
         self.pending_followup_prompt = None;
-        #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
         {
             self.local_to_cloud_handoff_state = match self.local_to_cloud_handoff_state.take() {
                 Some(LocalToCloudHandoffState::Preparing { cancel }) => {

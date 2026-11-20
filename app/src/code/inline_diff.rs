@@ -1,39 +1,28 @@
-#[cfg(not(target_family = "wasm"))]
 use std::sync::Arc;
 
 use ai::diff_validation::DiffType;
-#[cfg(not(target_family = "wasm"))]
 use futures::FutureExt;
-#[cfg(not(target_family = "wasm"))]
 use warp_files::{FileModel, FileModelEvent};
-use warp_util::file::FileId;
-#[cfg(not(target_family = "wasm"))]
-use warp_util::file::FileSaveError;
+use warp_util::file::{FileId, FileSaveError};
 use warp_util::standardized_path::StandardizedPath;
-#[cfg(not(target_family = "wasm"))]
-use warpui::SingletonEntity;
 use warpui::elements::ChildView;
-use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
+use warpui::{
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+};
 
 use super::diff_viewer::{DiffViewer, DisplayMode};
 use super::editor::NavBarBehavior;
 use super::editor::scroll::{ScrollPosition, ScrollTrigger};
 use super::editor::view::{CodeEditorEvent, CodeEditorView};
 use crate::ai::blocklist::diff_storage::SaveFuture;
-#[cfg(not(target_family = "wasm"))]
 use crate::ai::blocklist::diff_types::DiffSessionType;
 use crate::editor::InteractionState;
 
 pub enum InlineDiffViewEvent {
     DiffStatusUpdated,
-    #[cfg(not(target_family = "wasm"))]
     FileLoaded,
-    #[cfg(not(target_family = "wasm"))]
     FileSaved,
-    #[cfg(not(target_family = "wasm"))]
-    FailedToSave {
-        error: Arc<FileSaveError>,
-    },
+    FailedToSave { error: Arc<FileSaveError> },
     UserEdited,
 }
 
@@ -59,7 +48,6 @@ pub struct InlineDiffView {
     /// - Accept, save, and revert are no-ops.
     backing_file_id: Option<FileId>,
     /// Whether the diff is a new file creation (for revert: delete instead of restore).
-    #[cfg(not(target_family = "wasm"))]
     is_new_file: bool,
 }
 
@@ -71,7 +59,6 @@ impl InlineDiffView {
         file_path: Option<StandardizedPath>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        #[cfg(not(target_family = "wasm"))]
         let is_new_file = matches!(diff_type, Some(DiffType::Create { .. }));
 
         ctx.subscribe_to_view(&editor, |me, _view, event, ctx| match event {
@@ -93,7 +80,6 @@ impl InlineDiffView {
             file_path,
             was_edited: false,
             backing_file_id: None,
-            #[cfg(not(target_family = "wasm"))]
             is_new_file,
         };
 
@@ -114,7 +100,6 @@ impl InlineDiffView {
     /// `RemoteServerClient`.
     ///
     /// This must be called after construction for non-WASM environments.
-    #[cfg(not(target_family = "wasm"))]
     pub fn register_file(&mut self, session_type: &DiffSessionType, ctx: &mut ViewContext<Self>) {
         let Some(file_path) = &self.file_path else {
             return;
@@ -154,7 +139,6 @@ impl InlineDiffView {
 
     /// Common registration logic: subscribes to events and sets the
     /// backing file ID after a file has been registered with `FileModel`.
-    #[cfg(not(target_family = "wasm"))]
     fn finish_file_registration(&mut self, file_id: FileId, ctx: &mut ViewContext<Self>) {
         let file_model = FileModel::handle(ctx);
 
@@ -216,7 +200,6 @@ impl InlineDiffView {
     /// Saves the current editor content through `FileModel`, returning the
     /// save's completion future. `FileSaved` / `FailedToSave` events still
     /// fire alongside. `None` when no file is registered.
-    #[cfg(not(target_family = "wasm"))]
     fn save_content(&self, ctx: &mut ViewContext<Self>) -> Option<SaveFuture> {
         let file_id = self.backing_file_id?;
         let content = self.editor.as_ref(ctx).text(ctx).into_string();
@@ -241,15 +224,7 @@ impl InlineDiffView {
     /// registered (WASM / restored conversations), in which case nothing is
     /// dispatched.
     pub fn accept_and_save_diff(&self, ctx: &mut ViewContext<Self>) -> Option<SaveFuture> {
-        #[cfg(not(target_family = "wasm"))]
-        {
-            self.save_content(ctx)
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            let _ = ctx;
-            None
-        }
+        { self.save_content(ctx) }
     }
 }
 
@@ -314,7 +289,6 @@ impl DiffViewer for InlineDiffView {
             return Ok(());
         }
 
-        #[cfg(not(target_family = "wasm"))]
         {
             let file_id = self
                 .backing_file_id

@@ -1,20 +1,8 @@
 use warpui::integration::AssertionCallback;
 use warpui::{async_assert, async_assert_eq};
 
-#[cfg(feature = "agent_runtime")]
-use crate::integration_testing::view_getters::input_view;
 use crate::integration_testing::view_getters::single_input_view_for_tab;
 use crate::terminal::input::InputSuggestionsMode;
-
-#[cfg(feature = "agent_runtime")]
-pub fn assert_workflow_info_box_is_open(tab_idx: usize, pane_idx: usize) -> AssertionCallback {
-    Box::new(move |app, window_id| {
-        let input = input_view(app, window_id, tab_idx, pane_idx);
-        input.read(app, |input, _ctx| {
-            async_assert!(input.is_workflows_info_box_open())
-        })
-    })
-}
 
 pub fn input_editor_is_focused(tab_idx: usize) -> AssertionCallback {
     Box::new(move |app, window_id| {
@@ -58,20 +46,6 @@ pub fn input_is_empty(tab_idx: usize) -> AssertionCallback {
         let input = single_input_view_for_tab(app, window_id, tab_idx);
         input.read(app, |view, ctx| {
             async_assert!(view.buffer_text(ctx).is_empty(), "Input should be empty")
-        })
-    })
-}
-
-#[cfg(feature = "agent_runtime")]
-pub fn inline_model_selector_is_open(tab_idx: usize) -> AssertionCallback {
-    Box::new(move |app, window_id| {
-        let input = single_input_view_for_tab(app, window_id, tab_idx);
-        input.read(app, |view, ctx| {
-            async_assert_eq!(
-                view.suggestions_mode_model().as_ref(ctx).mode(),
-                &InputSuggestionsMode::ModelSelector,
-                "Inline model selector should be open"
-            )
         })
     })
 }

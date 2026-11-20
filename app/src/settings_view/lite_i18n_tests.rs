@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(feature = "warp_lite")]
 #[test]
 fn chinese_search_matches_terminal_settings() {
     for (terms, query) in [
@@ -31,7 +30,6 @@ fn chinese_search_matches_terminal_settings() {
     );
 }
 
-#[cfg(feature = "warp_lite")]
 #[test]
 fn option_labels_change_without_translating_shells_or_paths() {
     assert_eq!(text("Default"), "默认");
@@ -41,7 +39,6 @@ fn option_labels_change_without_translating_shells_or_paths() {
     assert_eq!(text("D:\\My\\project"), "D:\\My\\project");
 }
 
-#[cfg(feature = "warp_lite")]
 #[test]
 fn shortcut_labels_use_stable_action_names() {
     assert_eq!(
@@ -50,15 +47,4 @@ fn shortcut_labels_use_stable_action_names() {
     );
     assert_eq!(binding_label("pane_group:add_right"), Some("向右分屏"));
     assert_eq!(binding_label("workspace:toggle_ai_assistant"), None);
-}
-
-#[cfg(not(feature = "warp_lite"))]
-#[test]
-fn full_build_retains_english_labels() {
-    assert_eq!(text("Default"), "Default");
-    assert_eq!(text("Font weight"), "Font weight");
-    assert_eq!(
-        label("JetBrains Mono (default)"),
-        "JetBrains Mono (default)"
-    );
 }

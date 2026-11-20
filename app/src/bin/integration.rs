@@ -61,7 +61,6 @@ pub fn main() -> Result<()> {
                 warp::terminal::local_tty::server::run_terminal_server(args);
                 return Ok(());
             }
-            #[cfg(not(target_family = "wasm"))]
             WorkerCommand::RemoteServerProxy(_) | WorkerCommand::RemoteServerDaemon(_) => {
                 return warp::run();
             }

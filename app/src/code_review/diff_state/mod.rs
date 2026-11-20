@@ -18,16 +18,13 @@ use warpui::{AppContext, ModelContext, ModelHandle};
 
 use crate::code_review::diff_size_limits::DiffSize;
 use crate::util::git::{BranchEntry, Commit, FileChangeEntry, PrInfo};
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 mod local;
 pub use local::LocalDiffStateModel;
-#[cfg(feature = "local_fs")]
 pub(crate) use local::diff_metadata_against_head;
 
 mod remote;
 pub use remote::RemoteDiffStateModel;
 
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 mod error;
 pub(crate) use error::DiffStateError;
 
@@ -73,7 +70,6 @@ pub enum BackendOrigin {
 /// Metadata-load failures are reported through a dedicated
 /// `LoadMetadataFailed` event and therefore don't need a variant here.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
 pub enum DiffOperation {
     /// Per-file diff refresh triggered by the file-invalidation queue.
     #[serde(rename = "file_invalidation")]
@@ -849,7 +845,6 @@ impl DiffStateModel {
         }
     }
 
-    #[cfg(feature = "local_fs")]
     pub(crate) fn stop_active_watcher(&self, ctx: &mut ModelContext<Self>) {
         match self {
             Self::Local(local) => {
@@ -877,7 +872,3 @@ impl DiffStateModel {
         Self::Local(local)
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "mod_tests.rs"]
-mod wrapper_tests;

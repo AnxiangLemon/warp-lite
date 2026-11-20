@@ -117,7 +117,6 @@ use crate::code::diff_viewer::DisplayMode;
 use crate::code::editor_management::CodeSource;
 use crate::settings_view::SettingsSection;
 use crate::terminal::ShellLaunchData;
-#[cfg(not(target_family = "wasm"))]
 use crate::terminal::input::slash_commands::fork_button_action;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::shared_session::SharedSessionStatus;
@@ -186,7 +185,6 @@ pub(crate) struct Props<'a> {
     pub(super) shared_session_status: &'a SharedSessionStatus,
     pub(super) terminal_view_id: EntityId,
     pub(super) is_conversation_transcript_viewer: bool,
-    #[cfg(not(target_family = "wasm"))]
     pub(super) is_cloud_agent_context: bool,
     pub(super) aws_bedrock_credentials_error_view:
         Option<&'a ViewHandle<AwsBedrockCredentialsErrorView>>,
@@ -199,10 +197,8 @@ pub(crate) struct Props<'a> {
     /// `AIAgentActionId` and embeds it via `ChildView` when the action
     /// is rendered. Multi-card lifecycle = AIBlock lifecycle.
     pub(crate) run_agents_card_views: &'a HashMap<AIAgentActionId, ViewHandle<RunAgentsCardView>>,
-    #[cfg(feature = "local_fs")]
     pub(crate) resolved_code_block_paths:
         &'a HashMap<std::path::PathBuf, Option<std::path::PathBuf>>,
-    #[cfg(feature = "local_fs")]
     pub(crate) resolved_blocklist_image_sources: &'a super::common::ResolvedBlocklistImageSources,
     /// Controls how agent thinking/reasoning traces are displayed.
     pub(super) thinking_display_mode: crate::settings::ThinkingDisplayMode,
@@ -372,11 +368,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                         .selection_handle
                                         .is_selecting(),
                                     item_spacing: CONTENT_ITEM_VERTICAL_MARGIN,
-                                    #[cfg(feature = "local_fs")]
                                     resolved_code_block_paths: Some(
                                         props.resolved_code_block_paths,
                                     ),
-                                    #[cfg(feature = "local_fs")]
                                     resolved_blocklist_image_sources: Some(
                                         props.resolved_blocklist_image_sources,
                                     ),
@@ -3603,7 +3597,6 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
         flex.add_child(continue_button);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     if !props.is_conversation_transcript_viewer {
         let fork_button_tooltip = fork_button_action(
             props.model.conversation_id(app),
@@ -4052,9 +4045,7 @@ fn render_collapsible_text_block_section(
             secret_redaction_state: props.secret_redaction_state,
             is_selecting_text: props.state_handles.selection_handle.is_selecting(),
             item_spacing: CONTENT_ITEM_VERTICAL_MARGIN,
-            #[cfg(feature = "local_fs")]
             resolved_code_block_paths: Some(props.resolved_code_block_paths),
-            #[cfg(feature = "local_fs")]
             resolved_blocklist_image_sources: Some(props.resolved_blocklist_image_sources),
         },
         app,
@@ -4287,7 +4278,3 @@ fn format_conversation_search_phase(phase: &ConversationSearchPhase) -> String {
         }
     }
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "output_tests.rs"]
-mod tests;

@@ -286,64 +286,8 @@ impl TerminalView {
         position: RichContentInsertionPosition,
         ctx: &mut ViewContext<Self>,
     ) {
-        // Agent view entry blocks, inline agent view headers, and terminal zero state blocks
-        // should not be associated with any conversation, as they always belong in the top-level
-        // terminal view and should be hidden while agent view is active.
-        #[cfg(feature = "agent_runtime")]
-        let is_agent_view_scoped_terminal_content = matches!(
-            metadata,
-            Some(
-                RichContentMetadata::AgentViewEntry(_)
-                    | RichContentMetadata::InlineAgentViewHeader
-                    | RichContentMetadata::TerminalViewZeroState
-            )
-        );
-        #[cfg(feature = "agent_runtime")]
-        let is_use_agent_footer = handle.id() == self.use_agent_footer.id();
-
-        let (agent_view_conversation_id, should_hide) = {
-            #[cfg(feature = "agent_runtime")]
-            {
-                if is_agent_view_scoped_terminal_content {
-                    (None, self.agent_view_controller.as_ref(ctx).is_active())
-                } else if is_use_agent_footer {
-                    (
-                        self.agent_view_controller
-                            .as_ref(ctx)
-                            .agent_view_state()
-                            .fullscreen_conversation_id(),
-                        false,
-                    )
-                } else {
-                    (
-                        self.agent_view_controller
-                            .as_ref(ctx)
-                            .agent_view_state()
-                            .active_conversation_id(),
-                        false,
-                    )
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
-            {
-                (None, false)
-            }
-        };
-        let is_agent_transcript_user_query = {
-            #[cfg(feature = "agent_runtime")]
-            {
-                match &metadata {
-                    Some(RichContentMetadata::AIBlock(AIBlockMetadata {
-                        ai_block_handle, ..
-                    })) => ai_block_handle.as_ref(ctx).has_user_input(ctx),
-                    _ => false,
-                }
-            }
-            #[cfg(not(feature = "agent_runtime"))]
-            {
-                false
-            }
-        };
+        let (agent_view_conversation_id, should_hide) = { { (None, false) } };
+        let is_agent_transcript_user_query = { { false } };
         let item = RichContentItem::new_with_agent_transcript_user_query(
             content_type,
             handle.id(),

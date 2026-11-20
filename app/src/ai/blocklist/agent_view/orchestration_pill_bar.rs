@@ -1967,13 +1967,7 @@ fn render_pill(
     // The 3-dot overflow menu offers pane-management actions (open in new
     // pane / tab, focus pane) that don't apply to the single-pane web
     // viewer. Suppress the dots on WASM so the menu can never open.
-    #[cfg(not(target_family = "wasm"))]
     let show_overflow_button = matches!(kind, PillKind::Child);
-    #[cfg(target_family = "wasm")]
-    let show_overflow_button = {
-        let _ = &kind;
-        false
-    };
     // Orchestrator is always anchored at the leading edge with no pin.
     let supports_pinning = matches!(kind, PillKind::Child);
     // `spec` is owned by value, so we can move `label` directly into the
@@ -2808,7 +2802,3 @@ fn build_crumb_inner(
     }
     container.finish()
 }
-
-#[cfg(all(test, feature = "agent_runtime"))]
-#[path = "orchestration_pill_bar_tests.rs"]
-mod tests;
