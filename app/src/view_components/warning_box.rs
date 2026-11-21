@@ -20,19 +20,7 @@ pub struct WarningBoxButtonConfig {
     pub on_click: Box<dyn Fn(&mut EventContext) + 'static>,
 }
 
-impl WarningBoxButtonConfig {
-    pub fn new(
-        label: impl Into<String>,
-        mouse_state: MouseStateHandle,
-        on_click: impl Fn(&mut EventContext) + 'static,
-    ) -> Self {
-        Self {
-            label: label.into(),
-            mouse_state,
-            on_click: Box::new(on_click),
-        }
-    }
-}
+impl WarningBoxButtonConfig {}
 pub enum WarningBoxTitle {
     Text(String),
     Formatted(FormattedTextInline),
@@ -53,10 +41,6 @@ pub struct WarningBoxConfig {
 }
 
 impl WarningBoxConfig {
-    pub fn new(title: impl Into<String>) -> Self {
-        Self::from_title(WarningBoxTitle::Text(title.into()))
-    }
-
     pub fn formatted_title(title: FormattedTextInline) -> Self {
         Self::from_title(WarningBoxTitle::Formatted(title))
     }
@@ -70,26 +54,6 @@ impl WarningBoxConfig {
             margin_top: 8.,
             button: None,
         }
-    }
-
-    pub fn with_description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
-    }
-
-    pub fn with_icon(mut self, icon: Icon) -> Self {
-        self.icon = icon;
-        self
-    }
-
-    pub fn with_width(mut self, width: f32) -> Self {
-        self.width = Some(width);
-        self
-    }
-
-    pub fn with_button(mut self, button: WarningBoxButtonConfig) -> Self {
-        self.button = Some(button);
-        self
     }
 }
 pub fn render_warning_box(config: WarningBoxConfig, appearance: &Appearance) -> Box<dyn Element> {

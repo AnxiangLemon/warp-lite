@@ -755,7 +755,7 @@ pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([]);
 
     // Register bindings for starting a new cloud agent conversation.
-    { if cfg!(target_os = "macos") {} }
+    if cfg!(target_os = "macos") {}
 }
 
 /// Registers bindings related to input modes.

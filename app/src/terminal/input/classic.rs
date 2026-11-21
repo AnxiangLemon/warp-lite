@@ -218,6 +218,6 @@ impl Input {
         )
         .finish();
 
-        { self.render_native_input_with_inline_history(input, app) }
+        self.render_native_input_with_inline_history(input, app)
     }
 }

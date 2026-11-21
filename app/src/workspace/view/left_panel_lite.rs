@@ -37,10 +37,6 @@ impl LeftPanelView {
         Self
     }
 
-    pub fn set_agent_management_view_open(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
-        let _ = (is_open, ctx);
-    }
-
     pub fn set_panel_position(&mut self, position: PanelPosition, ctx: &mut ViewContext<Self>) {
         let _ = (position, ctx);
     }

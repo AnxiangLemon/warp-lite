@@ -4,8 +4,6 @@ mod mixer;
 mod search_item;
 pub(super) mod view;
 
-use std::path::PathBuf;
-
 use ai::skills::SkillReference;
 pub use cloud_mode_v2_view::{CloudModeV2SlashCommandView, Section as CloudModeV2Section};
 pub use data_source::*;
@@ -13,7 +11,6 @@ pub use mixer::{SlashCommandMixer, build_slash_command_mixer, slash_command_quer
 pub use view::{CloseReason, InlineSlashCommandView, SlashCommandsEvent};
 use warp_cli::agent::Harness;
 use warp_core::send_telemetry_from_ctx;
-use warp_util::path::{CleanPathResult, LineAndColumnArg};
 use warpui::{AppContext, SingletonEntity};
 
 use crate::TelemetryEvent;
@@ -25,7 +22,6 @@ use crate::search::slash_command_menu::{SlashCommandId, StaticCommand};
 use crate::server::ids::SyncId;
 use crate::server::telemetry::{AgentModeAutoDetectionSettingOrigin, SlashCommandAcceptedDetails};
 use crate::terminal::input::inline_menu::{InlineMenuAction, InlineMenuType};
-use crate::terminal::model::session::Session;
 use crate::terminal::session_types::AIConversationId;
 use crate::workflows::command_parser::compute_workflow_display_data;
 
@@ -143,60 +139,15 @@ pub enum SlashCommandTrigger {
 }
 
 impl SlashCommandTrigger {
-    fn cmd_or_ctrl_enter() -> Self {
-        Self::Input {
-            cmd_or_ctrl_enter: true,
-        }
-    }
-
     pub fn input() -> Self {
         Self::Input {
             cmd_or_ctrl_enter: false,
         }
     }
 
-    pub(super) fn keybinding() -> Self {
-        Self::Keybinding
-    }
-
     pub fn is_keybinding(&self) -> bool {
         matches!(self, Self::Keybinding)
     }
-
-    fn is_cmd_or_ctrl_enter(&self) -> bool {
-        matches!(
-            self,
-            Self::Input {
-                cmd_or_ctrl_enter: true
-            }
-        )
-    }
-}
-
-fn open_file_command_path(
-    session: &Session,
-    current_dir: &str,
-    raw_arg: &str,
-) -> (PathBuf, Option<LineAndColumnArg>) {
-    let parsed_path = CleanPathResult::with_line_and_column_number(raw_arg.trim());
-    // The argument may contain shell-escaped characters (e.g. `\ ` for spaces) from auto-suggest.
-    // Unescape them so the path matches the actual filesystem entry.
-    let unescaped_path = session.shell_family().unescape(&parsed_path.path);
-    // Expand `~` to the user's home directory.
-    let expanded_path = shellexpand::tilde(&unescaped_path);
-
-    let shell_path = session
-        .convert_directory_to_typed_path_buf(current_dir.to_owned())
-        .join(session.convert_directory_to_typed_path_buf(expanded_path.into_owned()))
-        .normalize();
-    let file_path = session
-        .maybe_convert_to_native_path(&shell_path.to_path())
-        .unwrap_or_else(|err| {
-            log::warn!("unable to convert /open-file path to native path: {err:?}");
-            PathBuf::from(shell_path.to_string_lossy().into_owned())
-        });
-
-    (file_path, parsed_path.line_and_column_num)
 }
 
 /// Whether executing the static slash `command` submits its text to the conversation as an AI

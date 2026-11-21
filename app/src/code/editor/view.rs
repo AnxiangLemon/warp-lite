@@ -81,7 +81,6 @@ use crate::view_components::find::FindDirection;
 
 mod actions;
 pub(super) use actions::CodeEditorViewAction;
-pub use actions::init;
 
 mod vim_handler;
 

@@ -7,8 +7,6 @@ use warp_completer::parsers::simple::{command_without_leading_env_vars, decompos
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
 use warp_core::settings::Setting;
-use warp_core::user_preferences::GetUserPreferences;
-use warp_errors::{report_error, report_if_error};
 use warp_util::path::EscapeChar;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
@@ -138,38 +136,6 @@ pub struct BlocklistAIPermissions {
 }
 
 impl BlocklistAIPermissions {
-    pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        // Migrate the old `AgentModeAutoReadFiles` setting to the new [`AgentModeCodingPermissionsType`].
-        if let Some(can_read_files) = ctx
-            .private_user_preferences()
-            .read_value("AgentModeAutoReadFiles")
-            .ok()
-            .flatten()
-            .and_then(|s| s.parse().ok())
-        {
-            if let Err(e) = ctx
-                .private_user_preferences()
-                .remove_value("AgentModeAutoReadFiles")
-            {
-                report_error!(
-                    anyhow::Error::new(e)
-                        .context("Failed to remove old AgentModeAutoReadFiles user pref")
-                );
-            }
-            if can_read_files {
-                report_if_error!(AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    settings
-                        .agent_mode_coding_permissions
-                        .set_value(AgentModeCodingPermissionsType::AlwaysAllowReading, ctx)
-                }));
-            }
-        }
-
-        Self {
-            temporary_file_permissions: Default::default(),
-        }
-    }
-
     /// Returns the active permissions profile, accounting for any enterprise overrides.
     pub fn permissions_profile_for_id(
         &self,
@@ -209,16 +175,6 @@ impl BlocklistAIPermissions {
             autosync_plans_to_warp_drive: profile_data.autosync_plans_to_warp_drive,
             web_search_enabled: profile_data.web_search_enabled,
         }
-    }
-
-    pub fn active_permissions_profile(
-        &self,
-        ctx: &AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> AIExecutionProfile {
-        let active_profile =
-            AIExecutionProfilesModel::as_ref(ctx).active_profile(terminal_view_id, ctx);
-        self.permissions_profile_for_id(ctx, active_profile.id())
     }
 
     /// Returns the applicable workspace autonomy settings based on execution mode.
@@ -985,65 +941,6 @@ impl BlocklistAIPermissions {
         }
     }
 
-    /// Allows Agent Mode to auto-execute commands that match `command`.
-    ///
-    /// The denylist (see [`Self::add_command_to_autoexecution_denylist`])
-    /// takes precedence over the allowlist.
-    pub fn add_command_to_autoexecution_allowlist(
-        &mut self,
-        command: AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.add_to_command_allowlist(&profile_id, &command, ctx);
-        });
-        Ok(())
-    }
-
-    /// Removes `command` from the auto-execution allowlist.
-    ///
-    /// See [`Self::add_command_to_autoexecution_allowlist`] for more about the allowlist.
-    pub fn remove_command_from_autoexecution_allowlist(
-        &mut self,
-        command: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.remove_from_command_allowlist(&profile_id, command, ctx);
-        });
-        Ok(())
-    }
-
-    /// Forces Agent Mode to ask for user consent before executing commands that match `command`.
-    pub fn add_command_to_autoexecution_denylist(
-        &mut self,
-        command: AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.add_to_command_denylist(&profile_id, &command, ctx);
-        });
-        Ok(())
-    }
-
-    /// Removes `command` from the auto-execution denylist.
-    ///
-    /// See [`Self::add_command_to_autoexecution_denylist`] for more about the denylist.
-    pub fn remove_command_from_denylist(
-        &mut self,
-        command: &AgentModeCommandExecutionPredicate,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.remove_from_command_denylist(&profile_id, command, ctx);
-        });
-        Ok(())
-    }
-
     /// Sets whether or not readonly commands can be auto-executed by Agent Mode.
     pub fn set_should_autoexecute_readonly_commands(
         &mut self,
@@ -1127,35 +1024,6 @@ impl BlocklistAIPermissions {
                 .should_show_agent_mode_autoread_files_speedbump
                 .set_value(false, ctx)
         })
-    }
-
-    /// Adds a filepath that Agent Mode can read for coding tasks without additional permissions.
-    /// Used in conjunction with [`AgentModeCodingPermissionsType::AllowReadingSpecificFiles`].
-    ///
-    /// This does not do any validation on the filepath; callers should ensure the filepath is valid.
-    pub fn add_filepath_to_code_read_allowlist(
-        &mut self,
-        filepath: PathBuf,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.add_to_directory_allowlist(&profile_id, &filepath, ctx);
-        });
-        Ok(())
-    }
-
-    /// Counterpart to [`Self::add_filepath_to_code_read_allowlist`].
-    pub fn remove_filepath_from_code_read_allowlist(
-        &mut self,
-        filepath: PathBuf,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile_id = profiles.default_profile_id();
-            profiles.remove_from_directory_allowlist(&profile_id, &filepath, ctx);
-        });
-        Ok(())
     }
 
     /// Gives Agent Mode temporary access to the provided `files`.

@@ -74,27 +74,6 @@ fn test_keybinding_name_to_display_string() {
 }
 
 #[test]
-fn test_orchestration_cycle_bindings_are_editable() {
-    App::test((), |mut app| async move {
-        app.update(terminal::init);
-
-        app.update(|ctx| {
-            let next = ctx
-                .editable_bindings()
-                .find(|binding| binding.name == "terminal:cycle_next_orchestration_child_agent")
-                .and_then(|binding| trigger_to_keystroke(binding.trigger));
-            let previous = ctx
-                .editable_bindings()
-                .find(|binding| binding.name == "terminal:cycle_previous_orchestration_child_agent")
-                .and_then(|binding| trigger_to_keystroke(binding.trigger));
-
-            assert_eq!(next, Keystroke::parse("ctrl-alt-]").ok());
-            assert_eq!(previous, Keystroke::parse("ctrl-alt-[").ok());
-        });
-    });
-}
-
-#[test]
 fn test_toggle_maximize_pane_binding_is_editable() {
     App::test((), |mut app| async move {
         app.update(crate::pane_group::init);
@@ -157,37 +136,6 @@ fn test_terminal_page_scroll_bindings_are_editable() {
 
             assert_eq!(page_up, Keystroke::parse("pageup").ok());
             assert_eq!(page_down, Keystroke::parse("pagedown").ok());
-        });
-    });
-}
-
-#[test]
-fn lite_registered_quit_binding_passes_startup_validators() {
-    App::test((), |mut app| async move {
-        crate::workspace::view::tests::initialize_app(&mut app);
-        app.read(|ctx| {
-            let binding = ctx
-                .get_binding_by_name("workspace:terminate_app")
-                .expect("Native Lite must register the real quit binding");
-            if matches!(
-                OperatingSystem::get(),
-                OperatingSystem::Windows | OperatingSystem::Linux
-            ) {
-                assert!(
-                    trigger_to_keystroke(binding.trigger).is_some(),
-                    "quit binding must have a keyboard trigger: {binding:?}"
-                );
-            }
-            assert_eq!(
-                super::is_binding_pty_compliant(binding),
-                warpui::keymap::IsBindingValid::Yes,
-                "registered quit binding must preserve PTY control characters: {binding:?}",
-            );
-            assert_eq!(
-                super::is_binding_cross_platform(binding),
-                warpui::keymap::IsBindingValid::Yes,
-                "registered quit binding must pass the app startup validator: {binding:?}",
-            );
         });
     });
 }

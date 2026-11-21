@@ -9,7 +9,6 @@ mod windows;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
 
 use ::channel_versions::{ParsedVersion, VersionInfo};
 use anyhow::{Context as _, Result, anyhow};
@@ -18,16 +17,12 @@ use rand::Rng as _;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_errors::report_if_error;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
-use warpui::r#async::Timer;
 use warpui::platform::TerminationMode;
-use warpui::windowing::state::ApplicationStage;
-use warpui::windowing::{self, WindowManager};
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, ViewContext};
 
 pub use self::changelog::get_current_changelog;
 use self::channel_versions::fetch_channel_versions;
 use crate::channel::Channel;
-use crate::features::FeatureFlag;
 use crate::server::server_api::ServerApi;
 use crate::server::telemetry::TelemetryEvent;
 use crate::workspace::Workspace;
@@ -130,32 +125,6 @@ impl AutoupdateState {
         ctx.add_singleton_model(move |_ctx| Self::new(server_api));
     }
 
-    /// Start the autoupdate polling loop. Idempotent: subsequent calls are no-ops.
-    ///
-    /// Must be called explicitly once onboarding (if any) has completed. For returning users
-    /// who bypass onboarding, this should be called during app startup.
-    pub fn start_polling(&mut self, ctx: &mut ModelContext<Self>) {
-        if self.polling_started {
-            return;
-        }
-        if FeatureFlag::Autoupdate.is_enabled() && AppExecutionMode::as_ref(ctx).can_autoupdate() {
-            log::info!("Starting autoupdate polling loop");
-            self.polling_started = true;
-            // Initiate the polling loop.
-            self.poll_for_update(ctx);
-            // Queue a possible update check when the app gets activated, i.e. focused.
-            let state_handle = WindowManager::handle(ctx);
-            ctx.subscribe_to_model(&state_handle, |me, _, event, ctx| {
-                let windowing::StateEvent::ValueChanged { current, previous } = event;
-                if previous.stage == ApplicationStage::Inactive
-                    && current.stage == ApplicationStage::Active
-                {
-                    me.enqueue_request(RequestType::DailyCheck, ctx);
-                }
-            });
-        }
-    }
-
     /// Check if any requests are pending. If there are and we're ready to submit a new request,
     /// run it.
     fn try_execute_request(&mut self, ctx: &mut ModelContext<Self>) {
@@ -195,21 +164,6 @@ impl AutoupdateState {
     fn enqueue_request(&mut self, request_type: RequestType, ctx: &mut ModelContext<Self>) {
         self.request_queue.push_back(request_type);
         self.try_execute_request(ctx);
-    }
-
-    // Poll for updates once per 10 minutes.
-    const AUTOUPDATE_POLL: Duration = Duration::from_secs(10 * 60);
-
-    /// This method recursively calls itself after a delay. Call it once and only once to start the
-    /// loop.
-    fn poll_for_update(&mut self, ctx: &mut ModelContext<Self>) {
-        self.enqueue_request(RequestType::Poll, ctx);
-        ctx.spawn(
-            async {
-                Timer::after(Self::AUTOUPDATE_POLL).await;
-            },
-            |me, _, ctx| me.poll_for_update(ctx),
-        );
     }
 
     /// User-initiated check for updates.

@@ -56,13 +56,12 @@ use warpui::elements::{
     SelectionBound, SelectionHandle, TableStateHandle, get_rich_content_position_id,
 };
 use warpui::image_cache::ImageType;
-use warpui::keymap::FixedBinding;
 use warpui::text::SelectionType;
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::ui_components::radio_buttons::RadioButtonStateHandle;
 use warpui::{
-    AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
+    AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, ViewContext,
     ViewHandle, WeakViewHandle, WindowId,
 };
 
@@ -105,22 +104,20 @@ use crate::ai::blocklist::block::keyboard_navigable_buttons::{
 };
 use crate::ai::blocklist::context_model::AttachmentType;
 use crate::ai::blocklist::inline_action::ask_user_question_view::{
-    self, AskUserQuestionView, AskUserQuestionViewEvent,
+    AskUserQuestionView, AskUserQuestionViewEvent,
 };
 use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
     AwsBedrockCredentialsErrorEvent, AwsBedrockCredentialsErrorView,
 };
-use crate::ai::blocklist::inline_action::code_diff_view;
 use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
 use crate::ai::blocklist::inline_action::gemini_enterprise_credentials_error::{
     GeminiEnterpriseCredentialsErrorEvent, GeminiEnterpriseCredentialsErrorView,
 };
 use crate::ai::blocklist::inline_action::requested_command::{
-    self, RequestedActionViewType, RequestedCommand, RequestedCommandView,
-    RequestedCommandViewEvent,
+    RequestedActionViewType, RequestedCommand, RequestedCommandView, RequestedCommandViewEvent,
 };
 use crate::ai::blocklist::inline_action::run_agents_card_view::{
-    self, RunAgentsCardView, RunAgentsCardViewEvent,
+    RunAgentsCardView, RunAgentsCardViewEvent,
 };
 use crate::ai::blocklist::inline_action::search_codebase::{
     SearchCodebaseView, SearchCodebaseViewEvent,
@@ -293,29 +290,6 @@ fn user_avatar_info_for_ai_block(
         fallback,
         app,
     )
-}
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "enter",
-            AIBlockAction::ExecuteNextPendingAction,
-            id!(AIBlock::ui_name()) & id!(HAS_PENDING_ACTION),
-        ),
-        FixedBinding::new(
-            "numpadenter",
-            AIBlockAction::ExecuteNextPendingAction,
-            id!(AIBlock::ui_name()) & id!(HAS_PENDING_ACTION),
-        ),
-    ]);
-
-    ask_user_question_view::init(app);
-    code_diff_view::init(app);
-    requested_command::init(app);
-    run_agents_card_view::init(app);
-    cli::init(app);
 }
 
 impl AIBlock {
@@ -5342,7 +5316,7 @@ impl AIBlock {
                 me.auto_expand_requested_command_timer_handle = None;
 
                 // Avoid auto-expanding while voice input is active.
-                let voice_active = { { false } };
+                let voice_active = { false };
 
                 // If user has typed since the last submit, do not auto-expand while they are editing.
                 if me.terminal_model.lock().is_input_dirty() || voice_active {
@@ -5794,39 +5768,6 @@ impl AIBlock {
         self.requested_commands.iter()
     }
 
-    /// Collects all imported review comments stored in this block
-    /// and the base branch (if any). Returns `None` when this block has no imported comments.
-    pub(crate) fn collect_imported_comments(&self) -> Option<ImportedBlockComments> {
-        if !self.has_imported_comments {
-            return None;
-        }
-        let mut comments = Vec::new();
-        let mut base_branch = None;
-
-        for group in self.imported_comments.values() {
-            if let Some(group_base_branch) = &group.base_branch {
-                if base_branch.is_none() {
-                    base_branch = Some(group_base_branch.clone());
-                } else if base_branch.as_ref() != Some(group_base_branch) {
-                    log::warn!(
-                        "Encountered multiple base branches while opening imported review comments from a single AI block",
-                    );
-                }
-            }
-
-            comments.extend(group.cards.iter().map(|card| card.source().clone()));
-        }
-
-        if comments.is_empty() {
-            return None;
-        }
-
-        Some(ImportedBlockComments {
-            comments,
-            base_branch,
-        })
-    }
-
     /// Returns `true` if this block has any imported review comments.
     pub(crate) fn has_any_imported_comments(&self) -> bool {
         self.has_imported_comments
@@ -5949,11 +5890,6 @@ impl AIBlock {
                     .has_imported_comments_in_thread(&self.client_ids.conversation_id, app)
             })
     }
-}
-
-pub(crate) struct ImportedBlockComments {
-    pub(crate) comments: Vec<AttachedReviewComment>,
-    pub(crate) base_branch: Option<String>,
 }
 
 fn set_imported_comment_button_disabled(

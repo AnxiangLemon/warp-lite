@@ -9,7 +9,7 @@ mod remote;
 pub(crate) use remote::bundled_skill_snapshot_protos;
 mod bundled;
 pub use ai::skills::SkillReference;
-pub(crate) use bundled::{BundledSkill, BundledSkillActivation};
+pub(crate) use bundled::BundledSkill;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillManagerEvent {
@@ -71,7 +71,6 @@ impl SkillPathQuery for PathBuf {
 }
 
 mod resolve_skill_spec;
-pub use resolve_skill_spec::resolve_skill_spec;
 
 mod skill_manager;
 pub use skill_manager::SkillManager;

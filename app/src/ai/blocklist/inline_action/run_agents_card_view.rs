@@ -17,7 +17,6 @@ use warpui::elements::{
     Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, OffsetPositioning,
     ParentElement, Radius, Stack, Text, Wrap,
 };
-use warpui::keymap::FixedBinding;
 use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
@@ -70,28 +69,6 @@ use crate::view_components::dropdown::DropdownEvent;
 use crate::view_components::{FilterableDropdownEvent, FilterableDropdownOrientation};
 
 const RUN_AGENTS_CARD_TITLE: &str = "Can I start additional agents for this task?";
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "enter",
-            RunAgentsCardViewAction::Accept,
-            id!(RunAgentsCardView::ui_name()),
-        ),
-        FixedBinding::new(
-            "numpadenter",
-            RunAgentsCardViewAction::Accept,
-            id!(RunAgentsCardView::ui_name()),
-        ),
-        FixedBinding::new(
-            "ctrl-c",
-            RunAgentsCardViewAction::Reject,
-            id!(RunAgentsCardView::ui_name()),
-        ),
-    ]);
-}
 
 /// Card-only request fields; the run-wide config lives on the view's
 /// [`OrchestrationEditState`].
@@ -1154,16 +1131,6 @@ impl RunAgentsCardView {
             &self.handles.pickers,
             ctx,
         );
-    }
-
-    fn select_created_environment(&mut self, environment_id: String, ctx: &mut ViewContext<Self>) {
-        self.orchestration_edit_state
-            .orchestration_config_state
-            .set_environment_id(environment_id.clone());
-        if let Some(environment_picker) = &self.handles.pickers.environment_picker {
-            oc::populate_environment_picker(environment_picker, &environment_id, ctx);
-        }
-        ctx.notify();
     }
 
     fn toggle_accept_menu(&mut self, ctx: &mut ViewContext<Self>) {

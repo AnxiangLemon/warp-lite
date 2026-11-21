@@ -17,8 +17,7 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::appearance::AppearanceEvent;
-use crate::chip_configurator::{ChipConfigurator, ChipConfiguratorAction, ChipConfiguratorLayout};
+use crate::chip_configurator::{ChipConfigurator, ChipConfiguratorAction};
 use crate::context_chips::prompt::{Prompt, PromptConfiguration, PromptSelection};
 use crate::context_chips::renderer::Renderer as ContextChipRenderer;
 use crate::context_chips::{
@@ -31,7 +30,7 @@ use crate::terminal::blockgrid_element::BlockGridElement;
 use crate::terminal::model::ObfuscateSecrets;
 use crate::terminal::model::blockgrid::BlockGrid;
 use crate::terminal::session_settings::SessionSettings;
-use crate::view_components::{Dropdown, DropdownItem};
+use crate::view_components::Dropdown;
 use crate::{Appearance, send_telemetry_from_ctx};
 
 const MODAL_WIDTH: f32 = 700.;
@@ -48,7 +47,6 @@ const SLP_ROW_TOP_MARGIN: f32 = 8.;
 const CHECKBOX_MARGIN_RIGHT: f32 = 4.;
 const DROPDOWN_LABEL_MARGIN_LEFT: f32 = 24.;
 const DROPDOWN_LABEL_MARGIN_RIGHT: f32 = 4.;
-const DROPDOWN_WIDTH: f32 = 72.;
 
 const MODAL_CONTENT_FONT_SIZE: f32 = 14.;
 const CHECKBOX_SIZE: f32 = 16.;
@@ -138,15 +136,6 @@ impl PromptType {
             PromptType::Warp
         }
     }
-
-    fn from_settings(app: &AppContext) -> PromptType {
-        let session_settings = SessionSettings::as_ref(app);
-        if *session_settings.honor_ps1 {
-            PromptType::PS1
-        } else {
-            Self::warp_prompt_from_settings(app)
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,95 +151,6 @@ pub enum EditorModalAction {
 }
 
 impl EditorModal {
-    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let prompt_type = PromptType::from_settings(ctx);
-
-        let same_line_prompt_enabled = SessionSettings::as_ref(ctx)
-            .saved_prompt
-            .value()
-            .same_line_prompt_enabled();
-
-        let warp_prompt_separator = match SessionSettings::as_ref(ctx).saved_prompt.value() {
-            PromptSelection::CustomChipSelection(config) => config.separator(),
-            // If the "default Warp prompt" i.e. no context chips, is selected, then default to no Warp prompt separator.
-            _ => WarpPromptSeparator::None,
-        };
-        let warp_prompt_separator_label = warp_prompt_separator.dropdown_item_label().to_owned();
-
-        let warp_prompt_separator_dropdown = ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            dropdown.set_top_bar_max_width(DROPDOWN_WIDTH);
-            dropdown.set_menu_width(DROPDOWN_WIDTH, ctx);
-            let items = vec![
-                DropdownItem::new(
-                    WarpPromptSeparator::None.dropdown_item_label(),
-                    EditorModalAction::SetWarpPromptSeparator {
-                        separator: WarpPromptSeparator::None,
-                    },
-                ),
-                DropdownItem::new(
-                    WarpPromptSeparator::PercentSign.dropdown_item_label(),
-                    EditorModalAction::SetWarpPromptSeparator {
-                        separator: WarpPromptSeparator::PercentSign,
-                    },
-                ),
-                DropdownItem::new(
-                    WarpPromptSeparator::DollarSign.dropdown_item_label(),
-                    EditorModalAction::SetWarpPromptSeparator {
-                        separator: WarpPromptSeparator::DollarSign,
-                    },
-                ),
-                DropdownItem::new(
-                    WarpPromptSeparator::ChevronSymbol.dropdown_item_label(),
-                    EditorModalAction::SetWarpPromptSeparator {
-                        separator: WarpPromptSeparator::ChevronSymbol,
-                    },
-                ),
-            ];
-
-            if prompt_type != PromptType::PS1 && same_line_prompt_enabled {
-                dropdown.set_enabled(ctx);
-            } else {
-                dropdown.set_disabled(ctx);
-            }
-
-            dropdown.set_items(items, ctx);
-            dropdown.set_selected_by_name(warp_prompt_separator_label, ctx);
-            dropdown
-        });
-
-        // Context-chip colors are theme-derived, so rebuild the chips when the
-        // theme changes to keep an open editor in sync (preserving the current
-        // used-chip selection).
-        ctx.subscribe_to_model(&Appearance::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, AppearanceEvent::ThemeChanged)
-                && me.chip_configurator.current_dragging_state.is_none()
-                && me.chip_configurator.has_items()
-            {
-                let used_chips = me
-                    .chip_configurator
-                    .used_chips
-                    .iter()
-                    .filter_map(|r| r.chip_kind().cloned())
-                    .collect();
-                me.update_used_chips(used_chips, ctx);
-                ctx.notify();
-            }
-        });
-
-        Self {
-            mouse_state_handles: Default::default(),
-            ps1_grid_info: None,
-            chip_configurator: ChipConfigurator::new(ChipConfiguratorLayout::SingleZone),
-            is_dirty: false,
-            prompt_type,
-            chip_runtime_capabilities: Default::default(),
-            same_line_prompt_enabled,
-            warp_prompt_separator_dropdown,
-            warp_prompt_separator,
-        }
-    }
-
     fn chip_renderer_for_kind(
         &self,
         kind: ContextChipKind,
@@ -281,31 +181,6 @@ impl EditorModal {
             .collect::<Vec<_>>();
         self.chip_configurator
             .open_single_zone_with_renderers(used_chips, unused_chips);
-    }
-
-    /// Resets the state to match the most recent saved prompt states.
-    /// This API must be used when opening the modal.
-    pub fn open(
-        &mut self,
-        ps1_grid_info: Option<(BlockGrid, SizeInfo)>,
-        chip_runtime_capabilities: ChipRuntimeCapabilities,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // The first thing we should do is just reset the state. We'll populate it accordingly below.
-        self.reset();
-        self.ps1_grid_info = ps1_grid_info;
-        self.chip_runtime_capabilities = chip_runtime_capabilities;
-
-        let used_chips = Prompt::as_ref(ctx).chip_kinds();
-        self.update_used_chips(used_chips, ctx);
-
-        self.prompt_type = PromptType::from_settings(ctx);
-        self.same_line_prompt_enabled = SessionSettings::as_ref(ctx)
-            .saved_prompt
-            .value()
-            .same_line_prompt_enabled();
-
-        ctx.notify();
     }
 
     /// Updates the state of the Warp prompt separator dropdown to be enabled/disabled based on the current state of the modal.

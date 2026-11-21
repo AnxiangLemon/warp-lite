@@ -20,24 +20,6 @@ impl TelemetryCollector {
         }
     }
 
-    pub fn initialize_telemetry_collection(&self, ctx: &mut ModelContext<TelemetryCollector>) {
-        {
-            let _ = ctx;
-            debug_assert!(self.server_api.is_none());
-            clear_event_queue();
-        }
-    }
-
-    /// Writes all queued but unsent telemetry telemetry events to disk so that they may be sent
-    /// on the next app startup.
-    pub fn write_telemetry_events_to_disk(&self, ctx: &mut ModelContext<TelemetryCollector>) {
-        {
-            let _ = ctx;
-            debug_assert!(self.server_api.is_none());
-            clear_event_queue();
-        }
-    }
-
     /// Flushes telemetry events when the app is shutting down.
     ///
     /// Depending on the app's execution mode, this will either:

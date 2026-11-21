@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
-use string_offset::CharOffset;
 use warp_core::ui::theme::Fill;
 use warp_editor::editor::NavigationKey;
 use warp_errors::report_error;
@@ -26,7 +25,7 @@ use warpui::{
 };
 
 use super::arguments::ArgumentsState;
-use super::enum_creation_dialog::{EnumCreationDialog, EnumCreationDialogEvent, WorkflowEnumData};
+use super::enum_creation_dialog::{EnumCreationDialog, WorkflowEnumData};
 use super::workflow_arg_selector::{
     WorkflowArgSelector, WorkflowArgSelectorEvent, WorkflowArgSelectorStyles,
 };
@@ -34,7 +33,7 @@ use super::workflow_arg_type_helpers::{self, ArgumentEditorRowIndex};
 use crate::appearance::Appearance;
 use crate::auth::UserUid;
 use crate::cloud_object::breadcrumbs::{ContainingObject, ContainingObjectKind};
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{CloudObject, CloudObjectEventEntrypoint, ObjectType, Owner, Revision};
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::drive::items::WarpDriveItemId;
@@ -42,14 +41,12 @@ use crate::drive::{CloudObjectTypeAndId, DriveObjectType};
 use crate::editor::{
     EditorOptions, EditorView, EnterAction, EnterSettings, Event as EditorEvent, InteractionState,
     PlainTextEditorViewAction as EditorAction, PropagateAndNoOpNavigationKeys, TextOptions,
-    TextStyleOperation,
 };
-use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
+use crate::menu::{Menu, MenuItem, MenuItemFields};
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::server::server_api::ai::AIClient;
-use crate::themes::theme::AnsiColorIdentifier;
 use crate::ui_components::blended_colors;
 use crate::ui_components::breadcrumb::{self, BreadcrumbState};
 use crate::ui_components::buttons::icon_button;
@@ -66,11 +63,9 @@ const MODAL_VERTICAL_MARGIN: f32 = 50.;
 const MODAL_HORIZONTAL_MARGIN: f32 = 28.;
 const MODAL_HORIZONTAL_PADDING: f32 = 16.;
 const MODAL_BORDER_RADIUS: f32 = 8.;
-const DESCRIPTION_FONT_SIZE: f32 = 14.;
 const DESCRIPTION_EDITOR_TOP_PADDING: f32 = 12.;
 const DESCRIPTION_EDITOR_MAX_HEIGHT: f32 = 100.;
 const COMMAND_EDITOR_PADDING: f32 = 16.;
-const CONTENT_EDITOR_FONT_SIZE: f32 = 14.;
 const COMMAND_EDITOR_MIN_LINES: f32 = 3.;
 const ARGUMENT_INPUT_WIDTH: f32 = 300.;
 const ARGUMENT_INPUT_PADDING: f32 = 12.;
@@ -84,9 +79,6 @@ const DIALOG_WIDTH: f32 = 460.;
 const AI_ASSIST_BUTTON_SIZE: f32 = 96.;
 const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
 
-const TITLE_PLACEHOLDER_TEXT: &str = "Untitled workflow";
-const DESCRIPTION_PLACEHOLDER_TEXT: &str = "Add a description";
-const COMMAND_EDITOR_PLACEHOLDER_TEXT: &str = "echo \"Hello {{your_name}}\" # insert arguments with curly braces\n# enter a single-line command or an entire shell script";
 const ARGUMENT_BUTTON_TEXT: &str = "New argument";
 const ARGUMENT_DESCRIPTION_PLACEHOLDER_TEXT: &str = "Description";
 const ARGUMENT_DEFAULT_VALUE_PLACEHOLDER_TEXT: &str = "Default value (optional)";
@@ -195,112 +187,12 @@ struct WorkflowEditorErrorState {
 }
 
 impl WorkflowEditorErrorState {
-    pub fn new() -> Self {
-        Self {
-            content_empty_error: true,
-            invalid_argument_error: false,
-        }
-    }
-
     pub fn has_any_error(&self) -> bool {
         self.content_empty_error || self.invalid_argument_error
     }
 }
 
 impl WorkflowModal {
-    pub fn new(ai_client: Arc<dyn AIClient>, ctx: &mut ViewContext<Self>) -> Self {
-        let appearance = Appearance::as_ref(ctx);
-        let header_font_size = appearance.header_font_size();
-        let ui_font_family = appearance.ui_font_family();
-
-        let title_editor: ViewHandle<EditorView> = Self::create_editor_handle(
-            ctx,
-            Some(header_font_size),
-            Some(ui_font_family),
-            Some(TITLE_PLACEHOLDER_TEXT),
-            false, /* vim_keybindings */
-            true,  /* single_line */
-        );
-
-        ctx.subscribe_to_view(&title_editor, |me, _, event, ctx| {
-            me.handle_title_editor_event(event, ctx);
-        });
-
-        let description_editor = Self::create_editor_handle(
-            ctx,
-            Some(DESCRIPTION_FONT_SIZE),
-            Some(ui_font_family),
-            Some(DESCRIPTION_PLACEHOLDER_TEXT),
-            false, /* vim_keybindings */
-            false, /* single_line */
-        );
-
-        ctx.subscribe_to_view(&description_editor, |me, _, event, ctx| {
-            me.handle_description_editor_event(event, ctx);
-        });
-
-        let content_editor = Self::create_editor_handle(
-            ctx,
-            Some(CONTENT_EDITOR_FONT_SIZE),
-            None,
-            Some(COMMAND_EDITOR_PLACEHOLDER_TEXT),
-            true,  /* vim_keybindings */
-            false, /* single_line */
-        );
-
-        ctx.subscribe_to_view(&content_editor, |me, _, event, ctx| {
-            me.handle_content_editor_event(event, ctx);
-        });
-
-        let cloud_model = CloudModel::handle(ctx);
-        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| {
-            me.handle_cloud_model_event(event, ctx);
-        });
-
-        let menu = ctx.add_typed_action_view(|_ctx| {
-            Menu::new()
-                .prevent_interaction_with_other_elements()
-                .with_drop_shadow()
-        });
-
-        ctx.subscribe_to_view(&menu, |me, _, event, ctx| {
-            me.handle_menu_event(event, ctx);
-        });
-
-        let enum_creation_dialog = ctx.add_typed_action_view(EnumCreationDialog::new);
-        ctx.subscribe_to_view(&enum_creation_dialog, |me, _, event, ctx| {
-            me.handle_enum_creation_dialog_event(event, ctx);
-        });
-
-        Self {
-            is_open: false,
-            owner: None,
-            initial_folder_id: None,
-            workflow_id: None,
-            button_mouse_states: Default::default(),
-            errors: WorkflowEditorErrorState::new(),
-            title_editor,
-            description_editor,
-            content_editor,
-            default_argument_id: 0,
-            arguments_state: Default::default(),
-            arguments_rows: Vec::new(),
-            show_unsaved_changes_dialog: false,
-            revision_ts: None,
-            ai_client,
-            ai_metadata_assist_state: AiAssistState::PreRequest,
-            breadcrumbs: Default::default(),
-            clicked_breadcrumb: None,
-            menu,
-            menu_open: false,
-            arguments_clipped_scroll_state: Default::default(),
-            pending_argument_editor_row: None,
-            show_enum_creation_dialog: false,
-            enum_creation_dialog,
-            all_workflow_enums: Default::default(),
-        }
-    }
-
     pub(super) fn disable_editors(&mut self, ctx: &mut ViewContext<Self>) {
         self.description_editor.update(ctx, |view, ctx| {
             view.set_interaction_state(InteractionState::Disabled, ctx)
@@ -398,25 +290,6 @@ impl WorkflowModal {
 
             editor
         })
-    }
-
-    /// Opens the modal with no preexisting workflow.
-    /// This represents the creation experience; saving this workflow will add
-    /// a new one to the space specified.
-    pub fn open_with_new(
-        &mut self,
-        owner: Owner,
-        initial_folder_id: Option<SyncId>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.is_open = true;
-        self.initial_folder_id = initial_folder_id;
-        self.owner = Some(owner);
-        self.workflow_id = None;
-        self.compute_breadcrumbs(ctx);
-        self.all_workflow_enums =
-            workflow_arg_type_helpers::load_workflow_enums_with_owner(owner, ctx);
-        ctx.notify();
     }
 
     /// Populate the modal with the data of a [`Workflow`] struct
@@ -556,16 +429,6 @@ impl WorkflowModal {
         ctx.notify();
     }
 
-    fn hide_enum_creation_dialog(&mut self, ctx: &mut ViewContext<Self>) {
-        self.show_enum_creation_dialog = false;
-        self.enable_editors(ctx);
-        ctx.notify();
-    }
-
-    pub fn is_open(&self) -> bool {
-        self.is_open
-    }
-
     fn is_dirty(&self, app: &AppContext) -> bool {
         let title_is_dirty = self.title_editor.as_ref(app).is_dirty(app);
         let description_is_dirty = self.description_editor.as_ref(app).is_dirty(app);
@@ -602,12 +465,6 @@ impl WorkflowModal {
         ctx.emit(WorkflowModalEvent::ViewInWarpDrive(id));
         self.close(false /* force */, ctx);
         self.clicked_breadcrumb = None;
-    }
-
-    fn handle_menu_event(&mut self, event: &Event, ctx: &mut ViewContext<Self>) {
-        if let Event::Close { .. } = event {
-            self.close_overflow_menu(ctx);
-        }
     }
 
     fn open_overflow_menu(&mut self, ctx: &mut ViewContext<Self>) {
@@ -849,164 +706,6 @@ impl WorkflowModal {
                 ctx,
             );
         });
-    }
-
-    fn handle_title_editor_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            EditorEvent::Navigate(NavigationKey::Tab) => {
-                ctx.focus(&self.description_editor);
-            }
-            EditorEvent::Navigate(NavigationKey::ShiftTab) => match self.arguments_rows.last() {
-                Some(row) => ctx.focus(&row.default_value_editor),
-                None => ctx.focus(&self.content_editor),
-            },
-            EditorEvent::Escape => self.close(false, ctx),
-            _ => {}
-        }
-    }
-
-    fn handle_description_editor_event(
-        &mut self,
-        event: &EditorEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            EditorEvent::Edited(_) => ctx.notify(),
-            EditorEvent::Navigate(NavigationKey::Tab) => ctx.focus(&self.content_editor),
-            EditorEvent::Navigate(NavigationKey::ShiftTab) => ctx.focus(&self.title_editor),
-            EditorEvent::Navigate(NavigationKey::Up) => self
-                .description_editor
-                .update(ctx, |input, ctx| input.move_up(ctx)),
-            EditorEvent::Navigate(NavigationKey::Down) => self
-                .description_editor
-                .update(ctx, |input, ctx| input.move_down(ctx)),
-            EditorEvent::Escape => self.close(false, ctx),
-            _ => {}
-        }
-    }
-
-    // This method computes the breadcrumb data for the workflow editor. It should be called
-    // every time either the cloud model or workflow ID changes.
-    fn compute_breadcrumbs(&mut self, ctx: &mut ViewContext<Self>) {
-        self.breadcrumbs = self.workflow_id.and_then(|workflow_id| {
-            CloudModel::as_ref(ctx)
-                .get_workflow(&workflow_id)
-                .map(|workflow| {
-                    workflow
-                        .containing_objects_path(ctx)
-                        .into_iter()
-                        .map(BreadcrumbState::new)
-                        .collect::<Vec<_>>()
-                })
-        });
-        ctx.notify()
-    }
-
-    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            CloudModelEvent::ObjectMoved { type_and_id, .. }
-            | CloudModelEvent::ObjectPermissionsUpdated { type_and_id, .. } => {
-                // Update breadcrumbs if a teammate has moved the workflow elsewhere, or if it's
-                // been shared.
-                if let Some(workflow_id) = self.workflow_id {
-                    // Check that it's the currently active/open workflow
-                    if *type_and_id
-                        == CloudObjectTypeAndId::from_id_and_type(workflow_id, ObjectType::Workflow)
-                    {
-                        self.compute_breadcrumbs(ctx);
-                    }
-                }
-            }
-            CloudModelEvent::NotebookEditorChangedFromServer { .. }
-            | CloudModelEvent::ObjectUpdated { .. }
-            | CloudModelEvent::ObjectTrashed { .. }
-            | CloudModelEvent::ObjectUntrashed { .. }
-            | CloudModelEvent::ObjectCreated { .. }
-            | CloudModelEvent::ObjectDeleted { .. }
-            | CloudModelEvent::ObjectForceExpanded { .. }
-            | CloudModelEvent::ObjectSynced { .. }
-            | CloudModelEvent::InitialLoadCompleted
-            | CloudModelEvent::EnvironmentLastTaskRunTimestampsUpdated => {}
-        }
-    }
-
-    fn handle_content_editor_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            EditorEvent::Edited(_) => {
-                let current_content = self
-                    .content_editor
-                    .read(ctx, |editor, ctx| editor.buffer_text(ctx));
-
-                self.errors.content_empty_error = current_content.trim().is_empty();
-
-                self.arguments_state = ArgumentsState::for_command_workflow(
-                    &self.arguments_state,
-                    current_content.clone(),
-                );
-                self.update_arguments_rows(ctx);
-
-                self.clear_content_formatting(current_content.chars().count(), ctx);
-                self.apply_error_underlining_to_content(ctx);
-                self.apply_argument_highlighting_to_content(ctx);
-
-                self.errors.invalid_argument_error = !self
-                    .arguments_state
-                    .invalid_arguments_char_ranges
-                    .is_empty();
-
-                ctx.notify();
-            }
-            // when the editor supports tab completions, we'll need to change this logic
-            EditorEvent::Navigate(NavigationKey::Tab) => match self.arguments_rows.first() {
-                Some(row) => ctx.focus(&row.description_editor),
-                None => ctx.focus(&self.title_editor),
-            },
-            EditorEvent::Navigate(NavigationKey::ShiftTab) => ctx.focus(&self.description_editor),
-            EditorEvent::Navigate(NavigationKey::Up) => self
-                .content_editor
-                .update(ctx, |input, ctx| input.move_up(ctx)),
-            EditorEvent::Navigate(NavigationKey::Down) => self
-                .content_editor
-                .update(ctx, |input, ctx| input.move_down(ctx)),
-            EditorEvent::Escape => self.close(false, ctx),
-            _ => {}
-        }
-    }
-
-    fn handle_enum_creation_dialog_event(
-        &mut self,
-        event: &EnumCreationDialogEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            EnumCreationDialogEvent::Close => {
-                self.hide_enum_creation_dialog(ctx);
-                // Reopen the dropdown after the enum dialog is closed
-                if let Some(ArgumentEditorRowIndex(index)) = self.pending_argument_editor_row.take()
-                {
-                    ctx.focus(&self.arguments_rows[index].typed_default_value_editor);
-                }
-            }
-            EnumCreationDialogEvent::CreateEnum(enum_data) => {
-                workflow_arg_type_helpers::create_enum(
-                    enum_data,
-                    &mut self.all_workflow_enums,
-                    &self.arguments_rows,
-                    &mut self.pending_argument_editor_row,
-                    ctx,
-                );
-            }
-            EnumCreationDialogEvent::EditEnum(enum_data, did_visibility_change) => {
-                workflow_arg_type_helpers::edit_enum(
-                    enum_data,
-                    *did_visibility_change,
-                    &mut self.all_workflow_enums,
-                    &self.arguments_rows,
-                    &mut self.pending_argument_editor_row,
-                    ctx,
-                );
-            }
-        }
     }
 
     fn handle_type_selector_event(
@@ -1269,63 +968,6 @@ impl WorkflowModal {
                     });
             }
         }
-    }
-
-    fn clear_content_formatting(&mut self, num_chars_content: usize, ctx: &mut ViewContext<Self>) {
-        self.content_editor.update(ctx, |editor, ctx| {
-            editor.update_buffer_styles(
-                vec![CharOffset::from(0)..CharOffset::from(num_chars_content)],
-                TextStyleOperation::default().clear_error_underline_color(),
-                ctx,
-            );
-
-            editor.update_buffer_styles(
-                vec![CharOffset::from(0)..CharOffset::from(num_chars_content)],
-                TextStyleOperation::default().clear_foreground_color(),
-                ctx,
-            );
-        });
-    }
-
-    fn apply_error_underlining_to_content(&mut self, ctx: &mut ViewContext<Self>) {
-        let error_ranges = self.arguments_state.invalid_arguments_char_ranges.clone();
-        let appearance = Appearance::as_ref(ctx);
-        let theme = appearance.theme();
-        let ansi_colors = theme.terminal_colors().normal;
-
-        self.content_editor.update(ctx, |editor, ctx| {
-            editor.update_buffer_styles(
-                error_ranges
-                    .iter()
-                    .map(|range| CharOffset::from(range.start)..CharOffset::from(range.end)),
-                TextStyleOperation::default().set_error_underline_color(
-                    AnsiColorIdentifier::Red.to_ansi_color(&ansi_colors).into(),
-                ),
-                ctx,
-            )
-        });
-    }
-
-    fn apply_argument_highlighting_to_content(&mut self, ctx: &mut ViewContext<Self>) {
-        let argument_ranges = self
-            .arguments_state
-            .valid_arguments_char_ranges_and_arg_index
-            .clone();
-        let appearance = Appearance::as_ref(ctx);
-        let theme = appearance.theme();
-        let ansi_colors = theme.terminal_colors().normal;
-
-        self.content_editor.update(ctx, |editor, ctx| {
-            editor.update_buffer_styles(
-                argument_ranges
-                    .iter()
-                    .map(|(range, _)| CharOffset::from(range.start)..CharOffset::from(range.end)),
-                TextStyleOperation::default().set_foreground_color(
-                    AnsiColorIdentifier::Blue.to_ansi_color(&ansi_colors).into(),
-                ),
-                ctx,
-            )
-        });
     }
 
     fn is_new_argument_button_disabled(&self) -> bool {

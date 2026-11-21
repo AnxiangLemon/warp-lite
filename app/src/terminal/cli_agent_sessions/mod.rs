@@ -25,19 +25,7 @@ pub enum CLIAgentSessionStatus {
     },
 }
 
-impl CLIAgentSessionStatus {
-    pub fn to_conversation_status(&self) -> crate::ai::agent::conversation::ConversationStatus {
-        use crate::ai::agent::conversation::ConversationStatus;
-        match self {
-            CLIAgentSessionStatus::InProgress => ConversationStatus::InProgress,
-            CLIAgentSessionStatus::Success => ConversationStatus::Success,
-            CLIAgentSessionStatus::Failed { .. } => ConversationStatus::Error,
-            CLIAgentSessionStatus::Blocked { message } => ConversationStatus::Blocked {
-                blocked_action: message.clone().unwrap_or_default(),
-            },
-        }
-    }
-}
+impl CLIAgentSessionStatus {}
 
 /// Rich context accumulated from CLI agent session events.
 #[derive(Debug, Clone, Default)]
@@ -348,81 +336,6 @@ impl CLIAgentSessionsModel {
             .is_some_and(|s| matches!(s.input_state, CLIAgentInputState::Open { .. }))
     }
 
-    /// Registers a plugin-backed listener on the session for this terminal.
-    ///
-    /// If a session for the same agent already exists (e.g. created earlier by
-    /// command detection), it is upgraded with the listener and plugin context.
-    /// Otherwise a new session is created.
-    ///
-    /// The optional `cwd` / `project` / `session_id` fields supply initial
-    /// context when available (e.g. from a `SessionStart` event). Passing
-    /// `None` for all three is fine — happens when the plugin is installed
-    /// mid-session and there is no start event to extract context from.
-    #[allow(clippy::too_many_arguments)]
-    pub fn register_listener(
-        &mut self,
-        terminal_view_id: EntityId,
-        agent: CLIAgent,
-        cwd: Option<String>,
-        project: Option<String>,
-        session_id: Option<String>,
-        plugin_version: Option<String>,
-        remote_host: Option<String>,
-        should_auto_toggle_input: bool,
-        listener: ModelHandle<CLIAgentSessionListener>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let Some(session) = self
-            .sessions
-            .get_mut(&terminal_view_id)
-            .filter(|s| s.agent == agent)
-        {
-            // Upgrade existing session with plugin context.
-            session.status = CLIAgentSessionStatus::InProgress;
-            session.listener = Some(listener);
-            session.plugin_version = plugin_version;
-            session.remote_host = remote_host;
-            session.should_auto_toggle_input = should_auto_toggle_input;
-            session.session_context.cwd = cwd.or(session.session_context.cwd.take());
-            session.session_context.project = project.or(session.session_context.project.take());
-            session.session_context.session_id =
-                session_id.or(session.session_context.session_id.take());
-            return;
-        }
-
-        self.set_session(
-            terminal_view_id,
-            CLIAgentSession {
-                agent,
-                status: CLIAgentSessionStatus::InProgress,
-                session_context: CLIAgentSessionContext {
-                    cwd,
-                    project,
-                    session_id,
-                    ..Default::default()
-                },
-                input_state: CLIAgentInputState::Closed,
-                should_auto_toggle_input,
-                listener: Some(listener),
-                plugin_version,
-                remote_host,
-                draft_text: None,
-                custom_command_prefix: None,
-                received_rich_notification: false,
-            },
-            ctx,
-        );
-    }
-
-    pub fn remove_session(&mut self, terminal_view_id: EntityId, ctx: &mut ModelContext<Self>) {
-        if let Some(session) = self.sessions.remove(&terminal_view_id) {
-            ctx.emit(CLIAgentSessionsModelEvent::Ended {
-                terminal_view_id,
-                agent: session.agent,
-            });
-        }
-    }
-
     /// Updates the session's status and context from a parsed CLI agent event.
     /// Rich plugin events latch `received_rich_notification` so rich-status
     /// surfaces stay consistent even if the first event was not SessionStart.
@@ -464,112 +377,10 @@ impl CLIAgentSessionsModel {
         }
     }
 
-    pub fn open_input(
-        &mut self,
-        terminal_view_id: EntityId,
-        entrypoint: CLIAgentInputEntrypoint,
-        previous_input_config: InputConfig,
-        previous_was_lock_set_with_empty_buffer: bool,
-        should_auto_toggle_input: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(session) = self.sessions.get_mut(&terminal_view_id) else {
-            return;
-        };
-
-        let previous_input_state = session.input_state;
-        session.input_state = CLIAgentInputState::Open {
-            entrypoint,
-            previous_input_config,
-            previous_was_lock_set_with_empty_buffer,
-        };
-        session.should_auto_toggle_input = should_auto_toggle_input;
-
-        ctx.emit(CLIAgentSessionsModelEvent::InputSessionChanged {
-            terminal_view_id,
-            agent: session.agent,
-            previous_input_state,
-            new_input_state: session.input_state,
-        });
-    }
-
-    pub fn close_input(
-        &mut self,
-        terminal_view_id: EntityId,
-        should_auto_toggle_input: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(session) = self.sessions.get_mut(&terminal_view_id) else {
-            return;
-        };
-        if session.input_state == CLIAgentInputState::Closed {
-            return;
-        }
-
-        let previous_input_state = session.input_state;
-        session.input_state = CLIAgentInputState::Closed;
-        session.should_auto_toggle_input = should_auto_toggle_input;
-        ctx.emit(CLIAgentSessionsModelEvent::InputSessionChanged {
-            terminal_view_id,
-            agent: session.agent,
-            previous_input_state,
-            new_input_state: CLIAgentInputState::Closed,
-        });
-    }
-
-    pub fn set_session(
-        &mut self,
-        terminal_view_id: EntityId,
-        session: CLIAgentSession,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let agent = session.agent;
-        // Close any open rich input before replacing, so subscribers can
-        // restore input config before the session ends.
-        self.close_input(terminal_view_id, false, ctx);
-        if let Some(old) = self.sessions.insert(terminal_view_id, session) {
-            ctx.emit(CLIAgentSessionsModelEvent::Ended {
-                terminal_view_id,
-                agent: old.agent,
-            });
-        }
-
-        ctx.emit(CLIAgentSessionsModelEvent::Started {
-            terminal_view_id,
-            agent,
-        });
-    }
-
     /// Records that an auto plugin operation (install or update) failed for the given agent/host.
     /// `remote_host` is `None` for local sessions, `Some("user@hostname")` for remote.
     pub fn record_plugin_auto_failure(&mut self, agent: CLIAgent, remote_host: Option<String>) {
         self.plugin_auto_failures.insert((agent, remote_host));
-    }
-
-    /// Saves draft text from the rich input composer for the given terminal.
-    /// Stores `None` for empty or whitespace-only text.
-    pub fn set_draft(&mut self, terminal_view_id: EntityId, text: String) {
-        if let Some(session) = self.sessions.get_mut(&terminal_view_id) {
-            session.draft_text = if text.trim().is_empty() {
-                None
-            } else {
-                Some(text)
-            };
-        }
-    }
-
-    /// Clears any saved draft text for the given terminal.
-    pub fn clear_draft(&mut self, terminal_view_id: EntityId) {
-        if let Some(session) = self.sessions.get_mut(&terminal_view_id) {
-            session.draft_text = None;
-        }
-    }
-
-    /// Returns and clears the draft text for the given terminal, if any.
-    pub fn take_draft(&mut self, terminal_view_id: EntityId) -> Option<String> {
-        self.sessions
-            .get_mut(&terminal_view_id)
-            .and_then(|s| s.draft_text.take())
     }
 
     /// Whether an auto plugin operation has previously failed for this agent on this host.

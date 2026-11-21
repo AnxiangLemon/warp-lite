@@ -27,31 +27,6 @@ impl HandoffComposeState {
         self.active
     }
 
-    pub(crate) fn activate(
-        &mut self,
-        entry_point: HandoffEntryPoint,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.active = true;
-        self.has_explicit_environment_selection = false;
-        self.entry_point = entry_point;
-        ctx.emit(HandoffComposeStateEvent::ActiveChanged);
-    }
-
-    pub(crate) fn entry_point(&self) -> HandoffEntryPoint {
-        self.entry_point
-    }
-
-    pub(crate) fn exit(&mut self, ctx: &mut ModelContext<Self>) {
-        if !self.active && !self.has_explicit_environment_selection {
-            return;
-        }
-
-        self.active = false;
-        self.has_explicit_environment_selection = false;
-        ctx.emit(HandoffComposeStateEvent::ActiveChanged);
-    }
-
     pub(crate) fn selected_environment_id(&self) -> Option<&SyncId> {
         self.selected_environment_id.as_ref()
     }

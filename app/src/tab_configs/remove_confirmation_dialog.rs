@@ -7,7 +7,7 @@ use warpui::elements::{
     Align, ChildAnchor, ChildView, Container, OffsetPositioning, ParentAnchor, ParentOffsetBounds,
     Stack,
 };
-use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::keymap::Keystroke;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
@@ -18,23 +18,6 @@ use crate::ui_components::dialog::{Dialog, dialog_styles};
 use crate::view_components::action_button::{
     ActionButton, DangerPrimaryTheme, KeystrokeSource, NakedTheme,
 };
-
-pub(crate) fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "escape",
-            RemoveTabConfigConfirmationAction::Cancel,
-            id!(RemoveTabConfigConfirmationDialog::ui_name()),
-        ),
-        FixedBinding::new(
-            "enter",
-            RemoveTabConfigConfirmationAction::Confirm,
-            id!(RemoveTabConfigConfirmationDialog::ui_name()),
-        ),
-    ]);
-}
 
 const DIALOG_WIDTH: f32 = 460.;
 

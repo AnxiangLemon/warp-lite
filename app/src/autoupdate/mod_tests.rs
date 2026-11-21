@@ -110,46 +110,6 @@ fn test_queue_behavior_sdk_mode() {
     });
 }
 
-/// In SDK (CLI) mode, `poll_for_update` must not cause any actual update check to run.
-/// Poll and DailyCheck requests are discarded by `get_next_request` so that the autoupdate
-/// state machine stays at `NoUpdateAvailable`. This ensures the CLI never kicks off a
-/// background update-check loop.
-#[test]
-fn test_cli_sdk_mode_prevents_autoupdate_polling() {
-    App::test((), |mut app| async move {
-        app.add_singleton_model(|ctx| AppExecutionMode::new(ExecutionMode::Sdk, false, ctx));
-        let autoupdate_state = initialize_app(&mut app);
-
-        app.update_model(&autoupdate_state, |autoupdate, ctx| {
-            // Set polling_started so the onboarding gate doesn't interfere with
-            // SDK-mode filtering, which is what this test exercises.
-            autoupdate.polling_started = true;
-            // Simulate what the autoupdate poll loop would do: call poll_for_update.
-            // In SDK mode, the Poll request enqueued by poll_for_update must be discarded
-            // immediately without initiating a check (stage stays NoUpdateAvailable).
-            autoupdate.poll_for_update(ctx);
-            assert!(
-                matches!(autoupdate.stage, AutoupdateStage::NoUpdateAvailable),
-                "Stage must not advance to CheckingForUpdate in SDK mode"
-            );
-            assert_eq!(
-                autoupdate.request_queue.len(),
-                0,
-                "Poll request must be discarded, not left in the queue"
-            );
-
-            // DailyCheck requests must also be discarded.
-            autoupdate.request_queue.push_back(RequestType::DailyCheck);
-            autoupdate.try_execute_request(ctx);
-            assert!(
-                matches!(autoupdate.stage, AutoupdateStage::NoUpdateAvailable),
-                "DailyCheck must not trigger a check in SDK mode"
-            );
-            assert_eq!(autoupdate.request_queue.len(), 0);
-        });
-    });
-}
-
 /// Some user interactions like focusing/activating the app may trigger an update check
 /// if the daily check hasn't been performed today. The daily check runs regardless of
 /// login state so the server can track retention for anonymous users.

@@ -10,78 +10,6 @@ use crate::server::ids::{HashedSqliteId, ObjectUid};
 
 pub enum ObjectActionsEvent {}
 
-pub fn object_action_from_persisted(
-    other: crate::persistence::model::PersistedObjectAction,
-) -> Result<ObjectAction, ()> {
-    // Each persisted object action is either a single action or a bundled action.
-    // If there's any inconsistencies from the SQL row, we return an error.
-    let action_subtype = if let Some(count) = other.count {
-        let oldest_timestamp = other
-            .oldest_timestamp
-            .as_ref()
-            .map(|time| time.and_utc())
-            .ok_or(())?;
-        let latest_timestamp = other
-            .latest_timestamp
-            .as_ref()
-            .map(|time| time.and_utc())
-            .ok_or(())?;
-
-        // When the db row is a bundled action, the processed_at_timestamp field refers
-        // to the latest processed_at_timestamp in the bundle. Because bundled actions come
-        // from the server, this is a value, not an option.
-        let latest_processed_at_timestamp = other
-            .processed_at_timestamp
-            .as_ref()
-            .map(|time| time.and_utc())
-            .ok_or(())?;
-        ObjectActionSubtype::BundledActions {
-            count,
-            oldest_timestamp,
-            latest_timestamp,
-            latest_processed_at_timestamp,
-        }
-    } else {
-        let timestamp = other
-            .timestamp
-            .as_ref()
-            .map(|time| time.and_utc())
-            .ok_or(())?;
-        let pending = other.pending.ok_or(())?;
-
-        // The processed_at_timestamp is still None when the action hasn't been synced.
-        let processed_at_timestamp = other
-            .processed_at_timestamp
-            .as_ref()
-            .map(|time| time.and_utc());
-        ObjectActionSubtype::SingleAction {
-            timestamp,
-            data: other.data,
-            pending,
-            processed_at_timestamp,
-        }
-    };
-
-    // The object_sync_id stored in SQLite is the hashed id that's used to index into the ObjectActions
-    // model.
-    let hashed_object_id = other.hashed_object_id;
-    let action_type = match other.action.as_str() {
-        s if s == ObjectActionType::Execute.to_string() => ObjectActionType::Execute,
-        _ => return Err(()),
-    };
-
-    // NOTE: This is needed since we only store the sqlite hash, but we need the uid (the second part of the hash)
-    // to index into CloudModel and store the object actions in memory.
-    let uid = crate::server::ids::parse_sqlite_id_to_uid(hashed_object_id.clone())?;
-
-    Ok(ObjectAction {
-        uid: uid.to_string(),
-        hashed_sqlite_id: hashed_object_id,
-        action_type,
-        action_subtype,
-    })
-}
-
 /// A singleton model representing the actions that have occurred on a per-object basis. These
 /// represent actions taken by the user or by teammates. The actions have a pending status that is
 /// true when the server doesn't know about it and is false anytime after the action is successfully
@@ -142,37 +70,6 @@ impl ObjectActions {
         ctx.notify();
 
         action
-    }
-
-    /// Remove the action from the model with the corresponding object_id, timestamp, and pending=true.
-    pub fn remove_pending_action(
-        &mut self,
-        uid: &ObjectUid,
-        timestamp_of_action: &DateTime<Utc>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let Some(actions) = self.object_actions_by_id.get_mut(uid) {
-            // Remove the action that has a matching timestamp and pending=true
-            if let Some(index) = actions.iter().position(|a| {
-                matches!(
-                    &a.action_subtype,
-                    ObjectActionSubtype::SingleAction {
-                        timestamp,
-                        pending: true,
-                        ..
-                    } if timestamp == timestamp_of_action
-                )
-            }) {
-                actions.remove(index);
-            } else {
-                log::warn!(
-                    "Could not find the pending action to remove from the ObjectActions model"
-                )
-            }
-        } else {
-            log::warn!("Could not find the object id in the ObjectActions model")
-        }
-        ctx.notify();
     }
 
     /// Get the processed_at_timestamp of the most recent server-synced action we have for a given object. This determines

@@ -7,7 +7,7 @@ use std::time::Duration;
 use bimap::BiMap;
 use futures_util::stream::AbortHandle;
 use lsp::types::TextDocumentContentChangeEvent;
-use lsp::{LspManagerModel, LspManagerModelEvent, LspServerLogLevel, LspServerModel};
+use lsp::{LspManagerModel, LspServerLogLevel, LspServerModel};
 use remote_server::manager::RemoteServerManager;
 use string_offset::{ByteOffset, CharOffset};
 use vec1::vec1;
@@ -18,12 +18,10 @@ use warp_editor::content::diff::{TextDiff, text_diff};
 use warp_editor::content::edit::PreciseDelta;
 use warp_editor::content::text::{IndentBehavior, IndentUnit};
 use warp_editor::content::version::BufferVersion;
-use warp_files::{FileModel, FileModelEvent};
+use warp_files::FileModel;
 use warp_util::content_version::ContentVersion;
 use warp_util::file::{FileId, FileLoadError, FileSaveError};
-use warp_util::host_id::HostId;
 use warp_util::remote_path::RemotePath;
-use warp_util::standardized_path::StandardizedPath;
 use warpui::r#async::Timer;
 use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity, WeakModelHandle};
 
@@ -206,23 +204,6 @@ impl InternalBufferState {
         }
     }
 
-    /// Sets the initial content version. Applicable to Local and ServerLocal buffers.
-    fn set_initial_content_version(&mut self, version: ContentVersion) {
-        match &mut self.source {
-            BufferSource::Local {
-                initial_content_version,
-                ..
-            }
-            | BufferSource::ServerLocal {
-                initial_content_version,
-                ..
-            } => {
-                *initial_content_version = Some(version);
-            }
-            BufferSource::Remote { .. } => {}
-        }
-    }
-
     /// Whether this buffer has been loaded (has content).
     fn is_loaded(&self) -> bool {
         match &self.source {
@@ -314,56 +295,6 @@ pub struct GlobalBufferModel {
 }
 
 impl GlobalBufferModel {
-    pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
-        _ctx.subscribe_to_model(&FileModel::handle(_ctx), Self::handle_file_model_events);
-
-        _ctx.subscribe_to_model(
-            &LspManagerModel::handle(_ctx),
-            Self::handle_lsp_manager_events,
-        );
-
-        // Subscribe to remote buffer updates from the RemoteServerManager.
-        if FeatureFlag::SshRemoteServer.is_enabled() {
-            use remote_server::manager::{RemoteServerManager, RemoteServerManagerEvent};
-            let mgr = RemoteServerManager::handle(_ctx);
-            _ctx.subscribe_to_model(&mgr, |me, _, event, ctx| match event {
-                RemoteServerManagerEvent::BufferUpdated {
-                    host_id,
-                    path,
-                    new_server_version,
-                    expected_client_version,
-                    edits,
-                } => {
-                    let char_edits: Vec<_> = edits
-                        .iter()
-                        .map(|e| CharOffsetEdit {
-                            start: CharOffset::from(e.start_offset as usize),
-                            end: CharOffset::from(e.end_offset as usize),
-                            text: e.text.clone(),
-                        })
-                        .collect();
-                    me.handle_buffer_updated_push(
-                        host_id,
-                        path,
-                        *new_server_version,
-                        *expected_client_version,
-                        &char_edits,
-                        ctx,
-                    );
-                }
-                RemoteServerManagerEvent::BufferConflictDetected { host_id, path } => {
-                    me.handle_buffer_conflict_detected(host_id, path, ctx);
-                }
-                _ => {}
-            });
-        }
-
-        Self {
-            location_to_id: BiMap::new(),
-            buffers: HashMap::new(),
-        }
-    }
-
     /// Scan through all buffers and deallocate any that are no longer in use.
     pub fn remove_deallocated_buffers(&mut self, ctx: &mut ModelContext<Self>) {
         let ids_to_remove: HashSet<FileId> = self
@@ -659,126 +590,6 @@ impl GlobalBufferModel {
                 success: true,
                 content_version: new_version,
             });
-        }
-    }
-
-    fn handle_file_model_events(
-        &mut self,
-        _: ModelHandle<FileModel>,
-        event: &FileModelEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match event {
-            FileModelEvent::FileLoaded {
-                content,
-                id,
-                version,
-            } => {
-                // Only set the initial_content_version on first file load.
-                if let Some(state) = self.buffers.get_mut(id) {
-                    state.set_initial_content_version(*version);
-                }
-
-                // For initial load, base_version and new_version are the same
-                self.populate_buffer_with_read_content(*id, content, *version, *version, true, ctx);
-            }
-            FileModelEvent::FailedToLoad { id, error } => {
-                ctx.emit(GlobalBufferModelEvent::FailedToLoad {
-                    file_id: *id,
-                    error: error.clone(),
-                });
-            }
-            FileModelEvent::FileUpdated {
-                id,
-                content,
-                base_version,
-                new_version,
-            } => {
-                if let Some(buffer) = self.buffer_handle_for_id(*id, ctx) {
-                    if buffer.as_ref(ctx).version_match(base_version) {
-                        self.populate_buffer_with_read_content(
-                            *id,
-                            content,
-                            *base_version,
-                            *new_version,
-                            false,
-                            ctx,
-                        );
-                    } else {
-                        // Buffer version doesn't match the event's base_version.
-                        // Check if the buffer has no user edits (matches our internal
-                        // base_content_version). If so, it's safe to start a fresh
-                        // diff parse from the actual buffer version to the new content.
-                        let internal_base_version = self
-                            .buffers
-                            .get(id)
-                            .and_then(|state| state.base_content_version());
-                        let has_no_user_edits = internal_base_version
-                            .is_some_and(|v| buffer.as_ref(ctx).version_match(&v));
-
-                        if has_no_user_edits {
-                            // No user edits: safe to reload from the actual buffer
-                            // version. This handles both:
-                            log::info!(
-                                "Starting fresh diff parse for file update (no user edits, \
-                                 internal base {:?}, event base {:?})",
-                                internal_base_version,
-                                *base_version
-                            );
-                            let actual_version = buffer.as_ref(ctx).version();
-                            self.populate_buffer_with_read_content(
-                                *id,
-                                content,
-                                actual_version,
-                                *new_version,
-                                false,
-                                ctx,
-                            );
-                        } else {
-                            log::info!("Not updating global buffer due to version conflict");
-
-                            // Abort any pending diff parse since the buffer has
-                            // user edits that we must not overwrite.
-                            if let Some(state) = self.buffers.get_mut(id)
-                                && let Some(pending) = state.pending_diff_parse.take()
-                            {
-                                pending.abort_handle.abort();
-                            }
-
-                            if internal_base_version != Some(*base_version) {
-                                log::warn!(
-                                    "Internal global buffer base version {:?} mismatches file model base version {:?}",
-                                    internal_base_version,
-                                    *base_version
-                                );
-                            }
-
-                            ctx.emit(GlobalBufferModelEvent::BufferUpdatedFromFileEvent {
-                                file_id: *id,
-                                success: false,
-                                content_version: *base_version,
-                            });
-                        }
-                    }
-                }
-            }
-            FileModelEvent::FileSaved { id, version } => {
-                // Make sure base content version is updated after a save is performed.
-                // This avoids us flagging the incoming update from file watcher as conflict changes.
-                if let Some(state) = self.buffers.get_mut(id) {
-                    state.set_base_content_version(*version);
-                }
-                ctx.emit(GlobalBufferModelEvent::FileSaved {
-                    file_id: *id,
-                    content_version: *version,
-                });
-            }
-            FileModelEvent::FailedToSave { id, error } => {
-                ctx.emit(GlobalBufferModelEvent::FailedToSave {
-                    file_id: *id,
-                    error: error.clone(),
-                });
-            }
         }
     }
 
@@ -1477,43 +1288,6 @@ impl GlobalBufferModel {
         ctx.spawn(close_future, |_, _, _| {});
     }
 
-    /// When an LSP server starts, open all loaded buffers that match its workspace path.
-    fn handle_lsp_manager_events(
-        &mut self,
-        _: ModelHandle<LspManagerModel>,
-        event: &LspManagerModelEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let LspManagerModelEvent::ServerStarted(workspace_path) = event else {
-            return;
-        };
-
-        // Collect (path, buffer_handle, version) for all loaded buffers under this workspace.
-        let buffers_to_open: Vec<_> = self
-            .location_to_id
-            .iter()
-            .filter_map(|(location, id)| {
-                let LocalOrRemotePath::Local(path) = location else {
-                    return None;
-                };
-                if !path.starts_with(workspace_path) {
-                    return None;
-                }
-                let state = self.buffers.get(id)?;
-                if !state.is_loaded() {
-                    return None;
-                }
-                let buffer = state.buffer.upgrade(ctx)?;
-                let version = buffer.as_ref(ctx).buffer_version();
-                Some((path.clone(), buffer, version))
-            })
-            .collect();
-
-        for (path, buffer, version) in buffers_to_open {
-            self.open_or_sync_document_with_lsp(buffer, &path, version, ctx);
-        }
-    }
-
     fn notify_lsp_of_content_change(
         &mut self,
         buffer: ModelHandle<Buffer>,
@@ -1608,16 +1382,6 @@ impl GlobalBufferModel {
         };
 
         ctx.spawn(sync_future, |_, _, _| {});
-    }
-
-    /// Look up a remote buffer's `FileId` by host and path string.
-    ///
-    /// Uses the `location_to_id` BiMap for O(1) lookup instead of scanning
-    /// all buffer states.
-    fn find_remote_file_id(&self, host_id: &HostId, path: &str) -> Option<FileId> {
-        let std_path = StandardizedPath::try_new(path).ok()?;
-        let location = LocalOrRemotePath::Remote(RemotePath::new(host_id.clone(), std_path));
-        self.location_to_id.get_by_left(&location).copied()
     }
 
     // ── Remote buffer operations ──────────────────────────────────────
@@ -2182,150 +1946,6 @@ impl GlobalBufferModel {
             },
         );
     }
-
-    /// Handle an incoming `BufferConflictDetected` push from the remote server.
-    ///
-    /// The server detected that the file changed on disk while the client
-    /// had unsaved edits. Emits `RemoteBufferConflict` so the UI shows
-    /// the conflict resolution banner. Discards any pending edit batch
-    /// since conflict resolution will re-sync content.
-    pub(crate) fn handle_buffer_conflict_detected(
-        &mut self,
-        host_id: &HostId,
-        path: &str,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        log::debug!("[remote-buffer] BufferConflictDetected: host={host_id} path={path}");
-
-        let Some(file_id) = self.find_remote_file_id(host_id, path) else {
-            safe_error!(
-                safe: ("[remote-buffer] BufferConflictDetected for unknown buffer"),
-                full: ("[remote-buffer] BufferConflictDetected for unknown buffer: {path}")
-            );
-            return;
-        };
-
-        // Discard any pending batch — conflict resolution handles re-sync.
-        if let Some(state) = self.buffers.get_mut(&file_id)
-            && let BufferSource::Remote { pending_batch, .. } = &mut state.source
-            && let Some(batch) = pending_batch.take()
-        {
-            batch.discard();
-        }
-
-        ctx.emit(GlobalBufferModelEvent::RemoteBufferConflict { file_id });
-    }
-
-    /// Handle an incoming `BufferUpdatedPush` from the remote server.
-    ///
-    /// Accepts incremental edits (1-indexed char offsets matching `CharOffset`)
-    /// and applies them to the local buffer via `insert_at_char_offset_ranges`.
-    /// If the expected client version doesn't match, a conflict event is emitted.
-    pub fn handle_buffer_updated_push(
-        &mut self,
-        host_id: &HostId,
-        path: &str,
-        new_server_version: u64,
-        expected_client_version: u64,
-        edits: &[CharOffsetEdit],
-        ctx: &mut ModelContext<Self>,
-    ) {
-        log::debug!(
-            "[remote-buffer] BufferUpdatedPush: path={path} new_sv={new_server_version} \
-             expected_cv={expected_client_version} edit_count={}",
-            edits.len()
-        );
-
-        let Some(file_id) = self.find_remote_file_id(host_id, path) else {
-            safe_error!(
-                safe: ("[remote-buffer] BufferUpdatedPush for unknown remote buffer"),
-                full: ("[remote-buffer] BufferUpdatedPush for unknown remote buffer: {path}")
-            );
-            return;
-        };
-
-        let Some(state) = self.buffers.get_mut(&file_id) else {
-            return;
-        };
-
-        let BufferSource::Remote {
-            sync_clock,
-            pending_batch,
-            ..
-        } = &mut state.source
-        else {
-            return;
-        };
-        let Some(sync_clock) = sync_clock.as_mut() else {
-            return;
-        };
-
-        log::debug!(
-            "[remote-buffer] SyncClock state: local_sv={:?} local_cv={:?}",
-            sync_clock.server_version,
-            sync_clock.client_version,
-        );
-
-        let expected_cv = ContentVersion::from_raw(expected_client_version as usize);
-        if sync_clock.server_push_matches(expected_cv) {
-            // Accept the update — apply edits incrementally.
-            log::debug!(
-                "[remote-buffer] Accepting push: applying {} edits",
-                edits.len()
-            );
-            sync_clock.server_version = ContentVersion::from_raw(new_server_version as usize);
-
-            let Some(buffer) = state.buffer.upgrade(ctx) else {
-                return;
-            };
-
-            let new_version = ContentVersion::new();
-            buffer.update(ctx, |buffer, ctx| {
-                let max_offset = buffer.max_charoffset();
-                let char_edits: Vec<(std::ops::Range<CharOffset>, String)> = edits
-                    .iter()
-                    .map(|edit| {
-                        let start = std::cmp::min(edit.start, max_offset);
-                        let end = std::cmp::min(edit.end, max_offset);
-                        (start..end, edit.text.clone())
-                    })
-                    .collect();
-                buffer.insert_at_char_offset_ranges(char_edits, new_version, ctx);
-            });
-
-            // Notify LocalCodeEditor so it updates base_content_version.
-            // Without this, has_unsaved_changes() would compare the stale
-            // initial-load version against the now-different buffer version
-            // and incorrectly report unsaved changes.
-            ctx.emit(GlobalBufferModelEvent::BufferUpdatedFromFileEvent {
-                file_id,
-                success: true,
-                content_version: new_version,
-            });
-        } else {
-            // Check if the push is stale — its server version is already
-            // consumed (e.g. via an OpenBufferResponse from a force-reload).
-            if new_server_version <= sync_clock.server_version.as_u64() {
-                log::info!(
-                    "[remote-buffer] Dropping stale BufferUpdatedPush for {path}: \
-                     push_sv={new_server_version} <= local_sv={:?}",
-                    sync_clock.server_version
-                );
-                return;
-            }
-            // Conflict — local edits diverged from server. Discard any
-            // pending edit batch since conflict resolution will re-sync.
-            if let Some(batch) = pending_batch.take() {
-                batch.discard();
-            }
-            log::info!(
-                "[remote-buffer] CONFLICT for {path}: push expected C={expected_client_version}, \
-                 but local C={:?}. Emitting RemoteBufferConflict.",
-                sync_clock.client_version
-            );
-            ctx.emit(GlobalBufferModelEvent::RemoteBufferConflict { file_id });
-        }
-    }
 }
 
 impl GlobalBufferModel {
@@ -2384,44 +2004,6 @@ impl SingletonEntity for GlobalBufferModel {}
 
 #[cfg(test)]
 impl GlobalBufferModel {
-    /// Test-only: seeds a Remote buffer with the given content and sync clock,
-    /// bypassing `open_remote` (which requires `RemoteServerManager`).
-    /// `pub(crate)` because it's used by both `buffer_location_tests` and
-    /// `global_buffer_model_tests`.
-    pub(crate) fn seed_remote_buffer_for_test(
-        &mut self,
-        host_id: HostId,
-        path: warp_util::standardized_path::StandardizedPath,
-        content: &str,
-        server_version: u64,
-        ctx: &mut ModelContext<Self>,
-    ) -> BufferState {
-        let remote_path = RemotePath::new(host_id, path);
-        let location = LocalOrRemotePath::Remote(remote_path.clone());
-        let file_id = warp_util::file::FileId::new();
-        let buffer = ctx.add_model(|_| Buffer::default());
-        let version = ContentVersion::new();
-        buffer.update(ctx, |buf, ctx| {
-            buf.replace_all(content, ctx);
-            buf.set_version(version);
-        });
-        self.location_to_id.insert(location, file_id);
-        self.buffers.insert(
-            file_id,
-            InternalBufferState {
-                buffer: buffer.downgrade(),
-                latest_buffer_version: None,
-                pending_diff_parse: None,
-                source: BufferSource::Remote {
-                    remote_path,
-                    sync_clock: Some(SyncClock::from_wire(server_version, 0)),
-                    pending_batch: None,
-                },
-            },
-        );
-        BufferState::new(file_id, buffer)
-    }
-
     /// Test-only: returns the `SyncClock` for a Remote buffer.
     /// `pub(crate)` because it's used by both `buffer_location_tests` and
     /// `global_buffer_model_tests`.

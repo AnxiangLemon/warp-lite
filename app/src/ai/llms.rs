@@ -1504,68 +1504,6 @@ impl LLMPreferences {
         persisted
     }
 
-    /// Pins an explicit child-run model independently of profile or TUI
-    /// defaults. Persist the pin whenever it changes, but notify active-model
-    /// subscribers only when the surface's effective selection changes.
-    pub(crate) fn set_agent_mode_llm_override(
-        &mut self,
-        terminal_view_id: EntityId,
-        model_id: LLMId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let previous_effective_model_id = self
-            .get_active_base_model(ctx, Some(terminal_view_id))
-            .id
-            .clone();
-        let stored_selection_changed = self
-            .base_llm_for_terminal_view
-            .insert(terminal_view_id, model_id.clone())
-            != Some(model_id);
-        if stored_selection_changed {
-            self.trigger_snapshot_save(ctx);
-            if self.get_active_base_model(ctx, Some(terminal_view_id)).id
-                != previous_effective_model_id
-            {
-                ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
-            }
-        }
-    }
-
-    /// Copies the raw per-pane Agent Mode override from `source_terminal_view_id`
-    /// onto `new_terminal_view_id`, removing any existing override when the
-    /// source has none. Combined with copying the source's execution profile,
-    /// this reproduces the source pane's model resolution exactly. Unlike
-    /// [`Self::update_preferred_agent_mode_llm`], the copied override is not
-    /// normalized against the destination's current profile default, so it is
-    /// order-independent with respect to the profile copy.
-    pub(crate) fn copy_agent_mode_selection(
-        &mut self,
-        source_terminal_view_id: EntityId,
-        new_terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let changed = match self
-            .base_llm_for_terminal_view
-            .get(&source_terminal_view_id)
-            .cloned()
-        {
-            Some(id) => {
-                self.base_llm_for_terminal_view
-                    .insert(new_terminal_view_id, id.clone())
-                    != Some(id)
-            }
-            None => self
-                .base_llm_for_terminal_view
-                .remove(&new_terminal_view_id)
-                .is_some(),
-        };
-
-        if changed {
-            self.trigger_snapshot_save(ctx);
-            ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
-        }
-    }
-
     /// Triggers a snapshot save to persist LLM override changes.
     fn trigger_snapshot_save(&self, ctx: &mut ModelContext<Self>) {
         ctx.dispatch_global_action("workspace:save_app", ());

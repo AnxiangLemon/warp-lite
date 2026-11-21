@@ -54,18 +54,6 @@ pub struct CloudObjectNamingDialog {
 }
 
 impl CloudObjectNamingDialog {
-    pub fn new(title_editor: ViewHandle<EditorView>) -> Self {
-        Self {
-            title_editor,
-            cancel_mouse_state: Default::default(),
-            primary_action_mouse_state: Default::default(),
-            object_type: Default::default(),
-            space: None,
-            is_rename: false,
-            open_for_folder_id: None,
-        }
-    }
-
     pub fn close(&mut self, app: &mut AppContext) {
         self.object_type = None;
         self.space = None;

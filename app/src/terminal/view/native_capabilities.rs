@@ -37,11 +37,6 @@ impl TerminalView {
         let _ = ctx;
     }
 
-    pub(super) fn has_active_cli_agent_input_session(&self, ctx: &AppContext) -> bool {
-        let _ = ctx;
-        false
-    }
-
     pub(super) fn should_render_use_agent_footer(
         &self,
         model: &TerminalModel,
@@ -49,15 +44,6 @@ impl TerminalView {
     ) -> bool {
         let _ = (model, ctx);
         false
-    }
-
-    pub(super) fn detect_cli_agent_from_model(
-        &self,
-        model: &TerminalModel,
-        ctx: &AppContext,
-    ) -> Option<(crate::terminal::CLIAgent, Option<String>)> {
-        let _ = (model, ctx);
-        None
     }
 
     pub(super) fn is_running_warp_tui(&self, model: &TerminalModel, ctx: &AppContext) -> bool {
@@ -92,41 +78,12 @@ impl TerminalView {
         Vec::new()
     }
 
-    pub(crate) fn is_viewer_driven_sizing_eligible(
-        &self,
-        is_sharer: bool,
-        ctx: &ViewContext<Self>,
-    ) -> bool {
-        let _ = (is_sharer, ctx);
-        false
-    }
-
-    pub(crate) fn restore_pty_to_sharer_size(&mut self, ctx: &mut ViewContext<Self>) {
-        let _ = ctx;
-    }
-
-    pub(in crate::terminal::view) fn force_report_viewer_terminal_size(
-        &mut self,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let _ = ctx;
-    }
-
     pub(super) fn sync_pending_context_block_ids(&mut self, ctx: &mut ViewContext<Self>) {
         let _ = ctx;
     }
 
     pub(crate) fn on_queued_command_finished(&mut self, ctx: &mut ViewContext<Self>) {
         let _ = ctx;
-    }
-
-    pub(crate) fn clear_queued_command_in_flight(&mut self, ctx: &mut ViewContext<Self>) {
-        let _ = ctx;
-    }
-
-    pub(crate) fn has_queued_command_in_flight(&self, ctx: &AppContext) -> bool {
-        let _ = ctx;
-        false
     }
 
     pub fn active_cli_agent(&self, ctx: &AppContext) -> Option<crate::terminal::CLIAgent> {
@@ -165,11 +122,6 @@ impl TerminalView {
     pub fn active_conversation_task_id(&self, ctx: &AppContext) -> Option<TaskId> {
         let _ = ctx;
         None
-    }
-
-    pub(super) fn should_ctrl_c_exit_agent_view(&self, ctx: &AppContext) -> bool {
-        let _ = ctx;
-        false
     }
 
     pub(super) fn should_use_agent_transcript_navigation(&self, ctx: &AppContext) -> bool {

@@ -157,7 +157,7 @@ impl View for CloseSessionConfirmationDialog {
         #[cfg(feature = "integration_tests")]
         let cancel_button =
             warpui::elements::SavePosition::new(cancel_button, "close-session-cancel").finish();
-        let mut dialog = Dialog::new(
+        let dialog = Dialog::new(
                 choose("Close session?", "关闭分屏？").into(),
                 Some(choose(
                     "You are about to close a session that is currently being shared. Closing it will end sharing for everyone.",

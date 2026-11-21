@@ -376,14 +376,7 @@ enum LocalClaudeWakeTrigger {
     },
 }
 
-impl LocalClaudeWakeTrigger {
-    fn requires_pending_events(&self) -> bool {
-        match self {
-            Self::PendingEvents => true,
-            Self::WakeOnlyStream { .. } => false,
-        }
-    }
-}
+impl LocalClaudeWakeTrigger {}
 
 struct InputQuery {
     which_task: WhichTask,
@@ -1701,33 +1694,6 @@ impl BlocklistAIController {
         _ctx: &mut ModelContext<Self>,
     ) -> bool {
         false
-    }
-
-    fn schedule_pending_events_ready_retry(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.spawn(
-            async move { Timer::after(Duration::from_secs(2)).await },
-            move |me, _, ctx| {
-                me.handle_pending_events_ready(conversation_id, ctx);
-            },
-        );
-    }
-
-    fn schedule_dormant_claude_wake_ready_retry(
-        &mut self,
-        conversation_id: AIConversationId,
-        wake_message: AgentMessageEventMetadata,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.spawn(
-            async move { Timer::after(Duration::from_secs(2)).await },
-            move |me, _, ctx| {
-                me.handle_dormant_claude_wake_ready(conversation_id, wake_message.clone(), ctx);
-            },
-        );
     }
 
     fn inject_pending_events_for_request(

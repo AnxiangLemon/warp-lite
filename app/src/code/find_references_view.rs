@@ -21,7 +21,6 @@ use warpui::elements::{
     OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, ScrollbarWidth,
     Shrinkable, Stack, Text,
 };
-use warpui::keymap::FixedBinding;
 use warpui::platform::Cursor;
 use warpui::prelude::Align;
 use warpui::ui_components::components::UiComponent;
@@ -38,38 +37,6 @@ use crate::search::result_renderer::ItemHighlightState;
 pub const FIND_REFERENCES_CARD_MAX_HEIGHT: f32 = 300.;
 
 const HAS_REFERENCES: &str = "HasReferences";
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "escape",
-            FindReferencesViewAction::Close,
-            id!(FindReferencesView::ui_name()),
-        ),
-        FixedBinding::new(
-            "enter",
-            FindReferencesViewAction::SelectReference,
-            id!(FindReferencesView::ui_name()) & id!(HAS_REFERENCES),
-        ),
-        FixedBinding::new(
-            "numpadenter",
-            FindReferencesViewAction::SelectReference,
-            id!(FindReferencesView::ui_name()) & id!(HAS_REFERENCES),
-        ),
-        FixedBinding::new(
-            "up",
-            FindReferencesViewAction::ArrowUp,
-            id!(FindReferencesView::ui_name()) & id!(HAS_REFERENCES),
-        ),
-        FixedBinding::new(
-            "down",
-            FindReferencesViewAction::ArrowDown,
-            id!(FindReferencesView::ui_name()) & id!(HAS_REFERENCES),
-        ),
-    ]);
-}
 
 /// Actions that FindReferencesView can handle.
 #[derive(Clone, Debug)]

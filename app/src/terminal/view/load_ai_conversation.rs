@@ -16,19 +16,6 @@ use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::model_events::ModelEventDispatcher;
 use crate::terminal::session_types::{AIAgentExchangeId, AIConversationId};
 
-/// Describes restore-context setup state for directory reconciliation and hinting.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum RestorationDirState {
-    /// No directory issue — terminal is already in the right place.
-    Unchanged,
-    /// The conversation's directory doesn't exist on this machine.
-    MissingOriginalDir,
-    /// The terminal needs to cd into the conversation's directory.
-    NeedsCd { path: String },
-    /// Skipped auto-cd because this conversation wasn't started on this machine.
-    SkippedNonLocalConversation,
-}
-
 /// Specifies how AI conversations should be restored when creating a TerminalView.
 #[derive(Clone, Debug)]
 pub enum ConversationRestorationInNewPaneType {

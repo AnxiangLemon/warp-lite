@@ -192,13 +192,6 @@ impl From<Owner> for NotebookLocation {
     }
 }
 
-/// Initialize notebooks-related keybindings.
-pub fn init(app: &mut AppContext) {
-    self::notebook::init(app);
-    self::file::init(app);
-    self::editor::view::init(app);
-}
-
 /// Translate a notebook's Markdown content into an external Markdown format.
 ///
 /// This:

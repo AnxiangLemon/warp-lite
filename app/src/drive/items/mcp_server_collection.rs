@@ -15,10 +15,6 @@ pub struct WarpDriveMCPServerCollection {
 }
 
 impl WarpDriveMCPServerCollection {
-    pub fn new(id: ClientId) -> Self {
-        Self { id }
-    }
-
     pub fn id(&self) -> ClientId {
         self.id
     }

@@ -1,6 +1,5 @@
 use chrono::Utc;
 
-use super::TombstoneDisplayData;
 use crate::ai::ambient_agents::task::{RequestUsage, TaskPrincipalInfo, TaskStatusMessage};
 use crate::ai::ambient_agents::{AmbientAgentTask, AmbientAgentTaskState};
 use crate::ai::artifacts::Artifact;
@@ -55,34 +54,6 @@ fn task_without_run_time_or_credits() -> AmbientAgentTask {
     task
 }
 
-fn data_with_conversation_values() -> TombstoneDisplayData {
-    TombstoneDisplayData {
-        run_time: Some("conv run time".to_string()),
-        credits: Some("conv credits".to_string()),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn task_failure_status_message_overrides_conversation_error() {
-    let mut task = task_with_run_time_and_credits();
-    task.state = AmbientAgentTaskState::Failed;
-    task.status_message = Some(TaskStatusMessage {
-        message: "task failed".to_string(),
-        error_code: None,
-    });
-    let mut data = TombstoneDisplayData {
-        is_error: true,
-        error_message: Some("setup failed".to_string()),
-        ..Default::default()
-    };
-
-    data.enrich_from_task(task);
-
-    assert!(data.is_error);
-    assert_eq!(data.error_message.as_deref(), Some("task failed"));
-}
-
 fn pr_artifact(branch: &str) -> Artifact {
     Artifact::PullRequest {
         url: format!("https://github.com/example/repo/pull/{branch}"),
@@ -90,81 +61,4 @@ fn pr_artifact(branch: &str) -> Artifact {
         repo: Some("example/repo".to_string()),
         number: None,
     }
-}
-
-#[test]
-fn task_overrides_run_time_and_credits_when_present() {
-    let task = task_with_run_time_and_credits();
-    let mut data = data_with_conversation_values();
-
-    data.enrich_from_task(task);
-
-    let expected_credits = format_credits((INFERENCE_COST + COMPUTE_COST + PLATFORM_COST) as f32);
-    assert_eq!(data.run_time.as_deref(), Some("42.0 sec"));
-    assert_eq!(data.credits, Some(expected_credits));
-}
-
-#[test]
-fn conversation_values_preserved_when_task_lacks_run_time_and_credits() {
-    let task = task_without_run_time_or_credits();
-    let mut data = data_with_conversation_values();
-
-    data.enrich_from_task(task);
-
-    assert_eq!(data.run_time.as_deref(), Some("conv run time"));
-    assert_eq!(data.credits.as_deref(), Some("conv credits"));
-}
-
-#[test]
-fn empty_defaults_populated_from_task_for_non_oz() {
-    let task = task_with_run_time_and_credits();
-    let mut data = TombstoneDisplayData::default();
-
-    data.enrich_from_task(task);
-
-    let expected_credits = format_credits((INFERENCE_COST + COMPUTE_COST + PLATFORM_COST) as f32);
-    assert_eq!(data.run_time.as_deref(), Some("42.0 sec"));
-    assert_eq!(data.credits, Some(expected_credits));
-}
-
-#[test]
-fn task_artifacts_populate_empty_defaults() {
-    let mut task = task_with_run_time_and_credits();
-    task.artifacts = vec![pr_artifact("feature/foo")];
-    let expected_artifacts = task.artifacts.clone();
-    let mut data = TombstoneDisplayData::default();
-
-    data.enrich_from_task(task);
-
-    assert_eq!(data.artifacts, expected_artifacts);
-}
-
-#[test]
-fn task_artifacts_override_conversation_artifacts() {
-    let mut task = task_with_run_time_and_credits();
-    task.artifacts = vec![pr_artifact("task-branch")];
-    let expected_artifacts = task.artifacts.clone();
-    let mut data = TombstoneDisplayData {
-        artifacts: vec![pr_artifact("conv-branch")],
-        ..Default::default()
-    };
-
-    data.enrich_from_task(task);
-
-    assert_eq!(data.artifacts, expected_artifacts);
-}
-
-#[test]
-fn empty_task_artifacts_preserve_conversation_artifacts() {
-    let task = task_with_run_time_and_credits();
-    assert!(task.artifacts.is_empty());
-    let conversation_artifacts = vec![pr_artifact("conv-branch")];
-    let mut data = TombstoneDisplayData {
-        artifacts: conversation_artifacts.clone(),
-        ..Default::default()
-    };
-
-    data.enrich_from_task(task);
-
-    assert_eq!(data.artifacts, conversation_artifacts);
 }

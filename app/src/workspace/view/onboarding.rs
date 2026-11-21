@@ -1,13 +1,9 @@
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use onboarding::{ProjectOnboardingSettings, SelectedSettings};
 use warp_core::execution_mode::AppExecutionMode;
-use warp_errors::report_error;
 use warpui::{SingletonEntity as _, ViewContext};
 
-use crate::pane_group::{NewTerminalOptions, PanesLayout};
 use crate::settings::AISettings;
 use crate::terminal::view::{
     AgentOnboardingVersion, OnboardingIntention, OnboardingVersion, TerminalAction,
@@ -32,16 +28,7 @@ pub enum OnboardingTutorial {
     },
 }
 
-impl OnboardingTutorial {
-    /// Extracts the onboarding intention from any tutorial variant.
-    pub(crate) fn intention(&self) -> OnboardingIntention {
-        match self {
-            OnboardingTutorial::NoProject { intention }
-            | OnboardingTutorial::Project { intention, .. }
-            | OnboardingTutorial::InitProject { intention, .. } => *intention,
-        }
-    }
-}
+impl OnboardingTutorial {}
 
 impl From<SelectedSettings> for OnboardingTutorial {
     fn from(settings: SelectedSettings) -> Self {
@@ -79,75 +66,6 @@ impl From<SelectedSettings> for OnboardingTutorial {
 }
 
 impl Workspace {
-    /// Start the agent onboarding tutorial.
-    ///
-    /// Depending on the variant of `tutorial`, this will either:
-    /// - `NoProject`: Start the tutorial immediately without any project context
-    /// - `Project`: Change to the project directory and start the tutorial
-    /// - `InitProject`: Open the repository, wait for init to complete, then start the tutorial
-    pub(crate) fn start_agent_onboarding_tutorial(
-        &mut self,
-        tutorial: OnboardingTutorial,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Onboarding requires a real user to interact with it; skip when running
-        // in a headless mode like the SDK/CLI.
-        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
-            return;
-        }
-
-        match tutorial {
-            OnboardingTutorial::InitProject {
-                ref path,
-                intention,
-            } => {
-                // Open the repository - this will create a new terminal and trigger init
-                let Some(path_str) = path.to_str() else {
-                    report_error!(
-                        "Failed to convert path to string",
-                        extra: { "path" => ?path }
-                    );
-                    return;
-                };
-                self.handle_open_repository(path_str, ctx);
-
-                // Subscribe to the terminal view to wait for init completion
-                if let Some(terminal_view_handle) = self.active_session_view(ctx) {
-                    ctx.subscribe_to_view(
-                        &terminal_view_handle,
-                        move |me, terminal_view, event, ctx| {
-                            if let terminal::Event::OnboardingInitCompleted = event {
-                                // Init flow is complete, now start the tutorial
-                                me.dispatch_agent_onboarding_tutorial(true, intention, ctx);
-                                ctx.unsubscribe_to_view(&terminal_view);
-                            }
-                        },
-                    );
-                }
-            }
-            OnboardingTutorial::Project {
-                ref path,
-                intention,
-            } => {
-                // Create a new terminal in the project directory
-                self.add_tab_with_pane_layout(
-                    PanesLayout::SingleTerminal(Box::new(NewTerminalOptions {
-                        initial_directory: Some(path.clone()),
-                        hide_homepage: true,
-                        ..Default::default()
-                    })),
-                    Arc::new(HashMap::new()),
-                    None,
-                    ctx,
-                );
-                self.dispatch_tutorial_when_bootstrapped(true, intention, ctx);
-            }
-            OnboardingTutorial::NoProject { intention } => {
-                self.dispatch_tutorial_when_bootstrapped(false, intention, ctx);
-            }
-        }
-    }
-
     /// Dispatch the onboarding tutorial after the terminal has finished bootstrapping.
     pub(crate) fn dispatch_tutorial_when_bootstrapped(
         &mut self,
@@ -253,14 +171,5 @@ impl Workspace {
                 }
             },
         );
-    }
-
-    pub(crate) fn should_show_agent_onboarding(&self, ctx: &mut ViewContext<Self>) -> bool {
-        // Onboarding requires a real user to interact with it; suppress when
-        // running in a headless mode like the SDK/CLI.
-        if !AppExecutionMode::as_ref(ctx).can_show_onboarding() {
-            return false;
-        }
-        FeatureFlag::AgentOnboarding.is_enabled()
     }
 }

@@ -83,16 +83,6 @@ impl InlineHistoryItem {
         }
     }
 
-    pub fn ai_prompt(query_text: String, timestamp: DateTime<Local>) -> Self {
-        Self {
-            item_type: HistoryItemType::AIPrompt { query_text },
-            name_match_result: None,
-            prefix_match_len: 0,
-            score: OrderedFloat(f64::MIN),
-            timestamp,
-        }
-    }
-
     pub fn with_name_match_result(mut self, result: Option<FuzzyMatchResult>) -> Self {
         self.name_match_result = result;
         self

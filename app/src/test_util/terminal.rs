@@ -38,55 +38,6 @@ use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
-/// Initializes all of the necessary models to use a terminal view.
-pub fn initialize_app_for_terminal_view(app: &mut App) {
-    initialize_history_persistence_for_tests(app);
-
-    app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-    app.add_singleton_model(|ctx| ChangelogModel::new(ServerApiProvider::as_ref(ctx).get()));
-    app.add_singleton_model(|_| NetworkStatus::new());
-    app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(|_| Prompt::mock());
-    app.add_singleton_model(SyncQueue::mock);
-    app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(UserWorkspaces::default_mock);
-    app.add_singleton_model(TeamTesterStatus::mock);
-    app.add_singleton_model(TeamUpdateManager::mock);
-    app.add_singleton_model(UpdateManager::mock);
-    app.add_singleton_model(Listener::mock);
-    app.add_singleton_model(|_| Appearance::mock());
-    app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(|_ctx| SyncedInputState::mock());
-    app.add_singleton_model(|_| ResizableData::default());
-    app.add_singleton_model(LocalWorkflows::new);
-    app.add_singleton_model(|_| History::default());
-    app.add_singleton_model(UndoCloseStack::new);
-
-    app.add_singleton_model(|_| KeybindingChangedNotifier::new());
-    app.add_singleton_model(TerminalKeybindings::new);
-    app.add_singleton_model(|_| ActiveSession::default());
-    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-    app.add_singleton_model(AppTelemetryContextProvider::new_context_provider);
-    app.add_singleton_model(AuthManager::new_for_test);
-    app.add_singleton_model(DirectoryWatcher::new);
-    app.add_singleton_model(|_| DetectedRepositories::default());
-    app.add_singleton_model(|ctx| {
-        let model = RepoMetadataModel::new(ctx);
-        model
-    });
-    app.add_singleton_model(|_| GitRepoModels::new());
-    app.add_singleton_model(HomeDirectoryWatcher::new_for_test);
-    app.add_singleton_model(WarpManagedPathsWatcher::new_for_testing);
-
-    app.add_singleton_model(SystemInfo::new);
-
-    app.add_singleton_model(|_| WorkspaceRegistry::new());
-    app.add_singleton_model(|_| IgnoredSuggestionsModel::new(vec![]));
-
-    app.update(experiments::init);
-    AltScreenReporting::register(app);
-}
-
 /// Creates a window in `app` with a [`TerminalView`] as the root view.
 /// Returns the handle to that terminal view.
 pub fn add_window_with_terminal(

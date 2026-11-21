@@ -40,10 +40,7 @@ pub(crate) mod view_util;
 #[allow(unused_imports)]
 pub use action_model::AIActionStatus;
 pub use action_model::{BlocklistAIActionEvent, BlocklistAIActionModel, ShellCommandExecutor};
-pub(crate) use action_model::{
-    FileReadResult, ReadFileContextResult, RequestFileEditsFormatKind, apply_edits,
-    read_local_file_context,
-};
+pub(crate) use action_model::{ReadFileContextResult, read_local_file_context};
 // Consumed by `tui_export` for the `warp_tui` frontend's child-agent
 // materializer, in addition to the GUI pane-group dispatch.
 #[allow(unused_imports)]
@@ -51,12 +48,8 @@ pub use action_model::{
     StartAgentExecutor, StartAgentExecutorEvent, StartAgentOutcome, StartAgentRequest,
     StartAgentRequestId,
 };
+pub use block::keyboard_navigable_buttons;
 pub(crate) use block::{AIBlock, RequestedEditResolution, model};
-pub use block::{keyboard_navigable_buttons, toggleable_items};
-#[allow(unused_imports)]
-pub use child_agent_launch::{
-    PreparedLocalOzChildLaunch, apply_child_agent_model_override, prepare_local_oz_child_launch,
-};
 pub use context_model::{
     AttachmentType, BlocklistAIContextEvent, BlocklistAIContextModel, PendingAttachment,
     PendingFile,
@@ -69,8 +62,8 @@ pub(crate) use controller::response_stream::ResponseStreamId;
 pub(crate) use controller::{BlocklistAIControllerEvent, ClientIdentifiers, SessionContext};
 pub(crate) use conversation_selection::{ConversationSelectionEvent, ConversationSelectionHandle};
 pub(crate) use history_model::{
-    AIQueryHistory, AIQueryHistoryOutputStatus, BeginConversationRenameError,
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
+    AIQueryHistory, AIQueryHistoryOutputStatus, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
+    ConversationStatusUpdate,
 };
 // The policy types are re-exported for the TUI frontend via `tui_export`.
 #[allow(unused_imports)]
@@ -83,15 +76,15 @@ pub use permissions::{BlocklistAIPermissions, CommandExecutionPermissionAllowedR
 #[cfg(test)]
 pub(crate) use persistence::PersistedAIInputType;
 pub(crate) use persistence::{PersistedAIInput, SerializedBlockListItem};
+pub(crate) use queued_query::QueuedQueryOrigin;
 #[allow(unused_imports)]
 pub use queued_query::{QueuedQueryEvent, QueuedQueryModel};
-pub(crate) use queued_query::{QueuedQueryId, QueuedQueryOrigin};
 pub use suggestion_chip_view::*;
 pub use view_util::error_color;
 pub(crate) use view_util::{
-    ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, CLAUDE_ORANGE, ai_brand_color, ai_indicator_height,
-    format_credits, get_ai_block_overflow_menu_element_position_id,
-    get_attached_blocks_chip_element_position_id, render_ai_agent_mode_icon,
+    ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, CLAUDE_ORANGE, ai_brand_color, format_credits,
+    get_ai_block_overflow_menu_element_position_id, get_attached_blocks_chip_element_position_id,
+    render_ai_agent_mode_icon,
 };
 
 pub use crate::ai::blocklist::block::{AIBlockResponseRating, TextLocation, secret_redaction};

@@ -3,23 +3,20 @@ use std::path::PathBuf;
 use ::settings::ToggleableSetting;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_errors::report_error;
-use warp_graphql::mutations::create_anonymous_user::AnonymousUserType;
 use warpui::windowing::WindowManager;
 use warpui::{AppContext, SingletonEntity, TypedActionView};
 
+use crate::GlobalResourceHandlesProvider;
 use crate::ai::agent::AIAgentExchangeId;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::app_state::get_app_state;
-use crate::network::NetworkStatus;
 use crate::persistence::ModelEvent;
 use crate::root_view::OpenPath;
-use crate::server::server_api::ServerApiProvider;
 use crate::terminal::alt_screen_reporting::AltScreenReporting;
 use crate::terminal::general_settings::GeneralSettings;
 use crate::undo_close::UndoCloseStack;
 use crate::workspace::cross_window_tab_drag::CrossWindowTabDrag;
 use crate::workspace::{Workspace, WorkspaceAction};
-use crate::{GlobalResourceHandlesProvider, auth};
 
 /// Specifies where a forked conversation should be opened.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -157,41 +154,11 @@ fn save_app(_: &(), ctx: &mut AppContext) {
     }
 }
 
-fn toggle_debug_network_status(_: &(), ctx: &mut AppContext) {
-    NetworkStatus::handle(ctx).update(ctx, move |me, ctx| {
-        let is_reachable = me.is_online();
-        let new_is_reachable = !is_reachable;
-        if new_is_reachable {
-            log::info!("Manually toggled network status to be reachable");
-        } else {
-            log::info!("Manually toggled network status to be not reachable");
-        }
-        me.reachability_changed(new_is_reachable, ctx)
-    });
-}
-
-fn create_anonymous_user(_: &(), ctx: &mut AppContext) {
-    log::info!("Creating anonymous user");
-    let anonymous_user_type = AnonymousUserType::NativeClientAnonymousUser;
-    let auth_client =
-        ServerApiProvider::handle(ctx).read(ctx, |provider, _ctx| provider.get_auth_client());
-    let result =
-        warpui::r#async::block_on(auth_client.create_anonymous_user(None, anonymous_user_type));
-    match result {
-        Ok(user) => log::info!("Successfully created anonymous user {user:?}"),
-        Err(err) => report_error!(err.context("Failed to create anonymous user")),
-    }
-}
-
 /// Reopens the last closed item (window or tab).
 fn undo_close(_: &(), ctx: &mut AppContext) {
     UndoCloseStack::handle(ctx).update(ctx, |stack, ctx| {
         stack.undo_close(ctx);
     });
-}
-
-fn trigger_maybe_log_out(_: &(), ctx: &mut AppContext) {
-    auth::maybe_log_out(ctx)
 }
 
 /// Dispatches an action to the active workspace, if one exists.
@@ -220,35 +187,6 @@ fn open_repository(path: &String, ctx: &mut AppContext) {
         let path_buf = PathBuf::from(path);
         ctx.dispatch_global_action("root_view:open_new_from_path", &OpenPath { path: path_buf });
     }
-}
-
-fn fork_ai_conversation(params: &ForkAIConversationParams, ctx: &mut AppContext) {
-    dispatch_to_active_workspace(
-        ctx,
-        WorkspaceAction::ForkAIConversation {
-            conversation_id: params.conversation_id,
-            fork_from_exchange: params.fork_from_exchange,
-            summarize_after_fork: params.summarize_after_fork,
-            summarization_prompt: params.summarization_prompt.clone(),
-            initial_prompt: params.initial_prompt.clone(),
-            initial_attachments: vec![],
-            destination: params.destination,
-        },
-    );
-}
-
-fn summarize_ai_conversation(prompt: &Option<String>, ctx: &mut AppContext) {
-    dispatch_to_active_workspace(
-        ctx,
-        WorkspaceAction::SummarizeAIConversation {
-            prompt: prompt.clone(),
-            initial_prompt: None,
-        },
-    );
-}
-
-fn trigger_log_out(_: &(), ctx: &mut AppContext) {
-    auth::log_out(ctx)
 }
 
 #[cfg(test)]

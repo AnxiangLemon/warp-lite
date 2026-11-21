@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,10 +12,8 @@ use warp_core::features::FeatureFlag;
 use warp_core::semantic_selection::SemanticSelection;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
-use warp_editor::content::buffer::InitialBufferState;
-use warp_editor::render::element::VerticalExpansionBehavior;
 use warp_errors::report_error;
-use warpui::r#async::{SpawnedFutureHandle, Timer};
+use warpui::r#async::SpawnedFutureHandle;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::SingleAxisConfig;
 use warpui::elements::{
@@ -27,10 +23,10 @@ use warpui::elements::{
     MainAxisSize, MouseStateHandle, NewScrollable, OffsetPositioning, ParentElement,
     PositionedElementAnchor, PositionedElementOffsetBounds, Radius, Resizable,
     ResizableStateHandle, SavePosition, SelectableArea, SelectionHandle, Shrinkable,
-    SizeConstraintCondition, SizeConstraintSwitch, Stack, Text, resizable_state_handle,
+    SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
 };
 use warpui::fonts::{Properties, Style, Weight};
-use warpui::keymap::{EditableBinding, Keystroke};
+use warpui::keymap::Keystroke;
 use warpui::platform::{Cursor, OperatingSystem};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
@@ -38,8 +34,8 @@ use warpui::{
     ViewContext, ViewHandle,
 };
 
-use super::cli_controller::{CLISubagentController, CLISubagentEvent, UserTakeOverReason};
-use super::model::{AIBlockModel, AIBlockModelHelper, AIBlockModelImpl, AIBlockOutputStatus};
+use super::cli_controller::{CLISubagentController, UserTakeOverReason};
+use super::model::{AIBlockModel, AIBlockModelHelper, AIBlockOutputStatus};
 use super::view_impl::common::{
     DebugFooterProps, FailedOutputProps, TextSectionsProps, render_debug_footer,
     render_failed_output, render_informational_footer, render_text_sections,
@@ -48,12 +44,10 @@ use super::view_impl::output::are_all_text_sections_empty;
 use super::{EmbeddedCodeEditorView, SecretRedactionState, TableSectionHandles};
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::icons::yellow_stop_icon;
-use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
-    AIAgentActionType, AIAgentInput, AIAgentOutput, AIAgentOutputMessageType, AIAgentPtyWriteMode,
-    AIAgentText, AIAgentTextSection, CancellationReason, ProgrammingLanguage, WebSearchStatus,
+    AIAgentActionType, AIAgentInput, AIAgentOutputMessageType, AIAgentPtyWriteMode, AIAgentText,
+    CancellationReason, WebSearchStatus,
 };
-use crate::ai::blocklist::block::TextLocation;
 use crate::ai::blocklist::block::view_impl::common::{
     BLOCKED_ACTION_MESSAGE_FOR_GREP_OR_FILE_GLOB, BLOCKED_ACTION_MESSAGE_FOR_READING_FILES,
     BLOCKED_ACTION_MESSAGE_FOR_SEARCHING_CODEBASE,
@@ -65,38 +59,25 @@ use crate::ai::blocklist::block::view_impl::common::{
 use crate::ai::blocklist::code_block::CodeSnippetButtonHandles;
 use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
 use crate::ai::blocklist::permissions::is_agent_mode_autonomy_allowed;
-use crate::ai::blocklist::{
-    BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions,
-};
+use crate::ai::blocklist::{BlocklistAIActionModel, BlocklistAIPermissions};
 use crate::ai::control_code_parser::{ParsedControlCodeOutput, parse_control_codes_from_bytes};
-use crate::ai::execution_profiles::profiles::{
-    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
-};
-use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
 use crate::code::editor_management::CodeSource;
-use crate::editor::InteractionState;
-use crate::menu::{Event as MenuEvent, Menu, MenuItemFields, MenuVariant};
+use crate::menu::Menu;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AISettings;
 use crate::settings_view::SettingsSection;
-use crate::terminal::input::SET_INPUT_MODE_TERMINAL_ACTION_NAME;
 use crate::terminal::model::block::BlockId;
-use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::terminal::{ShellLaunchData, TerminalModel};
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
-use crate::util::link_detection::{DetectedLinksState, detect_links};
+use crate::util::link_detection::DetectedLinksState;
 use crate::view_components::DismissibleToast;
-use crate::view_components::action_button::{
-    ButtonSize, KeystrokeSource, NakedTheme, PrimaryTheme,
-};
 use crate::view_components::compactible_action_button::{
     CompactibleActionButton, RenderCompactibleActionButton, render_compact_and_regular_button_rows,
 };
 use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::workspace::WorkspaceAction;
 use crate::{BlocklistAIHistoryModel, ToastStack, send_telemetry_from_ctx};
-const MENU_WIDTH: f32 = 200.0;
 const MAX_HEIGHT: f32 = 320.0;
 const MIN_RESIZABLE_WIDTH: f32 = 360.0;
 const MIN_RESIZABLE_HEIGHT: f32 = 40.0;
@@ -128,50 +109,6 @@ const HAS_PENDING_CLI_ACTION_CONTEXT_KEY: &str = "HasPendingCLIAgentAction";
 const HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY: &str =
     "HasPendingNonTransferControlCLIAgentAction";
 const BLOCKED_ACTION_MESSAGE_FOR_TRANSFER_CONTROL: &str = "Agent is asking you to take control.";
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::FixedBinding;
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            ACCEPT_KEYSTROKE.normalized(),
-            CLISubagentAction::ExecuteBlockedAction,
-            id!(CLISubagentView::ui_name()) & id!(HAS_PENDING_CLI_ACTION_CONTEXT_KEY),
-        ),
-        FixedBinding::new(
-            REJECT_KEYSTROKE.normalized(),
-            CLISubagentAction::RejectBlockedAction {
-                should_user_take_over: false,
-            },
-            id!(CLISubagentView::ui_name()) & id!(HAS_PENDING_CLI_ACTION_CONTEXT_KEY),
-        ),
-        FixedBinding::new(
-            "escape",
-            CLISubagentAction::RejectBlockedAction {
-                should_user_take_over: true,
-            },
-            id!(CLISubagentView::ui_name())
-                & id!(HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY),
-        ),
-        FixedBinding::new(
-            AUTO_APPROVE_KEYSTROKE.normalized(),
-            CLISubagentAction::ExecuteAndAutoApprove,
-            id!(CLISubagentView::ui_name())
-                & id!(HAS_PENDING_NON_TRANSFER_CONTROL_ACTION_CONTEXT_KEY),
-        ),
-    ]);
-    app.register_editable_bindings([EditableBinding::new(
-        SET_INPUT_MODE_TERMINAL_ACTION_NAME,
-        "Take control of running command",
-        CLISubagentAction::TakeControlOfRunningCommand,
-    )
-    .with_mac_key_binding("cmd-i")
-    .with_linux_or_windows_key_binding("ctrl-i")
-    .with_context_predicate(
-        id!(CLISubagentView::ui_name()) & id!(HAS_PENDING_CLI_ACTION_CONTEXT_KEY),
-    )]);
-}
 
 #[derive(Default)]
 struct StateHandles {
@@ -229,264 +166,6 @@ pub struct CLISubagentView {
 }
 
 impl CLISubagentView {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        block_id: BlockId,
-        action_model: ModelHandle<BlocklistAIActionModel>,
-        subagent_controller: ModelHandle<CLISubagentController>,
-        terminal_model: Arc<FairMutex<TerminalModel>>,
-        conversation_id: AIConversationId,
-        task_id: TaskId,
-        current_working_directory: Option<String>,
-        shell_launch_data: Option<ShellLaunchData>,
-        ctx: &mut ViewContext<Self>,
-    ) -> Self {
-        let allow_button = CompactibleSplitActionButton::new(
-            "Allow".to_string(),
-            Some(KeystrokeSource::Fixed(ACCEPT_KEYSTROKE.clone())),
-            ButtonSize::Small,
-            CLISubagentAction::ExecuteBlockedAction,
-            CLISubagentAction::ToggleAllowMenu,
-            Icon::Check,
-            true,
-            Some(ALLOW_ACTION_POSITION_ID.to_string()),
-            ctx,
-        );
-
-        let reject_button = CompactibleActionButton::new(
-            "Refine".to_string(),
-            Some(KeystrokeSource::Fixed(REJECT_KEYSTROKE.clone())),
-            ButtonSize::Small,
-            CLISubagentAction::RejectBlockedAction {
-                should_user_take_over: false,
-            },
-            Icon::X,
-            Arc::new(NakedTheme),
-            ctx,
-        );
-
-        let take_over_button = CompactibleActionButton::new(
-            "Take over".to_string(),
-            Some(KeystrokeSource::Binding(
-                SET_INPUT_MODE_TERMINAL_ACTION_NAME,
-            )),
-            ButtonSize::Small,
-            CLISubagentAction::RejectBlockedAction {
-                should_user_take_over: true,
-            },
-            Icon::Hand,
-            Arc::new(NakedTheme),
-            ctx,
-        );
-        let transfer_control_button = CompactibleActionButton::new(
-            "Take control".to_string(),
-            Some(KeystrokeSource::Binding(
-                SET_INPUT_MODE_TERMINAL_ACTION_NAME,
-            )),
-            ButtonSize::Small,
-            CLISubagentAction::ExecuteBlockedAction,
-            Icon::Hand,
-            Arc::new(PrimaryTheme),
-            ctx,
-        );
-
-        let allow_menu = ctx.add_typed_action_view(|ctx| {
-            let theme = Appearance::as_ref(ctx).theme();
-            Menu::new()
-                .with_width(MENU_WIDTH)
-                .with_menu_variant(MenuVariant::Fixed)
-                .with_border(Border::all(1.).with_border_fill(theme.outline()))
-                .prevent_interaction_with_other_elements()
-        });
-        allow_menu.update(ctx, |menu, ctx| {
-            menu.set_items(
-                vec![
-                    MenuItemFields::new("Accept".to_string())
-                        .with_key_shortcut_label(Some(ACCEPT_KEYSTROKE.displayed()))
-                        .with_on_select_action(CLISubagentAction::ExecuteBlockedAction)
-                        .into_item(),
-                    MenuItemFields::new("Auto-approve".to_string())
-                        .with_key_shortcut_label(Some(AUTO_APPROVE_KEYSTROKE.displayed()))
-                        .with_on_select_action(CLISubagentAction::ExecuteAndAutoApprove)
-                        .into_item(),
-                ],
-                ctx,
-            );
-        });
-        ctx.subscribe_to_view(&allow_menu, |me, _menu, event, ctx| match event {
-            MenuEvent::Close { .. } => {
-                me.is_allow_menu_open = false;
-                ctx.notify();
-            }
-            MenuEvent::ItemSelected | MenuEvent::ItemHovered => {}
-        });
-
-        // We want to default the checkbox to true when rendering the speedbump for the first time.
-        // Otherwise, update it when the permission changes.
-        let always_allow_write_to_pty_checked = if should_show_write_to_pty_speedbump(ctx) {
-            true
-        } else {
-            BlocklistAIPermissions::as_ref(ctx)
-                .can_write_to_pty(&conversation_id, Some(ctx.view_id()), ctx)
-                .is_always_allow()
-        };
-
-        let always_allow_read_files_checked = if should_show_read_files_speedbump(ctx) {
-            true
-        } else {
-            BlocklistAIPermissions::as_ref(ctx)
-                .can_read_files(Some(&conversation_id), Vec::new(), Some(ctx.view_id()), ctx)
-                .is_allowed()
-        };
-
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let mut task_id_clone = task_id.clone();
-        ctx.subscribe_to_model(
-            &history_model,
-            move |me, _history_model, event, ctx| match event {
-                BlocklistAIHistoryEvent::UpgradedTask {
-                    optimistic_id: old_id,
-                    server_id: new_id,
-                    ..
-                } if *old_id == task_id_clone => {
-                    task_id_clone = new_id.clone();
-                }
-                BlocklistAIHistoryEvent::AppendedExchange {
-                    exchange_id,
-                    task_id,
-                    conversation_id,
-                    ..
-                } => {
-                    if task_id == &task_id_clone {
-                        if let Ok(model) = AIBlockModelImpl::<CLISubagentView>::new(
-                            *exchange_id,
-                            *conversation_id,
-                            false,
-                            false,
-                            ctx,
-                        ) {
-                            model.on_updated_output(
-                                Box::new(|me, ctx| {
-                                    me.handle_updated_exchange_output(ctx);
-                                }),
-                                ctx,
-                            );
-                            me.model = Rc::new(model);
-                            me.code_editor_views = Default::default();
-                            me.code_editor_buttons = Default::default();
-                            me.table_section_handles = Default::default();
-                            me.secret_redaction_state.reset();
-                            me.set_state_from_updated_inputs(ctx);
-                        }
-                        ctx.notify();
-                    }
-                }
-                _ => {
-                    ctx.notify();
-                }
-            },
-        );
-
-        ctx.subscribe_to_model(
-            &AIExecutionProfilesModel::handle(ctx),
-            move |me, _, event, ctx| {
-                let should_update_permissions = match event {
-                    AIExecutionProfilesModelEvent::UpdatedActiveProfile { terminal_view_id } => {
-                        *terminal_view_id == me.terminal_view_id
-                    }
-                    AIExecutionProfilesModelEvent::ProfileUpdated(profile_id) => {
-                        let active_profile = AIExecutionProfilesModel::as_ref(ctx)
-                            .active_profile(Some(me.terminal_view_id), ctx);
-                        *profile_id == *active_profile.id()
-                    }
-                    _ => false,
-                };
-                if should_update_permissions {
-                    let ai_permission = BlocklistAIPermissions::as_ref(ctx);
-                    if should_show_write_to_pty_speedbump(ctx) {
-                        me.always_allow_write_to_pty_checked = ai_permission
-                            .can_write_to_pty(&me.conversation_id, Some(me.terminal_view_id), ctx)
-                            .is_always_allow();
-                    }
-                    if should_show_read_files_speedbump(ctx) {
-                        me.always_allow_read_files_checked = ai_permission
-                            .get_read_files_setting(ctx, Some(me.terminal_view_id))
-                            .is_always_allow();
-                    }
-                    ctx.notify();
-                }
-            },
-        );
-        let exchange_id = history_model
-            .as_ref(ctx)
-            .conversation(&conversation_id)
-            .and_then(|c| {
-                c.get_task(&task_id)
-                    .and_then(|t| t.last_exchange().map(|e| e.id))
-            })
-            .expect("Exchange exists.");
-        let model = AIBlockModelImpl::<CLISubagentView>::new(
-            exchange_id,
-            conversation_id,
-            false,
-            false,
-            ctx,
-        )
-        .expect("Exchange exists.");
-        model.on_updated_output(
-            Box::new(|me, ctx| {
-                me.handle_updated_exchange_output(ctx);
-            }),
-            ctx,
-        );
-
-        ctx.subscribe_to_model(&subagent_controller, |me, _, event, ctx| match event {
-            CLISubagentEvent::UpdatedControl { block_id, .. } => {
-                if *block_id == me.block_id {
-                    ctx.notify();
-                }
-            }
-            CLISubagentEvent::ToggledHideResponses => {
-                me.reset_input_dismiss_timer(ctx);
-                ctx.notify();
-            }
-            _ => {}
-        });
-
-        let mut view = Self {
-            block_id,
-            model: Rc::new(model),
-            action_model,
-            terminal_model,
-            subagent_controller,
-            conversation_id,
-            terminal_view_id: ctx.view_id(),
-            link_detection_state: Default::default(),
-            code_editor_views: Default::default(),
-            code_editor_buttons: Default::default(),
-            table_section_handles: Default::default(),
-            secret_redaction_state: Default::default(),
-            state_handles: Default::default(),
-            allow_button,
-            reject_button,
-            take_over_button,
-            transfer_control_button,
-            allow_menu,
-            is_allow_menu_open: false,
-            always_allow_write_to_pty_checked,
-            always_allow_read_files_checked,
-            is_input_dismissed: false,
-            input_dismiss_timer_handle: None,
-            resizable_width: resizable_state_handle(MIN_RESIZABLE_WIDTH),
-            resizable_height: resizable_state_handle(MAX_HEIGHT),
-            current_working_directory,
-            shell_launch_data,
-            selected_text: Arc::new(RwLock::new(None)),
-        };
-        view.set_state_from_updated_inputs(ctx);
-        view
-    }
-
     fn execute_pending_action(&mut self, ctx: &mut ViewContext<Self>) {
         let Some(blocked_action) = self.model.blocked_action(&self.action_model, ctx) else {
             return;
@@ -650,237 +329,6 @@ impl CLISubagentView {
                 }
             }
             _ => {}
-        }
-    }
-
-    fn handle_updated_exchange_output(&mut self, ctx: &mut ViewContext<Self>) {
-        match self.model.status(ctx) {
-            AIBlockOutputStatus::Pending => {
-                self.secret_redaction_state.reset();
-            }
-            AIBlockOutputStatus::PartiallyReceived { output } => {
-                let output = output.get();
-                self.handle_updated_output(&output, ctx);
-            }
-            AIBlockOutputStatus::Complete { output } => {
-                let output = output.get();
-                self.handle_updated_output(&output, ctx);
-                self.handle_complete_output(&output, ctx);
-            }
-            AIBlockOutputStatus::Cancelled { partial_output, .. } => {
-                if let Some(output) = partial_output.as_ref() {
-                    let output = output.get();
-                    self.handle_updated_output(&output, ctx);
-                }
-            }
-            AIBlockOutputStatus::Failed { .. } => (),
-        }
-        ctx.notify();
-    }
-
-    fn handle_updated_output(&mut self, output: &AIAgentOutput, ctx: &mut ViewContext<Self>) {
-        // Build the views and stream new content for suggested code snippets.
-        output
-            .all_text()
-            .flat_map(|text| text.sections.iter())
-            .filter_map(|section| match section {
-                AIAgentTextSection::Code {
-                    code,
-                    language,
-                    source,
-                } => Some((code, language, source)),
-                _ => None,
-            })
-            .enumerate()
-            .for_each(|(index, (code, language, source))| {
-                self.handle_code_section_stream_update(index, code, language, source, ctx);
-            });
-
-        if get_secret_obfuscation_mode(ctx).should_redact_secret() {
-            self.secret_redaction_state
-                .run_incremental_redaction_on_partial_output(
-                    output,
-                    get_secret_obfuscation_mode(ctx).is_visually_obfuscated(),
-                );
-        }
-    }
-
-    fn handle_code_section_stream_update(
-        &mut self,
-        index: usize,
-        code: &str,
-        language: &Option<ProgrammingLanguage>,
-        source: &Option<CodeSource>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match self.code_editor_views.get_mut(index) {
-            Some(embedded_view) => {
-                embedded_view.view.update(ctx, |view, ctx| {
-                    // The language and starting line number may not be specified in the output for the first iteration.
-                    // Only set the language/starting line number the first time that they are specified or if they change.
-                    if embedded_view.language != *language {
-                        embedded_view.language = language.clone();
-                        if let Some(extension) = language
-                            .as_ref()
-                            .and_then(|language| language.to_extension())
-                        {
-                            // Since this is a code snippet, construct a fake path name for looking up the language.
-                            let fake_path = format!("/snippet.{extension}");
-                            view.set_language_with_local_path(Path::new(&fake_path), ctx);
-                        }
-                    }
-                    let starting_line_number = source.as_ref().and_then(|s| {
-                        if let CodeSource::Link { range_start, .. } = s {
-                            range_start.as_ref().map(|ls| ls.line_num)
-                        } else {
-                            None
-                        }
-                    });
-                    if view.starting_line_number() != starting_line_number {
-                        view.set_starting_line_number(starting_line_number);
-                    }
-
-                    // Update the buffer with just the new or deleted range.
-                    // Assumption: Only the end of the string is updated.
-                    // Assumption: The only time text is deleted is at the end of parsing, where it has partially
-                    // received the ``` end marker.
-                    // Ex: Iteration 57: "a += 12\n``"
-                    // Ex: Iteration 58: "a += 12"
-                    match code.len().cmp(&embedded_view.length) {
-                        Ordering::Greater => {
-                            view.append_at_end(&code[embedded_view.length..], ctx);
-                            ctx.notify();
-                        }
-                        Ordering::Less => {
-                            view.truncate(code.len(), ctx);
-                            ctx.notify();
-                        }
-                        Ordering::Equal => {}
-                    }
-                    embedded_view.length = code.len();
-                });
-            }
-            None => {
-                let view = ctx.add_typed_action_view(|ctx| {
-                    CodeEditorView::new(
-                        None,
-                        None,
-                        CodeEditorRenderOptions::new(VerticalExpansionBehavior::InfiniteHeight),
-                        ctx,
-                    )
-                    .with_can_show_diff_ui(false)
-                });
-                view.update(ctx, |view, ctx| {
-                    view.set_starting_line_number({
-                        source.as_ref().and_then(|s| match s {
-                            CodeSource::Link { range_start, .. } => {
-                                range_start.as_ref().map(|ls| ls.line_num)
-                            }
-                            _ => None,
-                        })
-                    });
-                    view.set_show_current_line_highlights(false, ctx);
-                    view.set_interaction_state(InteractionState::Selectable, ctx);
-                    let state = InitialBufferState::plain_text(code);
-                    view.reset(state, ctx);
-                    ctx.notify();
-                });
-                ctx.subscribe_to_view(&view, |me, view, event, ctx| match event {
-                    CodeEditorEvent::SelectionChanged => {
-                        if view.as_ref(ctx).selected_text(ctx).is_some() {
-                            me.clear_other_selections(Some(view.id()), ctx);
-                            ctx.emit(CLISubagentViewEvent::TextSelected);
-                        }
-                    }
-                    CodeEditorEvent::CopiedEmptyText => {
-                        ctx.emit(CLISubagentViewEvent::CopiedEmptyText);
-                    }
-                    #[cfg(windows)]
-                    CodeEditorEvent::WindowsCtrlC { .. } => {
-                        ctx.emit(CLISubagentViewEvent::WindowsCtrlC);
-                    }
-                    _ => {}
-                });
-                self.code_editor_views.push(EmbeddedCodeEditorView {
-                    view,
-                    language: Default::default(),
-                    length: code.len(),
-                });
-                self.code_editor_buttons.push(Default::default());
-            }
-        }
-    }
-
-    fn handle_complete_output(&mut self, output: &AIAgentOutput, ctx: &mut ViewContext<Self>) {
-        // Run secret detection at the end of the stream to catch any secrets we might've missed while streaming,
-        // due to secret patterns that may include whitespace within them (we delimit on whitespace with the optimized
-        // secret detection approach).
-        if get_secret_obfuscation_mode(ctx).is_visually_obfuscated() {
-            self.secret_redaction_state
-                .run_redaction_on_complete_output(output);
-        }
-    }
-
-    fn reset_input_dismiss_timer(&mut self, ctx: &mut ViewContext<Self>) {
-        self.is_input_dismissed = false;
-        if let Some(handle) = self.input_dismiss_timer_handle.take() {
-            handle.abort();
-        }
-
-        let has_user_input = self
-            .model
-            .inputs_to_render(ctx)
-            .iter()
-            .any(|input| input.is_user_query());
-        let should_hide_responses = self
-            .terminal_model
-            .lock()
-            .block_list()
-            .active_block()
-            .should_hide_responses();
-
-        if has_user_input && should_hide_responses {
-            let handle = ctx.spawn_abortable(
-                Timer::after(Duration::from_secs(4)),
-                |me, _, ctx| {
-                    me.is_input_dismissed = true;
-                    me.input_dismiss_timer_handle = None;
-                    ctx.notify();
-                },
-                |_, _| {},
-            );
-            self.input_dismiss_timer_handle = Some(handle);
-        }
-    }
-
-    fn set_state_from_updated_inputs(&mut self, ctx: &mut ViewContext<Self>) {
-        // Clear existing link detection state
-        self.link_detection_state.detected_links_by_location.clear();
-
-        self.reset_input_dismiss_timer(ctx);
-
-        // Detect links in all user queries
-        for (input_index, input) in self.model.inputs_to_render(ctx).iter().enumerate() {
-            if let AIAgentInput::UserQuery { query, .. } = input {
-                detect_links(
-                    &mut self.link_detection_state,
-                    query,
-                    TextLocation::Query { input_index },
-                    self.current_working_directory.as_ref(),
-                    self.shell_launch_data.as_ref(),
-                );
-
-                // Run secret redaction on user queries
-                let secret_redaction_mode = get_secret_obfuscation_mode(ctx);
-                if secret_redaction_mode.should_redact_secret() {
-                    let should_obfuscate = secret_redaction_mode.is_visually_obfuscated();
-                    self.secret_redaction_state.run_redaction_for_location(
-                        query,
-                        TextLocation::Query { input_index },
-                        should_obfuscate,
-                    );
-                }
-            }
         }
     }
 

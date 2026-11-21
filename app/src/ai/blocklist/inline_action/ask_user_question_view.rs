@@ -19,7 +19,7 @@ use warpui::elements::{
 };
 use warpui::event::DispatchedEvent;
 use warpui::geometry::vector::Vector2F;
-use warpui::keymap::{FixedBinding, Keystroke};
+use warpui::keymap::Keystroke;
 use warpui::ui_components::components::Coords;
 use warpui::units::Pixels;
 use warpui::{
@@ -86,35 +86,6 @@ fn ask_user_question_header_height(appearance: &Appearance, app: &AppContext) ->
         .max(icon_size(app))
         .max(ButtonSize::InlineActionHeader.button_height(appearance, app))
         + (2. * INLINE_ACTION_HEADER_VERTICAL_PADDING)
-}
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    // Scope these shortcuts to the active ask-user-question block so arrow/submit keys don't leak
-    // into surrounding views.
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "left",
-            AskUserQuestionViewAction::NavigatePrev,
-            id!(AskUserQuestionView::ui_name()) & id!(ASK_USER_QUESTION_ACTIVE),
-        ),
-        FixedBinding::new(
-            "right",
-            AskUserQuestionViewAction::NavigateNext,
-            id!(AskUserQuestionView::ui_name()) & id!(ASK_USER_QUESTION_ACTIVE),
-        ),
-        FixedBinding::new(
-            "enter",
-            AskUserQuestionViewAction::EnterPressed,
-            id!(AskUserQuestionView::ui_name()) & id!(ASK_USER_QUESTION_ACTIVE),
-        ),
-        FixedBinding::new(
-            "numpadenter",
-            AskUserQuestionViewAction::EnterPressed,
-            id!(AskUserQuestionView::ui_name()) & id!(ASK_USER_QUESTION_ACTIVE),
-        ),
-    ]);
 }
 
 /// View-level interactions for the ask-user-question UI (buttons, keyboard, and text input).

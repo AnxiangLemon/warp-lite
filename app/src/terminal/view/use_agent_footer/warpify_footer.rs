@@ -69,18 +69,6 @@ impl WarpifyFooterView {
         }
     }
 
-    /// Activates the footer so it offers subshell warpification.
-    pub fn show(&mut self, ctx: &mut ViewContext<Self>) {
-        self.warpify_button.update(ctx, |button, ctx| {
-            button.set_keybinding(
-                Some(KeystrokeSource::Binding("terminal:warpify_subshell")),
-                ctx,
-            );
-        });
-        self.is_active = true;
-        ctx.notify();
-    }
-
     /// Returns whether the footer is currently offering subshell warpification.
     pub fn is_active(&self) -> bool {
         self.is_active

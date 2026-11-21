@@ -1,12 +1,9 @@
 use std::collections::HashMap;
 
 use warp_editor::render::model::LineCount;
-use warpui::{AppContext, ModelHandle};
 
-use crate::ai::agent::{AIAgentAttachment, CurrentHead, DiffBase, DiffSetHunk};
-use crate::ai::blocklist::BlocklistAIContextModel;
-use crate::code_review::DiffSetScope;
-use crate::code_review::diff_state::{DiffLineType, DiffMode, FileDiff};
+use crate::ai::agent::DiffSetHunk;
+use crate::code_review::diff_state::{DiffLineType, FileDiff};
 /// Converts file diffs into a map keyed by repo-relative path strings.
 pub fn convert_file_diffs_to_diffset_hunks<'a, I>(files: I) -> HashMap<String, Vec<DiffSetHunk>>
 where
@@ -58,56 +55,4 @@ where
     }
 
     file_diffs
-}
-
-/// Creates attachment reference and key for a set of changes based on scope and diff mode
-pub fn create_attachment_reference_and_key(
-    scope: &DiffSetScope,
-    diff_mode: &DiffMode,
-    main_branch_name: Option<&str>,
-) -> (String, String) {
-    match scope {
-        DiffSetScope::All => {
-            let diff_set_description = match diff_mode {
-                DiffMode::Head => "uncommitted changes".to_string(),
-                DiffMode::MainBranch => {
-                    let main_branch = main_branch_name.unwrap_or("main");
-                    format!("diffset against {main_branch}")
-                }
-                DiffMode::OtherBranch(branch_name) => {
-                    format!("diffset against {branch_name}")
-                }
-            };
-            let key = diff_set_description.clone();
-            (format!("<change:{key}>"), key)
-        }
-        DiffSetScope::File(repo_relative_path) => {
-            debug_assert!(!std::path::Path::new(repo_relative_path).is_absolute());
-            let key = repo_relative_path.clone();
-            (format!("<change:{key}>"), key)
-        }
-    }
-}
-
-/// Registers a DiffSet attachment with the AI controller
-/// This encapsulates the common logic for creating and registering diff attachments
-pub fn register_diffset_attachment(
-    ai_context_model: &ModelHandle<BlocklistAIContextModel>,
-    attachment_key: String,
-    file_diffs: HashMap<String, Vec<DiffSetHunk>>,
-    current: Option<CurrentHead>,
-    base: DiffBase,
-    ctx: &mut AppContext,
-) {
-    // Create the DiffSet attachment
-    let attachment = AIAgentAttachment::DiffSet {
-        file_diffs,
-        current,
-        base,
-    };
-
-    // Register the attachment with the AI controller
-    ai_context_model.update(ctx, |context_model, _| {
-        context_model.register_diff_hunk_attachment(attachment_key, attachment);
-    });
 }

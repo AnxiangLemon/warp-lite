@@ -42,37 +42,6 @@ impl FinalizeReason {
             FinalizeReason::FinalizationDropped => "finalization_dropped",
         }
     }
-
-    pub(crate) fn termination_reason(
-        self,
-        completion_status: computer_use::RecordingCompletionStatus,
-    ) -> String {
-        match self {
-            FinalizeReason::StoppedByAgent => match completion_status {
-                computer_use::RecordingCompletionStatus::Completed => {
-                    "Stopped by agent".to_string()
-                }
-                computer_use::RecordingCompletionStatus::StoppedEarly => {
-                    "Recording stopped before the agent requested it".to_string()
-                }
-            },
-            FinalizeReason::RunEnded => {
-                "Finalized because the agent run ended without stopping the recording".to_string()
-            }
-            FinalizeReason::LimitReached => {
-                "Stopped at the configured duration or size limit".to_string()
-            }
-            FinalizeReason::FfmpegExited => {
-                "Capture process exited before the recording was stopped".to_string()
-            }
-            FinalizeReason::RunCancelled => {
-                "Recording was interrupted when the conversation was cancelled".to_string()
-            }
-            FinalizeReason::FinalizationDropped => {
-                "Recording finalization ended without producing a result".to_string()
-            }
-        }
-    }
 }
 
 /// The finalized outcome of a recording, paired with the actual
@@ -198,12 +167,6 @@ pub struct RecordingController {
 }
 
 impl RecordingController {
-    pub fn new() -> Self {
-        Self {
-            state: RecordingState::Idle,
-        }
-    }
-
     pub fn try_begin_start(
         &mut self,
         conversation_id: AIConversationId,

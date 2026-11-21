@@ -25,12 +25,6 @@ pub struct LanguageServerShutdownManager {
 }
 
 impl LanguageServerShutdownManager {
-    pub fn new() -> Self {
-        Self {
-            in_progress_scan: None,
-        }
-    }
-
     pub fn has_in_progress_scan(&self) -> bool {
         self.in_progress_scan.is_some()
     }

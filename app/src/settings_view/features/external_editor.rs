@@ -15,12 +15,12 @@ use crate::server::telemetry::TelemetryEvent;
 use crate::settings_view::settings_page::{
     AdditionalInfo, LocalOnlyIconState, ToggleState, render_body_item, render_dropdown_item,
 };
+use crate::util::file::external_editor::EditorSettings;
 use crate::util::file::external_editor::settings::{
     EditorChoice, EditorLayout, OpenCodePanelsFileEditor, OpenFileEditor, OpenFileLayout,
     PreferMarkdownViewer, PreferTabbedEditorView,
 };
-use crate::util::file::external_editor::{EditorSettings, SUPPORTED_EDITORS};
-use crate::view_components::{Dropdown, DropdownItem};
+use crate::view_components::Dropdown;
 
 const TABBED_FILE_VIEWER_TOGGLE_HEADER: &str = "Group files into single editor pane";
 const TABBED_FILE_VIEWER_TOGGLE_DESCRIPTION: &str = "When this setting is on, any files opened in the same tab will be automatically grouped into a single editor pane.";
@@ -46,139 +46,6 @@ pub struct ExternalEditorView {
 }
 
 impl ExternalEditorView {
-    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let settings = EditorSettings::handle(ctx);
-        let editor_to_open_files = *settings.as_ref(ctx).open_file_editor;
-        let code_panels_editor_to_open_files = *settings.as_ref(ctx).open_code_panels_file_editor;
-        let layout_to_open_files = *settings.as_ref(ctx).open_file_layout;
-
-        let editor_dropdown = ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            Self::init_editor_dropdown(
-                &editor_to_open_files,
-                &mut dropdown,
-                ExternalEditorAction::SetEditor,
-                ctx,
-            );
-            dropdown
-        });
-        let code_panels_editor_dropdown = ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            Self::init_editor_dropdown(
-                &code_panels_editor_to_open_files,
-                &mut dropdown,
-                ExternalEditorAction::SetCodePanelsEditor,
-                ctx,
-            );
-            dropdown
-        });
-        let layout_dropdown = ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            Self::init_layout_dropdown(&layout_to_open_files, &mut dropdown, ctx);
-            dropdown
-        });
-        ctx.subscribe_to_model(
-            &EditorSettings::handle(ctx),
-            |me, editor_settings, _, ctx| {
-                me.editor_dropdown.update(ctx, |dropdown, ctx| {
-                    let editor = *editor_settings.as_ref(ctx).open_file_editor;
-                    Self::init_editor_dropdown(
-                        &editor,
-                        dropdown,
-                        ExternalEditorAction::SetEditor,
-                        ctx,
-                    );
-                });
-                me.code_panels_editor_dropdown.update(ctx, |dropdown, ctx| {
-                    let editor = *editor_settings.as_ref(ctx).open_code_panels_file_editor;
-                    Self::init_editor_dropdown(
-                        &editor,
-                        dropdown,
-                        ExternalEditorAction::SetCodePanelsEditor,
-                        ctx,
-                    );
-                });
-                ctx.notify()
-            },
-        );
-
-        Self {
-            editor_dropdown,
-            code_panels_editor_dropdown,
-            layout_dropdown,
-            tabbed_editor_view_mouse_state: Default::default(),
-            prefer_markdown_viewer_switch: Default::default(),
-            markdown_viewer_mouse_state: Default::default(),
-            local_only_icon_states: Default::default(),
-        }
-    }
-
-    fn init_layout_dropdown(
-        layout_to_open_files: &EditorLayout,
-        dropdown: &mut Dropdown<ExternalEditorAction>,
-        ctx: &mut ViewContext<Dropdown<ExternalEditorAction>>,
-    ) {
-        let default_option_text = "Split Pane";
-        let default_app = DropdownItem::new(
-            default_option_text,
-            ExternalEditorAction::SetLayout(EditorLayout::SplitPane),
-        );
-
-        let mut items = vec![default_app];
-        items.push(DropdownItem::new(
-            "New Tab",
-            ExternalEditorAction::SetLayout(EditorLayout::NewTab),
-        ));
-
-        dropdown.set_items(items, ctx);
-        match layout_to_open_files {
-            EditorLayout::SplitPane => dropdown.set_selected_by_name(default_option_text, ctx),
-            EditorLayout::NewTab => dropdown.set_selected_by_name("New Tab", ctx),
-        };
-    }
-
-    fn init_editor_dropdown(
-        editor_to_open_files: &EditorChoice,
-        dropdown: &mut Dropdown<ExternalEditorAction>,
-        mut make_action: impl FnMut(EditorChoice) -> ExternalEditorAction,
-        ctx: &mut ViewContext<Dropdown<ExternalEditorAction>>,
-    ) {
-        let default_option_text = "Default App";
-        let default_app = DropdownItem::new(
-            default_option_text,
-            make_action(EditorChoice::SystemDefault),
-        );
-
-        let mut items = vec![default_app];
-
-        items.push(DropdownItem::new("Warp", make_action(EditorChoice::Warp)));
-        if FeatureFlag::AllowOpeningFileLinksUsingEditorEnv.is_enabled() {
-            items.push(DropdownItem::new(
-                "$EDITOR",
-                make_action(EditorChoice::EnvEditor),
-            ));
-        }
-        for editor in SUPPORTED_EDITORS {
-            if editor.is_installed(ctx) {
-                let editor_name = format!("{editor}");
-                items.push(DropdownItem::new(
-                    editor_name,
-                    make_action(EditorChoice::ExternalEditor(*editor)),
-                ));
-            }
-        }
-
-        dropdown.set_items(items, ctx);
-        match editor_to_open_files {
-            EditorChoice::ExternalEditor(editor) => {
-                dropdown.set_selected_by_name(format!("{editor}"), ctx)
-            }
-            EditorChoice::Warp => dropdown.set_selected_by_name("Warp", ctx),
-            EditorChoice::EnvEditor => dropdown.set_selected_by_name("$EDITOR", ctx),
-            EditorChoice::SystemDefault => dropdown.set_selected_by_name(default_option_text, ctx),
-        };
-    }
-
     /// Handles [`ExternalEditorAction::SetEditor`] by updating the external editor settings.
     fn set_editor(&mut self, editor: &EditorChoice, ctx: &mut ViewContext<Self>) {
         EditorSettings::handle(ctx).update(ctx, |settings, ctx| {

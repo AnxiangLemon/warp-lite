@@ -27,7 +27,6 @@ use crate::server::sync_queue::QueueItem;
 pub mod file_based_manager;
 pub use file_based_manager::FileBasedMCPManager;
 pub mod file_mcp_watcher;
-pub use file_mcp_watcher::{FileMCPWatcher, FileMCPWatcherEvent};
 
 pub mod gallery;
 pub use gallery::MCPGalleryManager;

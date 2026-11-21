@@ -1,4 +1,3 @@
-
 mod block_list;
 pub mod commands;
 mod sqlite;
@@ -112,16 +111,6 @@ impl PersistedDataScope {
             PersistedDataScope::Full | PersistedDataScope::TerminalOnly
         )
     }
-
-    /// Shell-command history consumed by both interactive front-ends.
-    fn command_history(self) -> bool {
-        matches!(
-            self,
-            PersistedDataScope::Full
-                | PersistedDataScope::TuiFrontend
-                | PersistedDataScope::TerminalOnly
-        )
-    }
 }
 
 /// A conversation whose `summary` column had to be derived from its task
@@ -157,14 +146,6 @@ pub fn initialize(
     // if this is ever called more than once in a process (e.g. tests).
     let _ = CURRENT_SCOPE.set(scope.clone());
     sqlite::initialize(ctx, scope, data_scope)
-}
-
-// Remove sqlite database as part of Logout v0.
-// TODO: Implement per user scoping of sqlite.
-pub fn remove(sender: &Option<SyncSender<ModelEvent>>) {
-    if let Some(sender) = sender.clone() {
-        sqlite::remove(sender);
-    }
 }
 
 // Reconstruct sqlite database as part of Logout v0.

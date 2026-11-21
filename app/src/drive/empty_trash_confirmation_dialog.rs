@@ -33,14 +33,7 @@ pub struct EmptyTrashConfirmationDialog {
     confirm_mouse_state: MouseStateHandle,
 }
 
-impl EmptyTrashConfirmationDialog {
-    pub fn new() -> Self {
-        Self {
-            cancel_mouse_state: Default::default(),
-            confirm_mouse_state: Default::default(),
-        }
-    }
-}
+impl EmptyTrashConfirmationDialog {}
 
 impl Entity for EmptyTrashConfirmationDialog {
     type Event = EmptyTrashConfirmationEvent;

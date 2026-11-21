@@ -224,7 +224,7 @@ impl InlineDiffView {
     /// registered (WASM / restored conversations), in which case nothing is
     /// dispatched.
     pub fn accept_and_save_diff(&self, ctx: &mut ViewContext<Self>) -> Option<SaveFuture> {
-        { self.save_content(ctx) }
+        self.save_content(ctx)
     }
 }
 

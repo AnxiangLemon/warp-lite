@@ -355,31 +355,6 @@ pub struct SyncQueue {
 }
 
 impl SyncQueue {
-    #[cfg(test)]
-    pub fn mock(ctx: &mut ModelContext<Self>) -> Self {
-        use super::server_api::ServerApiProvider;
-
-        Self::new(
-            Default::default(),
-            ServerApiProvider::new_for_test().get(),
-            ctx,
-        )
-    }
-
-    pub fn new(
-        queue_items: Vec<QueueItem>,
-        object_client: Arc<dyn ObjectClient>,
-        ctx: &mut ModelContext<Self>,
-    ) -> Self {
-        let mut sync_queue = Self::new_offline(object_client);
-        sync_queue.queue = queue_items
-            .into_iter()
-            .map(|queue_item| (QueueItemId::new(), queue_item))
-            .collect();
-        sync_queue.initialize_queue_dependencies(ctx);
-        sync_queue
-    }
-
     pub fn new_offline(object_client: Arc<dyn ObjectClient>) -> Self {
         Self {
             queue: Vec::new(),
@@ -396,10 +371,6 @@ impl SyncQueue {
 
     pub fn is_dequeueing(&self) -> bool {
         self.should_dequeue
-    }
-
-    pub fn stop_dequeueing(&mut self) {
-        self.should_dequeue = false
     }
 
     pub fn start_dequeueing(&mut self, ctx: &mut ModelContext<Self>) {
@@ -515,16 +486,6 @@ impl SyncQueue {
         dependencies.remove(&QueueDependency::QueueItem(*item_id));
 
         self.queue_dependencies.insert(*item_id, dependencies);
-    }
-
-    /// Given a queue, will initialize queue dependencies for every item in the queue.
-    /// Intended to be run only after loading in queue items from SQLite on startup.
-    pub fn initialize_queue_dependencies(&mut self, ctx: &mut ModelContext<Self>) {
-        let mut queue = self.queue.clone();
-        for (queue_item_id, queue_item) in queue.iter_mut() {
-            self.add_inferred_dependencies(queue_item, queue_item_id, ctx);
-        }
-        self.queue = queue
     }
 
     /// Given an object ID, return the set of queue IDs of all queue items that operate on that object

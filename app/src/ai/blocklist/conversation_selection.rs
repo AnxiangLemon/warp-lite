@@ -16,25 +16,6 @@ use crate::ai::agent_conversations_model::{
 /// Handle to a terminal surface's conversation-selection implementation.
 pub type ConversationSelectionHandle = ModelHandle<Box<dyn ConversationSelection>>;
 
-/// The conversation targeted by the next query from a terminal surface.
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub enum PendingQueryState {
-    /// The next query will continue an existing conversation.
-    Existing { conversation_id: AIConversationId },
-    New {
-        /// Autoexecute override for the new conversation to be started.
-        autoexecute_override: AIConversationAutoexecuteMode,
-    },
-}
-
-impl Default for PendingQueryState {
-    fn default() -> Self {
-        Self::New {
-            autoexecute_override: AIConversationAutoexecuteMode::default(),
-        }
-    }
-}
-
 /// Events emitted when a surface's conversation selection or presentation changes.
 #[derive(Clone, Debug)]
 pub enum ConversationSelectionEvent {

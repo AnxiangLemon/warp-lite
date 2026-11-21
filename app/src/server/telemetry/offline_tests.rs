@@ -39,15 +39,3 @@ fn disabled_transport_rejects_requests_without_reading_or_rewriting_event_files(
     }
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
-
-#[test]
-fn disabled_collector_lifecycle_needs_no_auth_settings_or_execution_globals() {
-    App::test((), |mut app| async move {
-        let collector = app.add_model(|_| TelemetryCollector::new(None));
-        collector.update(&mut app, |collector, ctx| {
-            collector.initialize_telemetry_collection(ctx);
-            collector.write_telemetry_events_to_disk(ctx);
-            collector.flush_telemetry_events_for_shutdown(ctx);
-        });
-    });
-}

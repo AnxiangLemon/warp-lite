@@ -1,5 +1,4 @@
 use std::future::Future;
-use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow};
 use base64::Engine as _;
@@ -12,7 +11,6 @@ use super::harness_support::{UploadFieldValue, UploadTarget};
 
 pub(crate) static CRC32C: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const CONTENT_LENGTH_HEADER_NAME: &str = "content-length";
-const FILE_UPLOAD_CHUNK_SIZE: usize = 64 * 1024;
 
 struct NormalizedUploadTarget<'a> {
     url: &'a str,
@@ -126,65 +124,6 @@ impl UploadBody for Vec<u8> {
 
     async fn into_reqwest_body(self) -> Result<reqwest::Body> {
         Ok(reqwest::Body::from(self))
-    }
-}
-
-/// `UploadBody` implementation backed by a file on disk. Used for streaming
-/// artifact uploads without buffering the file content in memory.
-#[derive(Debug, Clone)]
-pub struct FileUploadBody {
-    path: PathBuf,
-}
-
-impl FileUploadBody {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
-    }
-}
-
-impl UploadBody for FileUploadBody {
-    fn length(&self) -> u64 {
-        // Read metadata on demand so callers don't have to keep a pre-computed
-        // size in sync with the file on disk. Returning 0 on a stat failure is
-        // safe: reqwest will still stream the actual bytes, and any PUT paths
-        // that use this for `Content-Length` already tolerate unknown lengths.
-        std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0)
-    }
-
-    async fn compute_crc32c_base64(&self) -> Result<String> {
-        use std::io::Read as _;
-        let path = self.path.clone();
-
-        // Compute the checksum as a blocking task for 2 reasons:
-        // - Filesystem operations generally aren't natively async to begin with
-        // - Checksum calculation is CPU-bound, and shouldn't tie up an async worker thread
-        tokio::task::spawn_blocking(move || -> Result<String> {
-            let mut file = std::fs::File::open(&path)
-                .with_context(|| format!("Failed to open artifact file '{}'", path.display()))?;
-            let mut digest = CRC32C.digest();
-            let mut buf = vec![0u8; FILE_UPLOAD_CHUNK_SIZE];
-            loop {
-                let n = file.read(&mut buf).with_context(|| {
-                    format!("Failed to read artifact file '{}'", path.display())
-                })?;
-                if n == 0 {
-                    break;
-                }
-                digest.update(&buf[..n]);
-            }
-            Ok(encode_crc32c_base64(digest.finalize()))
-        })
-        .await
-        .context("CRC32C computation task failed to join")?
-    }
-
-    async fn into_reqwest_body(self) -> Result<reqwest::Body> {
-        let file = tokio::fs::File::open(&self.path)
-            .await
-            .with_context(|| format!("Failed to open artifact file '{}'", self.path.display()))?;
-        Ok(reqwest::Body::wrap_stream(
-            tokio_util::io::ReaderStream::new(file),
-        ))
     }
 }
 
@@ -374,34 +313,6 @@ fn encode_crc32c_base64(crc32c: u32) -> String {
     // Storage providers expect the checksum as base64 of the raw big-endian CRC32C bytes,
     // not the more human-readable hex string we typically log.
     STANDARD.encode(crc32c.to_be_bytes())
-}
-
-/// Upload a file artifact. Always computes the base64 CRC32C so callers can
-/// pass it to `confirmFileArtifactUpload`.
-pub(crate) async fn upload_file_to_target(
-    http_client: &http_client::Client,
-    target: &FileArtifactUploadTargetInfo,
-    body: impl UploadBody,
-) -> Result<String> {
-    let normalized = NormalizedUploadTarget::from(target);
-    let error_context = UploadErrorContext {
-        transport: "Failed to upload artifact bytes",
-        failure: "Artifact upload",
-    };
-
-    // `confirmFileArtifactUpload` always needs the CRC32C, so we always compute
-    // it up front and then hand it to the dispatcher so the multipart path
-    // doesn't recompute it.
-    let crc32c_base64 = body.compute_crc32c_base64().await?;
-    send_upload(
-        http_client,
-        &normalized,
-        body,
-        Some(crc32c_base64.clone()),
-        error_context,
-    )
-    .await?;
-    Ok(crc32c_base64)
 }
 
 #[cfg(test)]

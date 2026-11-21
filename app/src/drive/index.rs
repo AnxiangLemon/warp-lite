@@ -2,7 +2,6 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use futures::Future;
 use itertools::Itertools;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
@@ -23,14 +22,13 @@ use warpui::elements::{
     YAxisAnchor,
 };
 use warpui::fonts::{Properties, Weight};
-use warpui::keymap::FixedBinding;
 use warpui::platform::{Cursor, OperatingSystem};
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::units::IntoPixels;
 use warpui::{
-    AppContext, BlurContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
-    UpdateView, View, ViewContext, ViewHandle, WindowId,
+    AppContext, BlurContext, Element, Entity, SingletonEntity, TypedActionView, UpdateView, View,
+    ViewContext, ViewHandle, WindowId,
 };
 
 use super::cloud_object_naming_dialog::CloudObjectNamingDialog;
@@ -39,9 +37,7 @@ use super::drive_helpers::{
     has_feature_gated_anonymous_user_reached_notebook_limit,
     has_feature_gated_anonymous_user_reached_workflow_limit,
 };
-use super::empty_trash_confirmation_dialog::{
-    EmptyTrashConfirmationDialog, EmptyTrashConfirmationEvent,
-};
+use super::empty_trash_confirmation_dialog::EmptyTrashConfirmationDialog;
 use super::folders::CloudFolder;
 use super::items::WarpDriveItemId;
 use super::items::ai_fact_collection::WarpDriveAIFactCollection;
@@ -58,24 +54,24 @@ use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
 use crate::auth::auth_state::AuthState;
 use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::banner::BannerState;
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::model::view::{CloudViewModel, CloudViewModelEvent, UpdateTimestamp};
+use crate::cloud_object::model::persistence::CloudModel;
+use crate::cloud_object::model::view::{CloudViewModel, UpdateTimestamp};
 use crate::cloud_object::{
     CloudObject, CloudObjectEventEntrypoint, CloudObjectLocation, CloudObjectSyncStatus,
     GenericCloudObject, GenericStringObjectFormat, JsonObjectType, NumInFlightRequests, ObjectType,
     Space,
 };
 use crate::drive::panel::DrivePanelAction;
-use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions};
 use crate::env_vars::CloudEnvVarCollection;
 use crate::features::FeatureFlag;
-use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
+use crate::menu::{Menu, MenuItem, MenuItemFields};
 use crate::network::NetworkStatus;
 use crate::notebooks::CloudNotebookModel;
+use crate::send_telemetry_from_ctx;
 use crate::server::cloud_objects::update_manager::{
     FetchSingleObjectOption, InitiatedBy, UpdateManager,
 };
-use crate::server::ids::{ClientId, ObjectUid, ServerId, SyncId};
+use crate::server::ids::{ObjectUid, ServerId, SyncId};
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::{AnonymousUserSignupEntrypoint, TelemetryEvent};
 use crate::settings::SharedObjectLimitBannerSettings;
@@ -93,7 +89,6 @@ use crate::workspace::active_terminal_in_window;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::WorkspaceUid;
-use crate::{ObjectActions, send_telemetry_from_ctx};
 
 const WARP_DRIVE_TITLE: &str = "Warp Drive";
 
@@ -147,7 +142,6 @@ const CREATE_TEAM_TEXT: &str = "Share commands & knowledge with your teammates."
 
 const LOADING_ICON_WIDTH: f32 = 16.;
 const LOADING_ICON_HEIGHT: f32 = 16.;
-const MENU_WIDTH: f32 = 194.;
 const CLOUD_OFFLINE_ICON_WIDTH: f32 = 20.;
 const CLOUD_OFFLINE_ICON_HEIGHT: f32 = 18.;
 const OFFLINE_BANNER_ICON_SPACING: f32 = 8.;
@@ -575,34 +569,6 @@ pub struct DriveIndex {
     mcp_server_collection_item_mouse_states: ItemStates,
 }
 
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_fixed_bindings(vec![
-        FixedBinding::new("up", DriveIndexAction::FocusPreviousItem, id!("DriveIndex")),
-        FixedBinding::new("down", DriveIndexAction::FocusNextItem, id!("DriveIndex")),
-        FixedBinding::new(
-            "j",
-            DriveIndexAction::FocusNextItem,
-            id!("DriveIndex") & !id!("DisableDriveIndexVimKeybindings"),
-        ),
-        FixedBinding::new(
-            "k",
-            DriveIndexAction::FocusPreviousItem,
-            id!("DriveIndex") & !id!("DisableDriveIndexVimKeybindings"),
-        ),
-        FixedBinding::new("left", DriveIndexAction::LeftArrowKey, id!("DriveIndex")),
-        FixedBinding::new("right", DriveIndexAction::RightArrowKey, id!("DriveIndex")),
-        FixedBinding::new("enter", DriveIndexAction::EnterKey, id!("DriveIndex")),
-        FixedBinding::new("escape", DriveIndexAction::EscapeKey, id!("DriveIndex")),
-        FixedBinding::new(
-            "cmdorctrl-enter",
-            DriveIndexAction::ToggleDriveItemContextMenu,
-            id!("DriveIndex"),
-        ),
-    ]);
-}
-
 impl DriveIndex {
     // Called whenever cloud model or user workspaces change.
     pub fn initialize_section_states(&mut self, ctx: &mut ViewContext<Self>) {
@@ -721,11 +687,6 @@ impl DriveIndex {
         } else {
             self.compute_ordered_items(cloud_model.as_ref(ctx));
         }
-    }
-
-    pub fn has_initialized_sections(&self) -> impl Future<Output = ()> + use<> {
-        // We're not using `async fn` here so that the returned Future doesn't borrow self.
-        self.has_initialized_sections.wait()
     }
 
     /// Recursively sorts the objects within a CloudObjectLocation and its children, storing the sorted list
@@ -890,149 +851,6 @@ impl DriveIndex {
         }
     }
 
-    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let cloud_model = CloudModel::handle(ctx);
-        ctx.observe(&cloud_model, Self::on_cloud_model_changed);
-
-        let object_actions = ObjectActions::handle(ctx);
-        ctx.observe(&object_actions, Self::on_object_actions_changed);
-
-        ctx.subscribe_to_model(&cloud_model, |index, _, event, ctx| {
-            index.handle_cloud_model_event(event, ctx);
-        });
-
-        ctx.subscribe_to_model(
-            &CloudViewModel::handle(ctx),
-            Self::handle_cloud_view_model_event,
-        );
-
-        let user_workspaces = UserWorkspaces::handle(ctx);
-        ctx.observe(&user_workspaces, Self::on_user_workspaces_changed);
-
-        let network_status = NetworkStatus::handle(ctx);
-        ctx.subscribe_to_model(&network_status, |_me, _, _event, ctx| {
-            ctx.notify();
-        });
-
-        let menu = ctx.add_typed_action_view(|_ctx| {
-            Menu::new()
-                .prevent_interaction_with_other_elements()
-                .with_drop_shadow()
-                .with_width(MENU_WIDTH)
-        });
-
-        ctx.subscribe_to_view(&menu, |me, _, event, ctx| {
-            me.handle_menu_event(event, ctx);
-        });
-
-        let title_editor = ctx.add_typed_action_view(|ctx| {
-            let options = SingleLineEditorOptions {
-                propagate_and_no_op_vertical_navigation_keys:
-                    crate::editor::PropagateAndNoOpNavigationKeys::Always,
-                ..Default::default()
-            };
-            let mut editor = EditorView::single_line(options, ctx);
-            editor.set_placeholder_text("Untitled", ctx);
-            editor
-        });
-
-        ctx.subscribe_to_view(&title_editor, |me, _, event, ctx| {
-            me.handle_title_editor_event(event, ctx);
-        });
-
-        let empty_trash_confirmation_dialog =
-            ctx.add_typed_action_view(|_| EmptyTrashConfirmationDialog::new());
-        ctx.subscribe_to_view(&empty_trash_confirmation_dialog, |me, _, event, ctx| {
-            me.handle_empty_trash_confirmation_dialog_event(event, ctx);
-        });
-
-        let sorting_choice = *WarpDriveSettings::as_ref(ctx).sorting_choice.value();
-
-        // Hide Warp Drive loading icon once initial load is complete
-        let initial_load_complete = UpdateManager::as_ref(ctx).initial_load_complete();
-        ctx.spawn(initial_load_complete, |me, _, ctx| {
-            me.show_warp_drive_loading_icon = false;
-            me.initialize_section_states(ctx);
-            me.has_initialized_sections.set();
-            ctx.notify();
-        });
-
-        let workspace_dropdown = ctx.add_typed_action_view(|ctx| {
-            let mut dropdown = Dropdown::new(ctx);
-            dropdown.set_top_bar_max_width(400.);
-            dropdown.set_menu_width(225., ctx);
-
-            let workspaces = user_workspaces.as_ref(ctx).workspaces();
-
-            let selected_index = if let Some(current_workspace) =
-                user_workspaces.as_ref(ctx).current_workspace()
-            {
-                workspaces
-                    .iter()
-                    .position(|workspace| workspace.uid == current_workspace.uid)
-                    .unwrap_or_else(|| {
-                        report_error!("Could not find current workspace in dropdown option list");
-                        0
-                    })
-            } else {
-                0
-            };
-
-            dropdown.add_items(
-                workspaces
-                    .iter()
-                    .map(|workspace| {
-                        DropdownItem::new(
-                            workspace.name.clone(),
-                            DriveIndexAction::SetCurrentWorkspace(workspace.uid),
-                        )
-                    })
-                    .collect(),
-                ctx,
-            );
-            dropdown.set_selected_by_index(selected_index, ctx);
-
-            dropdown
-        });
-
-        let ai_fact_collection = WarpDriveAIFactCollection::new(ClientId::default());
-        let mcp_server_collection = WarpDriveMCPServerCollection::new(ClientId::default());
-
-        Self {
-            window_id: ctx.window_id(),
-            menu,
-            index_variant: DriveIndexVariant::MainIndex,
-            menu_object_id_if_open: None,
-            sections: Default::default(),
-            selected: None,
-            focused_index: None,
-            item_mouse_states: Default::default(),
-            section_states: Default::default(),
-            clipped_scroll_state: Default::default(),
-            mouse_state_handles: Default::default(),
-            cloud_object_naming_dialog: CloudObjectNamingDialog::new(title_editor),
-            current_drop_target: None,
-            empty_trash_confirmation_dialog,
-            empty_trash_confirmation_dialog_space: None,
-            sorting_button_menu_open: false,
-            sorting_choice,
-            auth_state: AuthStateProvider::as_ref(ctx).get().clone(),
-            space_menu_open_for_space: None,
-            show_warp_drive_loading_icon: true,
-            sorted_orders_by_location: Default::default(),
-            ordered_items: Default::default(),
-            has_initialized_sections: Default::default(),
-            num_errored_objects: Default::default(),
-            share_dialog_open_for_object: None,
-            should_show_personal_object_limit_status: true,
-            workspace_dropdown,
-            ai_fact_collection,
-            ai_fact_collection_item_mouse_states: Default::default(),
-            mcp_server_collection,
-            mcp_server_collection_item_mouse_states: Default::default(),
-        }
-    }
-
     fn edit_object_enabled(
         &self,
         cloud_object_type_and_id: &CloudObjectTypeAndId,
@@ -1136,158 +954,6 @@ impl DriveIndex {
             }
         }
         ctx.notify();
-    }
-
-    fn on_user_workspaces_changed(
-        &mut self,
-        _: ModelHandle<UserWorkspaces>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.initialize_section_states(ctx);
-        ctx.notify();
-    }
-
-    fn on_cloud_model_changed(
-        &mut self,
-        cloud_model: ModelHandle<CloudModel>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.initialize_section_states(ctx);
-        self.num_errored_objects = cloud_model.as_ref(ctx).num_visible_errored_objects();
-        ctx.notify();
-    }
-
-    fn on_object_actions_changed(
-        &mut self,
-        _: ModelHandle<ObjectActions>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        ctx.notify();
-    }
-
-    fn handle_menu_event(&mut self, event: &Event, ctx: &mut ViewContext<Self>) {
-        if let Event::Close { via_select_item } = event {
-            self.reset_menus(ctx);
-            if !*via_select_item {
-                ctx.emit(DriveIndexEvent::FocusWarpDrive);
-                self.reset_focused_index_in_warp_drive(false, ctx);
-            }
-        }
-    }
-
-    // Todo: move the title editor into the cloud object naming dialog and make the dialog its own view.
-    fn handle_title_editor_event(&mut self, event: &EditorEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            EditorEvent::Edited(_) => ctx.notify(),
-            EditorEvent::Escape => {
-                self.cloud_object_naming_dialog.close(ctx);
-                ctx.notify();
-            }
-            EditorEvent::Enter => {
-                if let Some(action) = self.cloud_object_naming_dialog.current_primary_action() {
-                    self.handle_action(&action, ctx);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ViewContext<Self>) {
-        match event {
-            CloudModelEvent::ObjectForceExpanded { id } => {
-                self.expand_section_for_object(id, ctx);
-            }
-            CloudModelEvent::ObjectUpdated { .. }
-            | CloudModelEvent::ObjectTrashed { .. }
-            | CloudModelEvent::ObjectUntrashed { .. }
-            | CloudModelEvent::ObjectCreated { .. }
-            | CloudModelEvent::ObjectMoved { .. }
-            | CloudModelEvent::ObjectDeleted { .. }
-            | CloudModelEvent::ObjectPermissionsUpdated { .. }
-            | CloudModelEvent::NotebookEditorChangedFromServer { .. }
-            | CloudModelEvent::ObjectSynced { .. }
-            | CloudModelEvent::InitialLoadCompleted
-            | CloudModelEvent::EnvironmentLastTaskRunTimestampsUpdated => {}
-        }
-    }
-
-    fn handle_cloud_view_model_event(
-        &mut self,
-        _handle: ModelHandle<CloudViewModel>,
-        event: &CloudViewModelEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let CloudViewModelEvent::SortTimestampsChanged = event;
-        self.initialize_section_states(ctx);
-        ctx.notify();
-    }
-
-    /// Expand the section for warp drive item. This is called when we perform deep link to warp
-    /// drive items.
-    pub fn expand_section_for_drive_item_id(
-        &mut self,
-        item_id: WarpDriveItemId,
-        ctx: &mut ViewContext<DriveIndex>,
-    ) {
-        if let WarpDriveItemId::Object(object_id) = item_id {
-            match object_id {
-                CloudObjectTypeAndId::Notebook(sync_id) => {
-                    self.expand_section_for_object(&sync_id.uid().clone(), ctx);
-                }
-                CloudObjectTypeAndId::Workflow(sync_id) => {
-                    self.expand_section_for_object(&sync_id.uid().clone(), ctx);
-                }
-                CloudObjectTypeAndId::Folder(sync_id) => {
-                    self.expand_section_for_object(&sync_id.uid().clone(), ctx);
-                }
-                CloudObjectTypeAndId::GenericStringObject { object_type, id } => {
-                    if let GenericStringObjectFormat::Json(JsonObjectType::EnvVarCollection) =
-                        object_type
-                    {
-                        self.expand_section_for_object(&id.uid().clone(), ctx);
-                    } else {
-                        log::warn!(
-                            "unknown GenericStringObject type found while trying to manually expand drive section. {object_id:?}"
-                        );
-                    }
-                }
-            };
-        }
-    }
-
-    /// Expand the section that contains an object identified by `id`.
-    fn expand_section_for_object(&mut self, id: &ObjectUid, ctx: &mut ViewContext<DriveIndex>) {
-        let Some(space) = CloudViewModel::as_ref(ctx).object_space(id, ctx) else {
-            return;
-        };
-
-        let Some(section_state) = self
-            .section_states
-            .get_mut(&DriveIndexSection::Space(space))
-        else {
-            return;
-        };
-        section_state.collapsed = false;
-        ctx.notify();
-    }
-
-    fn handle_empty_trash_confirmation_dialog_event(
-        &mut self,
-        event: &EmptyTrashConfirmationEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            EmptyTrashConfirmationEvent::Cancel => {
-                self.empty_trash_confirmation_dialog_space = None;
-                ctx.notify();
-            }
-            EmptyTrashConfirmationEvent::Confirm => {
-                if let Some(space) = self.empty_trash_confirmation_dialog_space {
-                    self.empty_trash(&space, ctx)
-                }
-                self.empty_trash_confirmation_dialog_space = None;
-            }
-        }
     }
 
     /// Used for 1) create team 2) join discoverable teams sections

@@ -13,7 +13,6 @@ use warpui::elements::{
 };
 pub use warpui::elements::{ParentElement as _, Stack};
 pub use warpui::geometry::vector::vec2f;
-use warpui::keymap::EditableBinding;
 use warpui::presenter::ChildView;
 use warpui::ui_components::components::UiComponent;
 use warpui::{
@@ -100,30 +99,6 @@ pub enum FindAction {
     ToggleReplaceOpen,
     ReplaceAll,
     TogglePreserveCase,
-}
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-    app.register_editable_bindings([
-        EditableBinding::new(
-            "find:find_next_occurrence",
-            "Find the next occurrence of your search query",
-            FindAction::CmdG,
-        )
-        .with_context_predicate(id!("CodeEditorFind"))
-        // Both Intellij and VSCode use f3/shift-f3 to navigate find occurrences on windows / linux.
-        // See https://www.jetbrains.com/help/idea/reference-keymap-win-default.html#find_everything.
-        .with_mac_key_binding("cmd-g")
-        .with_linux_or_windows_key_binding("f3"),
-        EditableBinding::new(
-            "find:find_prev_occurrence",
-            "Find the previous occurrence of your search query",
-            FindAction::CmdShiftG,
-        )
-        .with_context_predicate(id!("CodeEditorFind"))
-        .with_mac_key_binding("cmd-shift-G")
-        .with_linux_or_windows_key_binding("shift-f3"),
-    ])
 }
 
 impl CodeEditorFind {

@@ -123,11 +123,9 @@ pub mod settings_view;
 pub mod tab_configs;
 pub mod terminal;
 pub mod themes;
-use ::ai::index::full_source_code_embedding::SnapshotStorage;
 pub use ai::agent::todos::AIAgentTodoList;
 pub use ai::agent::{AIAgentActionResultType, FileEdit, TodoOperation};
 use ai::blocklist::BlocklistAIHistoryModel;
-use ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use auth::auth_manager::AuthManager;
 use auth::auth_state::{AuthState, AuthStateProvider};
 use quit_warning::UnsavedStateSummary;
@@ -151,7 +149,6 @@ pub mod workspace;
 
 use std::borrow::Cow;
 use std::ops::Deref;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use ::settings::{Setting, ToggleableSetting};
@@ -165,7 +162,6 @@ pub use persistence::testing as sqlite_testing;
 use referral_theme_status::ReferralThemeStatus;
 use server::server_api::ServerApiProvider;
 use settings::{ExtraMetaKeys, PrivacySettings};
-use shellexpand::tilde;
 use terminal::input;
 use terminal::session_settings::SessionSettings;
 use url::Url;
@@ -182,7 +178,6 @@ use warp_logging::{LogDestination, LogFrontend};
 use warp_server_client::iap::{IapManager, IapManagerEvent, IapState, ManagedIapMint};
 use warp_server_client::network_logging::NetworkLogModel;
 use warpui::integration::TestDriver;
-use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
 use warpui::platform::TerminationMode;
 use warpui::platform::app::{ApproveTerminateResult, TerminationRequestSource};
 use warpui::windowing::state::ApplicationStage;
@@ -270,23 +265,6 @@ fn determine_agent_source(
         // appropriate `AgentSource` once that lands.
         LaunchMode::RemoteServerProxy
         | LaunchMode::RemoteServerDaemon { .. }
-        | LaunchMode::Tui { .. } => None,
-    }
-}
-
-fn daemon_codebase_index_snapshot_storage(launch_mode: &LaunchMode) -> Option<SnapshotStorage> {
-    match launch_mode {
-        LaunchMode::RemoteServerDaemon { identity_key } => {
-            let data_dir = remote_server::setup::remote_server_daemon_data_dir(identity_key);
-            let snapshot_dir = PathBuf::from(tilde(&data_dir).into_owned())
-                .join("cache")
-                .join("codebase_index_snapshots");
-            SnapshotStorage::from_dir(snapshot_dir)
-        }
-        LaunchMode::App { .. }
-        | LaunchMode::CommandLine { .. }
-        | LaunchMode::RemoteServerProxy
-        | LaunchMode::Test { .. }
         | LaunchMode::Tui { .. } => None,
     }
 }
@@ -500,28 +478,6 @@ impl LaunchMode {
     /// processes (daemon, CLI, proxy, TUI) would otherwise contend for the fixed port.
     fn should_start_local_http_server(&self) -> bool {
         !true && !self.is_headless()
-    }
-
-    /// Returns `true` if this process can build and sync codebase indices.
-    fn supports_indexing(&self) -> bool {
-        return false;
-
-        match self {
-            LaunchMode::CommandLine { command, .. } => {
-                matches!(command, CliCommand::Agent(AgentCommand::Run { .. }))
-            }
-            LaunchMode::RemoteServerDaemon { .. } => {
-                FeatureFlag::RemoteCodebaseIndexing.is_enabled()
-            }
-            LaunchMode::App { .. } | LaunchMode::Test { .. } => true,
-            LaunchMode::RemoteServerProxy => false,
-            // Codebase indexing stays off for the TUI until it has deferred
-            // persisted-index restore and multi-process-safe snapshot writes
-            // (the GUI may run concurrently against the same data dir).
-            // Project rules/skills discovery does not depend on this; see
-            // `PersistedWorkspace::new`.
-            LaunchMode::Tui { .. } => false,
-        }
     }
 
     /// Whether or not to start a crash recovery process (on platforms that support it).
@@ -1575,7 +1531,7 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|ctx| {
         let object_client = server_api_provider.as_ref(ctx).get_cloud_objects_client();
-        { SyncQueue::new_offline(object_client) }
+        SyncQueue::new_offline(object_client)
     });
 
     ctx.add_singleton_model(|_| UserProfiles::new(restored_user_profiles));
@@ -1590,12 +1546,12 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|ctx| {
         let team_client = server_api_provider.as_ref(ctx).get_team_client();
-        { TeamUpdateManager::new_offline(team_client, persistence_writer.sender()) }
+        TeamUpdateManager::new_offline(team_client, persistence_writer.sender())
     });
 
     ctx.add_singleton_model(|ctx| {
         let object_client = server_api_provider.as_ref(ctx).get_cloud_objects_client();
-        { UpdateManager::new_offline(persistence_writer.sender(), object_client) }
+        UpdateManager::new_offline(persistence_writer.sender(), object_client)
     });
 
     // LogManager must be registered before any subsystem (e.g. MCP, LSP) that creates file-based loggers.
@@ -2018,34 +1974,6 @@ pub(crate) fn app_callbacks(
             ctx.dispatch_global_action("workspace:save_app", &());
         })),
         ..Default::default()
-    }
-}
-
-/// Focuses the active window or if there isn't one then a window with a running process
-/// and then shows the native modal.
-fn focus_running_window_and_show_native_modal(
-    sessions_summary: RunningSessionSummary,
-    dialog_with_callbacks: AlertDialogWithCallbacks<AppModalCallback>,
-    ctx: &mut AppContext,
-) {
-    let windowing_model = ctx.windows();
-    let active_window_id = windowing_model.active_window();
-    // Show the nav palette in the active window. If there is no active window,
-    // arbitrarily pick one of the windows having a running process.
-    let window_id_to_focus = active_window_id.unwrap_or_else(|| {
-        *sessions_summary
-            .windows_running()
-            .iter()
-            .next()
-            .expect("already checked len > 0")
-    });
-    ctx.windows().show_window_and_focus_app(window_id_to_focus);
-    if let Some(workspaces) = ctx.views_of_type::<Workspace>(window_id_to_focus)
-        && let Some(handle) = workspaces.first()
-    {
-        handle.update(ctx, |view, ctx| {
-            view.show_native_modal(dialog_with_callbacks, ctx);
-        });
     }
 }
 

@@ -12,15 +12,13 @@ use super::view::feature_intro_modal::{FEATURE_INTROS, FeatureIntroId};
 use super::view::free_ai_removal_modal::{
     FreeAiRemovalModalTelemetryEvent, FreeAiRemovalModalVariant,
 };
-use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
 use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
 use crate::auth::auth_manager::AuthManagerEvent;
 use crate::auth::{AuthManager, AuthStateProvider};
 use crate::channel::{Channel, ChannelState};
 use crate::root_view::has_completed_local_onboarding;
-use crate::settings::{AISettings, CodeSettings};
+use crate::settings::AISettings;
 use crate::terminal::general_settings::GeneralSettings;
-use crate::terminal::session_settings::{AgentToolbarChipSelection, SessionSettings};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::CustomerType;
 
@@ -443,50 +441,6 @@ impl OneTimeModalModel {
         false
     }
 
-    fn check_and_trigger_all_modals(&mut self, ctx: &mut ModelContext<Self>) {
-        // Existing users should never see the code toolbelt new feature popup.
-        CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(e) = settings
-                .dismissed_code_toolbelt_new_feature_popup
-                .set_value(true, ctx)
-            {
-                log::warn!("Failed to mark code toolbelt new feature popup as dismissed: {e}");
-            }
-        });
-
-        // The OpenWarp launch modal takes priority over the Oz launch modal
-        // when both are enabled.
-        if self.check_and_trigger_openwarp_launch_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_oz_launch_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_orchestration_launch_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_agent_cli_launch_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_free_ai_removal_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_feature_intro_modal(ctx) {
-            return;
-        }
-
-        if self.check_and_trigger_hoa_onboarding(ctx) {
-            return;
-        }
-
-        self.check_and_trigger_build_plan_migration_modal(ctx);
-    }
-
     /// Returns whether the free-AI-removal notice modal is currently open.
     pub fn is_free_ai_removal_modal_open(&self) -> bool {
         self.is_free_ai_removal_modal_open && self.target_window_id.is_some()
@@ -621,140 +575,6 @@ impl OneTimeModalModel {
         self.set_hoa_onboarding_open(true, ctx)
     }
 
-    fn check_and_trigger_oz_launch_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
-        // Only show if the feature flag is enabled.
-        if !FeatureFlag::OzLaunchModal.is_enabled() {
-            return false;
-        }
-
-        let ai_settings = AISettings::as_ref(ctx);
-        let oz_modal_shown = *ai_settings.did_check_to_trigger_oz_launch_modal;
-
-        // If Oz modal has already been shown, don't show anything.
-        if oz_modal_shown {
-            return false;
-        }
-
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(e) = settings
-                .did_check_to_trigger_oz_launch_modal
-                .set_value(true, ctx)
-            {
-                log::warn!("Failed to mark Oz launch modal as dismissed: {e}");
-            }
-        });
-
-        let should_show_oz_modal = !matches!(ChannelState::channel(), Channel::Integration);
-        self.set_oz_launch_modal_open(should_show_oz_modal, ctx);
-        should_show_oz_modal
-    }
-
-    fn check_and_trigger_openwarp_launch_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
-        // Only show if the feature flag is enabled.
-        if !FeatureFlag::OpenWarpLaunchModal.is_enabled() {
-            return false;
-        }
-
-        let general_settings = GeneralSettings::as_ref(ctx);
-        let openwarp_modal_shown = *general_settings
-            .did_check_to_trigger_openwarp_launch_modal
-            .value();
-
-        if openwarp_modal_shown {
-            return false;
-        }
-
-        GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(e) = settings
-                .did_check_to_trigger_openwarp_launch_modal
-                .set_value(true, ctx)
-            {
-                log::warn!("Failed to mark OpenWarp launch modal as dismissed: {e}");
-            }
-        });
-
-        let should_show_openwarp_modal = !matches!(ChannelState::channel(), Channel::Integration);
-        self.set_openwarp_launch_modal_open(should_show_openwarp_modal, ctx);
-        should_show_openwarp_modal
-    }
-
-    fn check_and_trigger_orchestration_launch_modal(
-        &mut self,
-        ctx: &mut ModelContext<Self>,
-    ) -> bool {
-        if !FeatureFlag::OrchestrationLaunchModal.is_enabled() {
-            return false;
-        }
-
-        let ai_settings = AISettings::as_ref(ctx);
-        if *ai_settings.did_check_to_trigger_orchestration_launch_modal {
-            return false;
-        }
-
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(e) = settings
-                .did_check_to_trigger_orchestration_launch_modal
-                .set_value(true, ctx)
-            {
-                log::warn!("Failed to mark orchestration launch modal as dismissed: {e}");
-            }
-        });
-
-        let should_show = !matches!(ChannelState::channel(), Channel::Integration);
-        self.set_orchestration_launch_modal_open(should_show, ctx);
-        should_show
-    }
-
-    fn check_and_trigger_agent_cli_launch_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
-        if !FeatureFlag::AgentCliLaunchModal.is_enabled() {
-            return false;
-        }
-
-        let ai_settings = AISettings::as_ref(ctx);
-        if *ai_settings.did_check_to_trigger_agent_cli_launch_modal {
-            return false;
-        }
-
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(e) = settings
-                .did_check_to_trigger_agent_cli_launch_modal
-                .set_value(true, ctx)
-            {
-                log::warn!("Failed to mark Warp Agent CLI launch modal as dismissed: {e}");
-            }
-        });
-
-        let should_show = !matches!(ChannelState::channel(), Channel::Integration);
-        self.set_agent_cli_launch_modal_open(should_show, ctx);
-        should_show
-    }
-
-    fn check_and_trigger_feature_intro_modal(&mut self, ctx: &mut ModelContext<Self>) -> bool {
-        if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
-            return false;
-        }
-        // Show the first registered feature intro that the user hasn't seen yet
-        // (see `FEATURE_INTROS`).
-        let next_id = FEATURE_INTROS
-            .iter()
-            .find(|intro| !AISettings::as_ref(ctx).is_feature_intro_seen(intro.id.as_key()))
-            .map(|intro| intro.id);
-        let Some(id) = next_id else {
-            return false;
-        };
-
-        // Mark it seen up front so it shows at most once, even if suppressed below.
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            settings.mark_feature_intro_seen(id.as_key(), ctx);
-        });
-
-        let should_show = !matches!(ChannelState::channel(), Channel::Integration);
-        if should_show {
-            self.set_active_feature_intro(Some(id), ctx);
-        }
-        should_show
-    }
-
     pub fn is_build_plan_migration_modal_open(&self) -> bool {
         self.is_build_plan_migration_modal_open && self.target_window_id.is_some()
     }
@@ -838,56 +658,6 @@ impl OneTimeModalModel {
         self.target_window_id = Some(target_window_id);
         self.set_build_plan_migration_modal_open(true, ctx)
     }
-}
-
-/// One-time migration: if the user has a custom agent toolbar layout that
-/// predates the handoff-to-cloud chip, append the chip so they get the
-/// new feature without losing their customization.
-///
-/// Users on `Default` already see the chip via `AgentToolbarItemKind::default_right()`.
-fn maybe_ensure_handoff_chip_in_toolbar(ctx: &mut ModelContext<OneTimeModalModel>) {
-    if !FeatureFlag::OzHandoff.is_enabled() || !FeatureFlag::HandoffLocalCloud.is_enabled() || !true
-    {
-        return;
-    }
-
-    let session_settings = SessionSettings::as_ref(ctx);
-    if *session_settings.did_add_handoff_chip_to_toolbar {
-        return;
-    }
-
-    // Mark as done so future app starts skip this path.
-    SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-        if let Err(e) = settings
-            .did_add_handoff_chip_to_toolbar
-            .set_value(true, ctx)
-        {
-            log::warn!("Failed to mark handoff chip toolbar migration as done: {e}");
-        }
-    });
-
-    // `Default` already includes the chip — nothing to do.
-    let selection = SessionSettings::as_ref(ctx)
-        .agent_footer_chip_selection
-        .clone();
-    let AgentToolbarChipSelection::Custom { mut left, right } = selection else {
-        return;
-    };
-
-    let handoff = AgentToolbarItemKind::HandoffToCloud;
-    if left.contains(&handoff) || right.contains(&handoff) {
-        return;
-    }
-
-    left.push(handoff);
-    SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-        if let Err(e) = settings
-            .agent_footer_chip_selection
-            .set_value(AgentToolbarChipSelection::Custom { left, right }, ctx)
-        {
-            log::warn!("Failed to add handoff chip to toolbar: {e}");
-        }
-    });
 }
 
 /// Marks the free-AI-removal notice as seen without showing it.

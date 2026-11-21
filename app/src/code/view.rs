@@ -20,14 +20,13 @@ use warpui::elements::{
     SavePosition, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{Properties, Style, Weight};
-use warpui::keymap::EditableBinding;
 use warpui::text::point::Point;
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WindowId, id,
+    ViewHandle, WindowId,
 };
 
 use super::buffer_location::LocalOrRemotePath;
@@ -86,43 +85,6 @@ const TAB_PADDING: f32 = 2.;
 // Keybinding constants - exported so AI document view can reuse
 pub const SAVE_FILE_BINDING_NAME: &str = "code_view:save";
 pub const SAVE_FILE_BINDING_DESCRIPTION: &str = "Save file";
-
-pub fn init(app: &mut AppContext) {
-    super::editor::view::init(app);
-    super::local_code_editor::init(app);
-
-    let text_entry = id!("CodeEditorView") & !id!("IMEOpen");
-    app.register_editable_bindings([
-        EditableBinding::new(
-            SAVE_FILE_BINDING_NAME,
-            SAVE_FILE_BINDING_DESCRIPTION,
-            CodeViewAction::SaveFile,
-        )
-        .with_context_predicate(text_entry.clone())
-        .with_key_binding("cmdorctrl-s"),
-        EditableBinding::new(
-            "code_view:save_as",
-            "Save file as",
-            CodeViewAction::SaveFileAs,
-        )
-        .with_context_predicate(text_entry.clone())
-        .with_key_binding("cmdorctrl-shift-S"),
-        EditableBinding::new(
-            "code_view:close_all_tabs",
-            "Close all tabs",
-            CodeViewAction::CloseAll,
-        )
-        .with_context_predicate(id!("CodeEditorView"))
-        .with_key_binding("cmdorctrl-r w"),
-        EditableBinding::new(
-            "code_view:close_saved_tabs",
-            "Close saved tabs",
-            CodeViewAction::CloseSaved,
-        )
-        .with_context_predicate(id!("CodeEditorView"))
-        .with_key_binding("cmdorctrl-r u"),
-    ]);
-}
 
 const PADDING: f32 = 4.;
 

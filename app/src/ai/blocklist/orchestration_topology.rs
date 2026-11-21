@@ -231,19 +231,6 @@ pub fn descendant_conversations_in_pill_order(
     )
 }
 
-/// Returns only the DIRECT children of `parent_id` in the same canonical pill
-/// order as [`descendant_conversations_in_pill_order`]. Used by the
-/// drill-down pill bar, which renders one level of the tree at a time.
-pub fn child_conversations_in_pill_order(
-    history: &BlocklistAIHistoryModel,
-    parent_id: AIConversationId,
-) -> Vec<OrderedOrchestrationDescendant> {
-    conversations_in_pill_order(
-        history,
-        history.child_conversation_ids_of(&parent_id).to_vec(),
-    )
-}
-
 fn conversations_in_pill_order(
     history: &BlocklistAIHistoryModel,
     conversation_ids: Vec<AIConversationId>,
@@ -365,33 +352,6 @@ pub fn aggregated_orchestrator_status(
     orchestrator_id: AIConversationId,
 ) -> ConversationStatus {
     aggregate_loaded_subtree(history, orchestrator_id).1
-}
-
-/// Rolled-up state of a conversation's loaded orchestration subtree: the
-/// number of loaded descendants plus the aggregated status
-/// ([`aggregated_orchestrator_status`] semantics) across the node and those
-/// descendants.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LoadedSubtreeRollup {
-    pub descendant_count: usize,
-    pub status: ConversationStatus,
-}
-
-/// Returns the rollup for `orchestrator_id`'s subtree in a single walk, or
-/// `None` when no loaded descendant exists. The count deliberately covers
-/// only loaded descendants — the same set the aggregated status inspects —
-/// so a badge never advertises nodes the rollup did not account for (ids
-/// can appear in the parent → children index before their conversations
-/// load).
-pub fn loaded_subtree_rollup(
-    history: &BlocklistAIHistoryModel,
-    orchestrator_id: AIConversationId,
-) -> Option<LoadedSubtreeRollup> {
-    let (descendant_count, status) = aggregate_loaded_subtree(history, orchestrator_id);
-    (descendant_count > 0).then_some(LoadedSubtreeRollup {
-        descendant_count,
-        status,
-    })
 }
 
 /// Single walk over the orchestrator and its loaded descendants, returning

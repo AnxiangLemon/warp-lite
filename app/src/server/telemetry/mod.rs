@@ -10,7 +10,6 @@ use std::path::Path;
 
 use anyhow::Result;
 pub use collector::*;
-pub use context::telemetry_context;
 pub use events::*;
 
 use crate::auth::UserUid;

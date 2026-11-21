@@ -19,14 +19,6 @@ impl Input {
         true
     }
 
-    pub(super) fn can_attach_on_filepaths_paste_or_dragdrop(
-        &self,
-        ctx: &mut ViewContext<Self>,
-    ) -> bool {
-        let _ = ctx;
-        false
-    }
-
     pub fn handle_pasted_or_dragdropped_image_filepaths(
         &mut self,
         image_filepaths: Vec<String>,
@@ -72,10 +64,6 @@ impl Input {
     }
 
     pub(super) fn check_slash_menu_disabled_state(&mut self, ctx: &mut ViewContext<Self>) {
-        let _ = ctx;
-    }
-
-    pub(super) fn update_ai_context_menu(&mut self, ctx: &mut ViewContext<Self>) {
         let _ = ctx;
     }
 

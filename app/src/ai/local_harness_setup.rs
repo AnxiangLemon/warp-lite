@@ -81,5 +81,5 @@ fn local_harness_setup_state_with_cli_resolver(
 }
 
 fn local_cli_is_installed(command: &str) -> bool {
-    { resolve_executable(command).is_some() }
+    resolve_executable(command).is_some()
 }

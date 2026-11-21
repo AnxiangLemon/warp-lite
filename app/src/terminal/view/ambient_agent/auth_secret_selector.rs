@@ -255,10 +255,6 @@ impl AuthSecretSelector {
         self.menu.update(ctx, |menu, ctx| menu.select_previous(ctx));
     }
 
-    pub(crate) fn delete_confirmation_dialog_element(&self) -> Box<dyn Element> {
-        ChildView::new(&self.delete_confirmation_dialog).finish()
-    }
-
     fn set_menu_visibility(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
         if self.is_menu_open == is_open {
             return;

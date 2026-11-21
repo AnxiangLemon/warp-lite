@@ -7,13 +7,6 @@ pub fn init() -> anyhow::Result<Initialization> {
     }
 }
 
-pub fn start_auth_refresh(
-    client: std::sync::Arc<dyn warp_managed_secrets::client::ManagedSecretsClient>,
-    ctx: &mut warpui::AppContext,
-) {
-    let _ = (client, ctx);
-}
-
 fn install_no_subscriber() -> anyhow::Result<()> {
     // Configure the global tracing subscriber to not care about any spans or
     // events.

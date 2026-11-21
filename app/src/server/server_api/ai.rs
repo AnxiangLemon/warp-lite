@@ -34,12 +34,11 @@ use warp_graphql::queries::sync_merkle_tree::{
 use warp_multi_agent_api::ConversationData;
 
 use super::ServerApi;
-use super::harness_support::{UploadField, UploadFieldValue, UploadTarget};
+use super::harness_support::{UploadField, UploadTarget};
 pub use crate::ai::agent::UserQueryMode;
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{
-    AIAgentConversationFormat, AIAgentHarness, AIAgentSerializedBlockFormat,
-    ServerAIConversationMetadata,
+    AIAgentConversationFormat, AIAgentHarness, ServerAIConversationMetadata,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 // Re-export ambient agent types for backwards compatibility
@@ -66,8 +65,6 @@ use crate::drive::workflows::ai_assist::{GeneratedCommandMetadata, GeneratedComm
 use crate::persistence::model::ConversationUsageMetadata;
 use crate::server::graphql::{get_request_context, get_user_facing_error_message};
 use crate::terminal::model::block::SerializedBlock;
-
-const AI_ASSISTANT_REQUEST_TIMEOUT_SECONDS: u64 = 30;
 
 /// A status update for a task, optionally including a platform error code.
 pub struct TaskStatusUpdate {
@@ -209,24 +206,11 @@ pub struct UploadLocalHandoffSnapshotResponse {
     pub uploads: Vec<UploadTarget>,
 }
 
-/// Request body for `POST /agent/conversations/{conversation_id}/fork`.
-#[derive(Debug, Clone, serde::Serialize)]
-pub(crate) struct ForkConversationRequest {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    title: Option<String>,
-}
-
 /// Response body for `POST /agent/conversations/{conversation_id}/fork`. The returned id is sent
 /// on the subsequent `POST /agent/runs` request under `conversation_id` (resume semantics).
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct ForkConversationResponse {
     pub forked_conversation_id: String,
-}
-
-/// Request body for `POST /agent/conversations/{conversation_id}/rename`.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct RenameConversationRequest {
-    pub title: String,
 }
 
 /// Response body for `POST /agent/conversations/{conversation_id}/rename`.
@@ -496,16 +480,6 @@ pub struct AttachmentFileInfo {
     pub mime_type: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct PrepareAttachmentUploadsRequest {
-    pub files: Vec<AttachmentFileInfo>,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct DownloadAttachmentsRequest {
-    pub attachment_ids: Vec<String>,
-}
-
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct AttachmentDownloadInfo {
     pub attachment_id: String,
@@ -515,19 +489,6 @@ pub struct AttachmentDownloadInfo {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct DownloadAttachmentsResponse {
     pub attachments: Vec<AttachmentDownloadInfo>,
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct HandoffSnapshotAttachmentInfo {
-    pub attachment_id: String,
-    pub filename: String,
-    pub download_url: String,
-    pub mime_type: Option<String>,
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct ListHandoffSnapshotAttachmentsResponse {
-    pub attachments: Vec<HandoffSnapshotAttachmentInfo>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -694,128 +655,6 @@ impl RunSortOrder {
     }
 }
 
-/// Build the path + query string for `GET /api/v1/agent/runs` from a filter.
-pub(crate) fn build_list_agent_runs_url(limit: i32, filter: &TaskListFilter) -> String {
-    let mut url = format!("agent/runs?limit={limit}");
-
-    let mut push = |key: &str, value: &str| {
-        url.push('&');
-        url.push_str(key);
-        url.push('=');
-        url.push_str(urlencoding::encode(value).as_ref());
-    };
-
-    if let Some(creator_uid) = filter.creator_uid.as_deref() {
-        push("creator", creator_uid);
-    }
-    if let Some(updated_after) = filter.updated_after {
-        push("updated_after", &updated_after.to_rfc3339());
-    }
-    if let Some(created_after) = filter.created_after {
-        push("created_after", &created_after.to_rfc3339());
-    }
-    if let Some(created_before) = filter.created_before {
-        push("created_before", &created_before.to_rfc3339());
-    }
-    if let Some(states) = filter.states.as_ref() {
-        for state in states {
-            if let Some(value) = state.as_query_param() {
-                push("state", value);
-            }
-        }
-    }
-    if let Some(source) = filter.source.as_ref() {
-        push("source", source.as_str());
-    }
-    if let Some(execution_location) = filter.execution_location {
-        push("execution_location", execution_location.as_query_param());
-    }
-    if let Some(environment_id) = filter.environment_id.as_deref() {
-        push("environment_id", environment_id);
-    }
-    if let Some(skill_spec) = filter.skill_spec.as_deref() {
-        push("skill_spec", skill_spec);
-    }
-    if let Some(schedule_id) = filter.schedule_id.as_deref() {
-        push("schedule_id", schedule_id);
-    }
-    if let Some(ancestor_run_id) = filter.ancestor_run_id.as_deref() {
-        push("ancestor_run_id", ancestor_run_id);
-    }
-    if let Some(config_name) = filter.config_name.as_deref() {
-        push("name", config_name);
-    }
-    if let Some(model_id) = filter.model_id.as_deref() {
-        push("model_id", model_id);
-    }
-    if let Some(artifact_type) = filter.artifact_type {
-        push("artifact_type", artifact_type.as_query_param());
-    }
-    if let Some(search_query) = filter.search_query.as_deref() {
-        push("q", search_query);
-    }
-    if let Some(sort_by) = filter.sort_by {
-        push("sort_by", sort_by.as_query_param());
-    }
-    if let Some(sort_order) = filter.sort_order {
-        push("sort_order", sort_order.as_query_param());
-    }
-    if let Some(cursor) = filter.cursor.as_deref() {
-        push("cursor", cursor);
-    }
-
-    url
-}
-
-pub(crate) fn build_run_followup_url(run_id: &AmbientAgentTaskId) -> String {
-    format!("agent/runs/{run_id}/followups")
-}
-
-pub(crate) fn build_fork_conversation_url(conversation_id: &str) -> String {
-    format!(
-        "agent/conversations/{}/fork",
-        urlencoding::encode(conversation_id)
-    )
-}
-
-pub(crate) fn build_rename_conversation_url(conversation_id: &str) -> String {
-    format!(
-        "agent/conversations/{}/rename",
-        urlencoding::encode(conversation_id)
-    )
-}
-
-struct ListRunsResponse {
-    runs: Vec<AmbientAgentTask>,
-}
-
-impl<'de> serde::Deserialize<'de> for ListRunsResponse {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        #[derive(serde::Deserialize)]
-        struct RawResponse {
-            runs: Vec<serde_json::Value>,
-        }
-
-        let raw = RawResponse::deserialize(deserializer)?;
-        let mut runs = Vec::with_capacity(raw.runs.len());
-
-        for task_value in raw.runs.into_iter() {
-            match serde_json::from_value::<AmbientAgentTask>(task_value) {
-                Ok(task) => runs.push(task),
-                Err(e) => {
-                    // Log the error and skip this task instead of failing the entire request
-                    report_error!(anyhow!("Failed to deserialize ambient agent task: {}", e));
-                }
-            }
-        }
-
-        Ok(ListRunsResponse { runs })
-    }
-}
-
 /// Source information for an agent skill.
 #[derive(Clone, serde::Deserialize, Debug, PartialEq)]
 pub struct AgentSkillSource {
@@ -846,11 +685,6 @@ pub struct AgentSkillVariant {
 pub struct AgentSkillItem {
     pub name: String,
     pub variants: Vec<AgentSkillVariant>,
-}
-
-#[derive(serde::Deserialize)]
-struct ListSkillsResponse {
-    agents: Vec<AgentSkillItem>,
 }
 
 /// Reference to a managed secret by name.
@@ -922,15 +756,6 @@ pub struct AgentResponse {
     pub environment_id: Option<String>,
 }
 
-#[derive(serde::Deserialize)]
-struct ListAgentsResponse {
-    agents: Vec<AgentResponse>,
-}
-
-fn build_agent_url(uid: &str) -> String {
-    format!("agent/identities/{}", urlencoding::encode(uid))
-}
-
 #[derive(Clone, serde::Deserialize, Debug, PartialEq, Eq)]
 pub struct ConnectedSelfHostedWorker {
     pub worker_host: String,
@@ -944,8 +769,6 @@ pub struct ListConnectedSelfHostedWorkersResponse {
     pub workers: Vec<ConnectedSelfHostedWorker>,
 }
 
-pub(crate) const CONNECTED_SELF_HOSTED_WORKERS_PATH: &str = "agent/connected-self-hosted-workers";
-
 /// A memory store returned by the public API.
 #[derive(Clone, serde::Deserialize, serde::Serialize, Debug, PartialEq)]
 pub struct MemoryStoreItem {
@@ -955,11 +778,6 @@ pub struct MemoryStoreItem {
     pub description: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-}
-
-#[derive(serde::Deserialize)]
-struct ListMemoryStoresResponse {
-    memory_stores: Vec<MemoryStoreItem>,
 }
 
 /// A memory in a memory store returned by the public API.
@@ -975,11 +793,6 @@ pub struct MemoryItem {
     pub tombstoned_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-}
-
-#[derive(serde::Deserialize)]
-struct ListMemoriesResponse {
-    memories: Vec<MemoryItem>,
 }
 
 #[derive(Clone, Copy, serde::Serialize, Debug, PartialEq)]
@@ -1017,22 +830,12 @@ pub struct MemoryVersionItem {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(serde::Deserialize)]
-struct ListMemoryVersionsResponse {
-    versions: Vec<MemoryVersionItem>,
-}
-
 #[derive(Clone, serde::Deserialize, serde::Serialize, Debug, PartialEq)]
 pub struct AgentAttachmentItem {
     pub uid: String,
     pub name: String,
     pub access: String,
     pub instructions: String,
-}
-
-#[derive(serde::Deserialize)]
-struct ListMemoryStoreAgentsResponse {
-    agents: Vec<AgentAttachmentItem>,
 }
 
 #[derive(Clone, serde::Serialize, Debug, PartialEq)]
@@ -1638,18 +1441,6 @@ pub trait AIClient: 'static + Send + Sync {
     }
 }
 
-fn into_file_artifact_record(
-    artifact: warp_graphql::mutations::create_file_artifact_upload_target::FileArtifact,
-) -> FileArtifactRecord {
-    FileArtifactRecord {
-        artifact_uid: artifact.artifact_uid.into_inner(),
-        filepath: artifact.filepath,
-        description: artifact.description,
-        mime_type: artifact.mime_type,
-        size_bytes: artifact.size_bytes,
-    }
-}
-
 impl ServerApi {
     pub(crate) async fn send_agent_message_for_task(
         &self,
@@ -1660,28 +1451,6 @@ impl ServerApi {
             .post_public_api_response_for_task(task_id, "agent/messages", &request)
             .await?;
         let response = response.json::<SendAgentMessageResponse>().await?;
-        Ok(response)
-    }
-
-    pub(crate) async fn list_agent_messages_for_task(
-        &self,
-        task_id: &AmbientAgentTaskId,
-        run_id: &str,
-        request: ListAgentMessagesRequest,
-    ) -> anyhow::Result<Vec<AgentMessageHeader>, anyhow::Error> {
-        let mut params = vec![format!("limit={}", request.limit)];
-        if request.unread_only {
-            params.push("unread=true".to_string());
-        }
-        if let Some(since) = request.since {
-            params.push(format!("since={}", urlencoding::encode(&since)));
-        }
-
-        let path = format!("agent/messages/{run_id}?{}", params.join("&"));
-        let response = self
-            .get_public_api_response_for_task(task_id, &path)
-            .await?;
-        let response = response.json::<Vec<AgentMessageHeader>>().await?;
         Ok(response)
     }
 
@@ -1714,34 +1483,6 @@ impl ServerApi {
         let response = response.json::<ReadAgentMessageResponse>().await?;
         Ok(response)
     }
-}
-
-/// Convert a cynic `FileArtifactUploadField` into the shared [`UploadField`]
-/// domain type. Unknown variants bubble as an error rather than being silently
-/// dropped, because a server-provided field we can't represent will almost certainly
-/// cause the upload to fail.
-fn convert_upload_field(
-    field: warp_graphql::mutations::create_file_artifact_upload_target::FileArtifactUploadField,
-) -> anyhow::Result<UploadField> {
-    use warp_graphql::mutations::create_file_artifact_upload_target::FileArtifactUploadFieldValue;
-
-    let value = match field.value {
-        FileArtifactUploadFieldValue::StaticUploadFieldValue(v) => {
-            UploadFieldValue::Static { value: v.value }
-        }
-        FileArtifactUploadFieldValue::ContentCRC32CFieldValue(_) => UploadFieldValue::ContentCrc32C,
-        FileArtifactUploadFieldValue::ContentDataFieldValue(_) => UploadFieldValue::ContentData,
-        FileArtifactUploadFieldValue::Unknown => {
-            return Err(anyhow!(
-                "Unknown UploadFieldValue variant for field '{}'; update client GraphQL types",
-                field.name
-            ));
-        }
-    };
-    Ok(UploadField {
-        name: field.name,
-        value,
-    })
 }
 
 impl TryFrom<warp_graphql::queries::get_feature_model_choices::FeatureModelChoice>
@@ -2013,23 +1754,6 @@ fn convert_harness(harness: warp_graphql::ai::AgentHarness) -> AIAgentHarness {
             );
             AIAgentHarness::Unknown
         }
-    }
-}
-
-fn convert_block_snapshot_format(
-    format: warp_graphql::ai::SerializedBlockFormat,
-) -> AIAgentSerializedBlockFormat {
-    match format {
-        warp_graphql::ai::SerializedBlockFormat::JsonV1 => AIAgentSerializedBlockFormat::JsonV1,
-    }
-}
-
-fn convert_conversation_format(
-    format: warp_graphql::ai::AIConversationFormat,
-) -> AIAgentConversationFormat {
-    AIAgentConversationFormat {
-        has_task_list: format.has_task_list,
-        block_snapshot: format.block_snapshot.map(convert_block_snapshot_format),
     }
 }
 

@@ -15,10 +15,6 @@ pub struct WarpDriveAIFactCollection {
 }
 
 impl WarpDriveAIFactCollection {
-    pub fn new(id: ClientId) -> Self {
-        Self { id }
-    }
-
     pub fn id(&self) -> ClientId {
         self.id
     }

@@ -4,10 +4,7 @@ use warpui::{AppContext, EntityId, ModelHandle, SingletonEntity};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIAgentHarness, ServerAIConversationMetadata};
 use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::ambient_agents::{
-    AmbientAgentTask, AmbientAgentTaskId, AmbientConversationStatus,
-    conversation_output_status_from_conversation,
-};
+use crate::ai::ambient_agents::{AmbientAgentTask, AmbientAgentTaskId};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::{Owner, ServerGuestSubject};
@@ -72,11 +69,7 @@ pub(in crate::terminal::view) enum CloudConversationContinuationError {
     UnknownConversationAccess,
 }
 
-impl CloudConversationContinuationError {
-    pub(in crate::terminal::view) fn should_fallback_to_tombstone(self) -> bool {
-        !matches!(self, Self::ActiveTaskExecution)
-    }
-}
+impl CloudConversationContinuationError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ConversationAccess {
@@ -357,20 +350,6 @@ fn task_harness(task: &AmbientAgentTask) -> AIAgentHarness {
         Harness::Codex => AIAgentHarness::Codex,
         Harness::OpenCode | Harness::Unknown => AIAgentHarness::Unknown,
     }
-}
-
-pub(in crate::terminal::view) fn conversation_failed_before_task_creation(
-    terminal_view_id: EntityId,
-    history_model: &BlocklistAIHistoryModel,
-) -> bool {
-    if history_model.is_terminal_surface_conversation_transcript_viewer(terminal_view_id) {
-        return false;
-    }
-    history_model
-        .all_live_conversations_for_terminal_surface(terminal_view_id)
-        .next()
-        .and_then(conversation_output_status_from_conversation)
-        .is_some_and(|status| matches!(status, AmbientConversationStatus::Error { .. }))
 }
 
 fn local_conversation_id_for_local_continuation(

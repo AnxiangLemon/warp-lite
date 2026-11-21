@@ -19,7 +19,6 @@ use warpui::elements::{
     MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement, SavePosition, Shrinkable,
     Stack, Text,
 };
-use warpui::keymap::EditableBinding;
 use warpui::presenter::ChildView;
 use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
@@ -60,7 +59,7 @@ pub use crate::util::openable_file_type::{is_jupyter_notebook_file, is_markdown_
 use crate::view_components::{MarkdownToggleEvent, MarkdownToggleView};
 use crate::workflows::{WorkflowSource, WorkflowType};
 use crate::workspace::ActiveSession;
-use crate::{cmd_or_ctrl_shift, safe_warn, send_telemetry_from_ctx};
+use crate::{safe_warn, send_telemetry_from_ctx};
 
 /// Display mode for markdown files shown via the header segmented control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,26 +194,6 @@ impl FileState {
     fn display_name(&self) -> Option<String> {
         self.source().map(|src| src.display_name())
     }
-}
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_editable_bindings([
-        EditableBinding::new(
-            "notebookview:focus_terminal_input",
-            "Focus Terminal Input from File",
-            FileNotebookAction::FocusTerminalInput,
-        )
-        .with_context_predicate(id!("FileNotebookView"))
-        .with_key_binding(cmd_or_ctrl_shift("l")),
-        EditableBinding::new(
-            "notebookview:reload_file",
-            "Reload file",
-            FileNotebookAction::ReloadFile,
-        )
-        .with_context_predicate(id!("FileNotebookView")),
-    ])
 }
 
 impl FileNotebookView {

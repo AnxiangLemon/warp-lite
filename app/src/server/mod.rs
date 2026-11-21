@@ -15,8 +15,6 @@ pub mod telemetry;
 pub(crate) mod telemetry_ext;
 pub mod voice_transcriber;
 
-pub use warp_core::operating_system_info::OperatingSystemInfo;
-
 #[derive(Debug, thiserror::Error)]
 #[error("Cloud services are not included in this build")]
 pub(crate) struct CloudServicesUnavailable;

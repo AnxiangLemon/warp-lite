@@ -15,14 +15,11 @@ use super::AmbientAgentProgressUIState;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::extract_user_query_mode;
 use crate::ai::ambient_agents::github_auth_notifier::{GitHubAuthEvent, GitHubAuthNotifier};
-use crate::ai::ambient_agents::spawn::{
-    AmbientAgentEvent, monitor_spawned_task, spawn_task, submit_run_followup,
-};
+use crate::ai::ambient_agents::spawn::{AmbientAgentEvent, spawn_task, submit_run_followup};
 use crate::ai::ambient_agents::task::{HarnessAuthSecretsConfig, HarnessConfig};
 use crate::ai::ambient_agents::telemetry::CloudAgentTelemetryEvent;
 use crate::ai::ambient_agents::{AgentSource, AmbientAgentTaskId};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::ai::blocklist::handoff::{HandoffCommitFailure, HandoffCreated, handoff_dispatch_error};
 use crate::ai::cloud_environments::CloudAmbientAgentEnvironment;
 use crate::ai::execution_profiles::{
     CloudAgentComputerUseState, resolve_cloud_agent_computer_use_state,
@@ -260,28 +257,12 @@ impl AmbientAgentViewModel {
         self.request.as_ref()
     }
 
-    /// The terminal view this model belongs to. Used by the handoff open path
-    /// to seed the source conversation's selected model onto this pane.
-    ///
-    /// Only the local→cloud handoff callers use this, and they are gated to
-    /// non-wasm targets; gate the getter the same way so it isn't flagged as
-    /// dead code on the wasm build.
-    pub(crate) fn terminal_view_id(&self) -> EntityId {
-        self.terminal_view_id
-    }
-
     pub fn setup_command_state(&self) -> &SetupCommandState {
         &self.setup_commands_state
     }
 
     pub fn setup_command_state_mut(&mut self) -> &mut SetupCommandState {
         &mut self.setup_commands_state
-    }
-
-    pub(super) fn start_new_setup_command_group(&mut self, ctx: &mut ModelContext<Self>) {
-        self.setup_commands_state.start_new_group();
-        self.harness_command_started = false;
-        ctx.emit(AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility);
     }
 
     pub(super) fn finish_setup_command_group(
@@ -306,25 +287,6 @@ impl AmbientAgentViewModel {
                 .set_should_expand(group_id, is_visible);
             ctx.emit(AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility);
         }
-    }
-
-    pub(super) fn set_setup_command_visibility(
-        &mut self,
-        is_visible: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let group_id = self.setup_commands_state.current_group_id();
-        self.set_setup_command_group_visibility(group_id, is_visible, ctx);
-    }
-
-    /// Tear down the active "Running setup commands…" chip in response to the
-    /// `CloudModeSetupPhaseEnded` shared-session marker. Idempotent: the inner
-    /// `finish_setup_command_group` no-ops when the group is not running, and
-    /// `set_setup_command_group_visibility(false)` no-ops when already collapsed.
-    pub(crate) fn tear_down_active_setup_command_group(&mut self, ctx: &mut ModelContext<Self>) {
-        let group_id = self.setup_commands_state.current_group_id();
-        self.finish_setup_command_group(group_id, ctx);
-        self.set_setup_command_group_visibility(group_id, false, ctx);
     }
 
     /// Handles CloudModel events to keep environment_id in sync.
@@ -481,153 +443,12 @@ impl AmbientAgentViewModel {
     /// True when this pane is a local-to-cloud handoff pane. Set when the handoff opens
     /// the pane and stays true through and past the spawn.
     pub(crate) fn is_local_to_cloud_handoff(&self) -> bool {
-        { self.local_to_cloud_handoff_state.is_some() }
-    }
-
-    pub(crate) fn begin_local_to_cloud_handoff(
-        &mut self,
-        request: SpawnAgentRequest,
-        cancel: oneshot::Sender<()>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let previous_harness = self.selected_harness();
-        self.local_to_cloud_handoff_state = Some(LocalToCloudHandoffState::Preparing { cancel });
-        self.request = Some(request);
-        self.source = None;
-        self.status = Status::WaitingForSession {
-            progress: AgentProgress::new(),
-            kind: SessionStartupKind::InitialRun,
-        };
-        self.start_progress_timer(ctx);
-        if self.selected_harness() != previous_harness {
-            ctx.emit(AmbientAgentViewModelEvent::HarnessSelected);
-        }
-        ctx.emit(AmbientAgentViewModelEvent::PendingHandoffChanged);
-        ctx.emit(AmbientAgentViewModelEvent::DispatchedAgent);
-    }
-    /// `HandoffInitiated.injection_path`. No-op when no handoff context is set.
-    pub(crate) fn monitor_created_handoff(
-        &mut self,
-        created: HandoffCreated,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match self.local_to_cloud_handoff_state.take() {
-            Some(LocalToCloudHandoffState::Preparing { .. }) => {
-                self.local_to_cloud_handoff_state = Some(LocalToCloudHandoffState::Monitoring);
-            }
-            Some(LocalToCloudHandoffState::Cancelled) => {
-                self.local_to_cloud_handoff_state = Some(LocalToCloudHandoffState::Finished);
-                Self::cancel_spawned_task(created.task_id, ctx);
-                return;
-            }
-            state => {
-                self.local_to_cloud_handoff_state = state;
-                return;
-            }
-        }
-        send_telemetry_from_ctx!(
-            CloudAgentTelemetryEvent::HandoffSnapshotPrepared {
-                derived_workspace_had_content: created.derived_workspace_had_content,
-            },
-            ctx
-        );
-        if created.snapshot_failed {
-            ctx.emit(AmbientAgentViewModelEvent::HandoffSnapshotUploadFailed {
-                error_message: "Workspace changes could not be uploaded; continuing without them."
-                    .to_owned(),
-            });
-        }
-        self.request = Some(created.request);
-        self.source = None;
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let stream = monitor_spawned_task(
-            created.task_id,
-            created.run_id,
-            created.at_capacity,
-            ai_client,
-            None,
-        );
-        ctx.spawn_stream_local(
-            stream,
-            |me, event_result, ctx| me.handle_ambient_agent_event_result(event_result, ctx),
-            |_me, _ctx| {},
-        );
-    }
-
-    pub(crate) fn handle_handoff_commit_failure(
-        &mut self,
-        failure: HandoffCommitFailure,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match self.local_to_cloud_handoff_state.take() {
-            Some(LocalToCloudHandoffState::Preparing { .. })
-                if !matches!(self.status, Status::Cancelled { .. }) =>
-            {
-                self.local_to_cloud_handoff_state = Some(LocalToCloudHandoffState::Finished);
-            }
-            state => {
-                self.local_to_cloud_handoff_state = state;
-                return;
-            }
-        }
-        let error = handoff_dispatch_error(&failure.issue);
-        send_telemetry_from_ctx!(CloudAgentTelemetryEvent::DispatchFailed { error }, ctx);
-        if let Some(derived_workspace_had_content) = failure.derived_workspace_had_content {
-            send_telemetry_from_ctx!(
-                CloudAgentTelemetryEvent::HandoffSnapshotPrepared {
-                    derived_workspace_had_content,
-                },
-                ctx
-            );
-        }
-        if failure.snapshot_failed {
-            ctx.emit(AmbientAgentViewModelEvent::HandoffSnapshotUploadFailed {
-                error_message: "Workspace changes could not be uploaded; continuing without them."
-                    .to_owned(),
-            });
-        }
-        self.request = failure.request;
-        match failure.issue {
-            CloudAgentStartupIssue::Blocked(CloudAgentStartupBlocker::GitHubAuthRequired {
-                message,
-                auth_url,
-            }) => self.handle_needs_github_auth(auth_url, message, ctx),
-            CloudAgentStartupIssue::Failed(CloudAgentStartupFailure::Capacity { message }) => {
-                self.handle_spawn_error(message, ctx);
-                ctx.emit(AmbientAgentViewModelEvent::ShowCloudAgentCapacityModal);
-            }
-            CloudAgentStartupIssue::Failed(CloudAgentStartupFailure::OutOfCredits { message }) => {
-                self.handle_spawn_error(message, ctx);
-                ctx.emit(AmbientAgentViewModelEvent::ShowAICreditModal);
-            }
-            CloudAgentStartupIssue::Failed(
-                CloudAgentStartupFailure::ServerOverloaded { message }
-                | CloudAgentStartupFailure::Other { message },
-            ) => self.handle_spawn_error(message, ctx),
-        }
+        self.local_to_cloud_handoff_state.is_some()
     }
 
     /// Whether the harness CLI has started running. Only meaningful for non-oz runs.
     pub(super) fn harness_command_started(&self) -> bool {
         self.harness_command_started
-    }
-
-    /// Marks the harness CLI as started and emits `HarnessCommandStarted`.
-    /// Idempotent: subsequent calls after the first are no-ops and do not re-emit.
-    pub(super) fn mark_harness_command_started(
-        &mut self,
-        block_id: BlockId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        debug_assert!(
-            self.harness != Harness::Oz,
-            "harness_command_started is only meaningful for non-oz runs"
-        );
-        if self.harness_command_started {
-            return;
-        }
-        self.harness_command_started = true;
-        ctx.emit(AmbientAgentViewModelEvent::HarnessCommandStarted { block_id });
     }
 
     /// Sets the selected environment ID.
@@ -666,12 +487,6 @@ impl AmbientAgentViewModel {
     /// Returns the task ID for the current cloud agent task, if one has been spawned.
     pub fn task_id(&self) -> Option<AmbientAgentTaskId> {
         self.task_id
-    }
-
-    pub(in crate::terminal::view) fn blocks_cloud_followups(&self) -> bool {
-        self.source
-            .as_ref()
-            .is_some_and(AgentSource::blocks_cloud_followups)
     }
 
     /// Whether or not this terminal session is in the setup state (first-time environment creation).

@@ -1,17 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use warp_multi_agent_api as api;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use super::history_model::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
-};
+use super::history_model::BlocklistAIHistoryModel;
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{
-    AIAgentExchangeId, AIAgentInput, AIAgentOutputMessageType, LifecycleEventType,
-    ReceivedMessageInput,
-};
+use crate::ai::agent::{AIAgentInput, LifecycleEventType, ReceivedMessageInput};
 
 const MAX_RETRY_ATTEMPTS: i32 = 3;
 const MAX_PENDING_LIFECYCLE_EVENTS_PER_TARGET: usize = 200;
@@ -77,116 +72,11 @@ pub struct OrchestrationEventService {
 }
 
 impl OrchestrationEventService {
-    pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        ctx.subscribe_to_model(&history_model, move |me, _, event, ctx| {
-            me.handle_history_event(event, ctx);
-        });
-        Self::new_without_subscriptions()
-    }
-
     fn new_without_subscriptions() -> Self {
         Self {
             pending_events: HashMap::new(),
             awaiting_server_echo_events: HashMap::new(),
             conversation_statuses: HashMap::new(),
-        }
-    }
-
-    pub fn handle_history_event(
-        &mut self,
-        event: &BlocklistAIHistoryEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match event {
-            BlocklistAIHistoryEvent::UpdatedConversationStatus {
-                conversation_id,
-                update,
-                ..
-            } => {
-                let is_restored = matches!(update, ConversationStatusUpdate::Restored);
-                self.on_conversation_status_updated(*conversation_id, is_restored, ctx)
-            }
-            BlocklistAIHistoryEvent::UpdatedStreamingExchange {
-                conversation_id,
-                exchange_id,
-                ..
-            } => self.confirm_delivery_from_exchange(*conversation_id, *exchange_id, ctx),
-            BlocklistAIHistoryEvent::StartedNewConversation {
-                new_conversation_id,
-                ..
-            } => self.sync_conversation_status(*new_conversation_id, ctx),
-            BlocklistAIHistoryEvent::RestoredConversations {
-                conversation_ids, ..
-            } => {
-                for conversation_id in conversation_ids {
-                    self.sync_conversation_status(*conversation_id, ctx);
-                }
-            }
-            BlocklistAIHistoryEvent::RemoveConversation {
-                conversation_id, ..
-            }
-            | BlocklistAIHistoryEvent::DeletedConversation {
-                conversation_id, ..
-            } => {
-                self.pending_events.remove(conversation_id);
-                self.awaiting_server_echo_events.remove(conversation_id);
-                self.conversation_statuses.remove(conversation_id);
-            }
-            _ => {}
-        }
-    }
-
-    fn sync_conversation_status(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &ModelContext<Self>,
-    ) {
-        let Some(conversation) =
-            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
-        else {
-            self.conversation_statuses.remove(&conversation_id);
-            return;
-        };
-        self.conversation_statuses
-            .insert(conversation_id, conversation.status().clone());
-    }
-
-    fn on_conversation_status_updated(
-        &mut self,
-        conversation_id: AIConversationId,
-        is_restored: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let current_status = {
-            let Some(conversation) =
-                BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
-            else {
-                self.conversation_statuses.remove(&conversation_id);
-                return;
-            };
-            conversation.status().clone()
-        };
-
-        self.conversation_statuses
-            .insert(conversation_id, current_status.clone());
-        let has_pending = self
-            .pending_events
-            .get(&conversation_id)
-            .is_some_and(|events| !events.is_empty());
-        // Re-fire EventsReady whenever the conversation reaches a status
-        // that `conversation_ready_for_pending_events` would accept, so
-        // events queued while the stream was in flight drain as soon as
-        // the stream finishes — either to `Success` or to
-        // `WaitingForEvents` via a `wait_for_events` yield.
-        if !is_restored
-            && matches!(
-                &current_status,
-                ConversationStatus::Success | ConversationStatus::WaitingForEvents
-            )
-            && has_pending
-        {
-            ctx.emit(OrchestrationEventServiceEvent::EventsReady { conversation_id });
         }
     }
 
@@ -237,12 +127,6 @@ impl OrchestrationEventService {
             }
         }
         ctx.emit(OrchestrationEventServiceEvent::EventsReady { conversation_id });
-    }
-
-    pub fn has_pending_events(&self, conversation_id: AIConversationId) -> bool {
-        self.pending_events
-            .get(&conversation_id)
-            .is_some_and(|events| !events.is_empty())
     }
 
     /// Drain and return all pending events for a conversation.
@@ -354,129 +238,6 @@ impl OrchestrationEventService {
             *queue = combined;
 
             ctx.emit(OrchestrationEventServiceEvent::EventsReady { conversation_id });
-        }
-    }
-
-    /// Scans the exchange output for orchestration IDs echoed back by the
-    /// server, then clears matching entries from awaiting_server_echo_events.
-    fn confirm_delivery_from_exchange(
-        &mut self,
-        conversation_id: AIConversationId,
-        exchange_id: AIAgentExchangeId,
-        ctx: &ModelContext<Self>,
-    ) {
-        if !self
-            .awaiting_server_echo_events
-            .contains_key(&conversation_id)
-        {
-            return;
-        }
-
-        let Some(conversation) =
-            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
-        else {
-            return;
-        };
-        let Some(exchange) = conversation.exchange_with_id(exchange_id) else {
-            return;
-        };
-
-        let mut echoed_message_ids = Vec::new();
-        let mut echoed_lifecycle_event_ids = Vec::new();
-        if let Some(output) = exchange.output_status.output() {
-            for msg in &output.get().messages {
-                match &msg.message {
-                    AIAgentOutputMessageType::MessagesReceivedFromAgents { messages } => {
-                        for received in messages {
-                            if !received.message_id.is_empty() {
-                                echoed_message_ids.push(received.message_id.clone());
-                            }
-                        }
-                    }
-                    AIAgentOutputMessageType::EventsFromAgents { event_ids } => {
-                        for id in event_ids {
-                            if !id.is_empty() {
-                                echoed_lifecycle_event_ids.push(id.clone());
-                            }
-                        }
-                    }
-                    AIAgentOutputMessageType::Text(_)
-                    | AIAgentOutputMessageType::Reasoning { .. }
-                    | AIAgentOutputMessageType::Summarization { .. }
-                    | AIAgentOutputMessageType::Subagent(_)
-                    | AIAgentOutputMessageType::Action(_)
-                    | AIAgentOutputMessageType::TodoOperation(_)
-                    | AIAgentOutputMessageType::WebSearch(_)
-                    | AIAgentOutputMessageType::WebFetch(_)
-                    | AIAgentOutputMessageType::CommentsAddressed { .. }
-                    | AIAgentOutputMessageType::DebugOutput { .. }
-                    | AIAgentOutputMessageType::ArtifactCreated(_)
-                    | AIAgentOutputMessageType::SkillInvoked(_) => {}
-                }
-            }
-        }
-
-        if !echoed_message_ids.is_empty() || !echoed_lifecycle_event_ids.is_empty() {
-            self.acknowledge_delivery_from_server_echo(
-                conversation_id,
-                &echoed_message_ids,
-                &echoed_lifecycle_event_ids,
-            );
-        }
-    }
-
-    /// Clears awaiting_server_echo_events entries that match the given IDs.
-    fn acknowledge_delivery_from_server_echo(
-        &mut self,
-        conversation_id: AIConversationId,
-        echoed_message_ids: &[String],
-        echoed_lifecycle_event_ids: &[String],
-    ) {
-        if echoed_message_ids.is_empty() && echoed_lifecycle_event_ids.is_empty() {
-            return;
-        }
-
-        let echoed_message_ids: HashSet<&str> =
-            echoed_message_ids.iter().map(String::as_str).collect();
-        let echoed_lifecycle_event_ids: HashSet<&str> = echoed_lifecycle_event_ids
-            .iter()
-            .map(String::as_str)
-            .collect();
-        let should_remove_entry = {
-            let Some(awaiting_events) = self.awaiting_server_echo_events.get_mut(&conversation_id)
-            else {
-                return;
-            };
-
-            awaiting_events.retain(|pending_event| {
-                let was_echoed = did_event_round_trip_through_server(
-                    pending_event,
-                    &echoed_message_ids,
-                    &echoed_lifecycle_event_ids,
-                );
-                !was_echoed
-            });
-
-            awaiting_events.is_empty()
-        };
-
-        if should_remove_entry {
-            self.awaiting_server_echo_events.remove(&conversation_id);
-        }
-    }
-}
-
-fn did_event_round_trip_through_server(
-    pending_event: &PendingEvent,
-    echoed_message_ids: &HashSet<&str>,
-    echoed_lifecycle_event_ids: &HashSet<&str>,
-) -> bool {
-    match &pending_event.detail {
-        PendingEventDetail::Message { message_id, .. } => {
-            echoed_message_ids.contains(message_id.as_str())
-        }
-        PendingEventDetail::Lifecycle { event } => {
-            echoed_lifecycle_event_ids.contains(event.event_id.as_str())
         }
     }
 }

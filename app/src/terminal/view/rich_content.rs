@@ -286,8 +286,8 @@ impl TerminalView {
         position: RichContentInsertionPosition,
         ctx: &mut ViewContext<Self>,
     ) {
-        let (agent_view_conversation_id, should_hide) = { { (None, false) } };
-        let is_agent_transcript_user_query = { { false } };
+        let (agent_view_conversation_id, should_hide) = { (None, false) };
+        let is_agent_transcript_user_query = { false };
         let item = RichContentItem::new_with_agent_transcript_user_query(
             content_type,
             handle.id(),

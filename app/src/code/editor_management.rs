@@ -1,18 +1,15 @@
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 
 use ai::skills::SkillReference;
 use serde::{Deserialize, Serialize};
 use warp_util::path::LineAndColumnArg;
-use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, ViewHandle, WindowId};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, ViewHandle, WindowId};
 
 use super::buffer_location::LocalOrRemotePath;
-use super::view::CodeView;
 use crate::ai::agent::AIAgentActionId;
 use crate::ai::skills::SkillOpenOrigin;
 use crate::code_review::code_review_view::CodeReviewView;
-use crate::pane_group::{PaneGroup, PaneId};
 use crate::workspace::PaneViewLocator;
 
 pub struct CodeEditorSummary<'a> {
@@ -39,43 +36,6 @@ pub struct CodeEditorStatus {
 impl CodeEditorStatus {
     pub fn new(unsaved_changes: bool) -> Self {
         Self { unsaved_changes }
-    }
-
-    /// Fetches all code editors open in the App.
-    pub fn all_editors(app: &AppContext) -> impl Iterator<Item = Self> + '_ {
-        app.window_ids()
-            .flat_map(move |window_id| Self::editors_in_window(window_id, app))
-    }
-
-    /// Fetches all code editors in a given window.
-    pub fn editors_in_window(
-        window_id: WindowId,
-        app: &AppContext,
-    ) -> impl Iterator<Item = Self> + '_ {
-        app.views_of_type::<CodeView>(window_id)
-            .into_iter()
-            .flat_map(move |editors| {
-                editors
-                    .into_iter()
-                    .map(move |editor| Self::editor_status(&editor, app))
-            })
-    }
-
-    /// Fetches all code editors in a given tab.
-    pub fn editors_in_tab<'a>(
-        tab: &ViewHandle<PaneGroup>,
-        app: &'a AppContext,
-    ) -> impl Iterator<Item = Self> + 'a + use<'a> {
-        {
-            let _ = (tab, app);
-            std::iter::empty()
-        }
-    }
-
-    pub fn editor_status(editor: &ViewHandle<CodeView>, app: &AppContext) -> Self {
-        editor.read(app, |editor_view, ctx| Self {
-            unsaved_changes: editor_view.contains_unsaved_changes(ctx),
-        })
     }
 
     pub fn status_for_code_review(review: &ViewHandle<CodeReviewView>, app: &AppContext) -> Self {
@@ -280,49 +240,6 @@ pub struct CodeManager {
 }
 
 impl CodeManager {
-    /// Register a new pane in the code manager.
-    pub fn register_pane(
-        &mut self,
-        pane_group_id: EntityId,
-        window_id: WindowId,
-        pane_id: PaneId,
-        source: CodeSource,
-    ) {
-        let entry = self.source_to_pane_data.entry(source.omit_line_col());
-        if let Entry::Vacant(entry) = entry {
-            entry.insert(CodePaneData {
-                window_id,
-                locator: PaneViewLocator {
-                    pane_group_id,
-                    pane_id,
-                },
-            });
-        } else {
-            log::warn!("Ignoring duplicate code pane registration");
-        }
-    }
-
-    /// De-register an open code pane when it's removed from a pane group.
-    pub fn deregister_pane(&mut self, source: &CodeSource) {
-        self.source_to_pane_data.remove(&source.omit_line_col());
-    }
-
-    /// Returns the locator for a code pane that already has the given `LocalOrRemotePath`
-    /// open in the given pane group. Works for both local and remote files.
-    pub fn get_locator_for_location_in_tab(
-        &self,
-        pane_group_id: EntityId,
-        location: &LocalOrRemotePath,
-    ) -> Option<PaneViewLocator> {
-        self.source_to_pane_data
-            .iter()
-            .find(|(source, data)| {
-                data.locator.pane_group_id == pane_group_id
-                    && source.location().as_ref() == Some(location)
-            })
-            .map(|(_, data)| data.locator)
-    }
-
     // Allow dead_code here for wasm compilation
     #[allow(dead_code)]
     pub fn complete_pending_diffs(&mut self, source: CodeSource, ctx: &mut ModelContext<Self>) {

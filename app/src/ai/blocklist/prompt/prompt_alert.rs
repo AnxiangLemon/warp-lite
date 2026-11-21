@@ -232,10 +232,6 @@ impl PromptAlertView {
         &self.state
     }
 
-    pub fn does_alert_block_ai_requests(app: &AppContext) -> bool {
-        does_alert_block_ai_requests(&Self::determine_state(app))
-    }
-
     fn primary_text(
         &self,
         state: &PromptAlertState,

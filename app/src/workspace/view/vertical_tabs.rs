@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use languages::language_by_local_filename;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
@@ -45,7 +44,6 @@ use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::code::editor::{add_color, remove_color};
 use crate::code::icon_from_file_path;
 use crate::context_chips::display_chip::GitLineChanges;
-use crate::context_chips::github_pr_display_text_from_url;
 use crate::drive::DriveObjectType;
 use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::editor::EditorView;
@@ -3565,7 +3563,7 @@ enum TypedPane<'a> {
 
 impl TypedPane<'_> {
     fn is_code(&self) -> bool {
-        { false }
+        false
     }
 
     fn summary_pane_kind(&self, title: &str, app: &AppContext) -> SummaryPaneKind {
@@ -4020,28 +4018,7 @@ fn terminal_pane_search_text_fragments(
             .to_string()
         });
 
-    { vec![primary_text, working_directory] }
-}
-
-fn terminal_search_text_fragments(
-    primary_text: String,
-    working_directory: String,
-    git_branch: Option<String>,
-    kind_badge_label: String,
-    pull_request_label: Option<String>,
-    diff_stats: Option<GitLineChanges>,
-) -> Vec<String> {
-    let mut fragments = vec![primary_text, working_directory, kind_badge_label];
-    if let Some(git_branch) = git_branch.filter(|branch| !branch.trim().is_empty()) {
-        fragments.push(git_branch);
-    }
-    if let Some(pull_request_label) = pull_request_label.filter(|label| !label.trim().is_empty()) {
-        fragments.push(pull_request_label);
-    }
-    if let Some(diff_stats) = diff_stats {
-        fragments.push(vtab_diff_stats_text(&diff_stats));
-    }
-    fragments
+    vec![primary_text, working_directory]
 }
 
 fn terminal_primary_line_data(
@@ -4157,12 +4134,6 @@ fn terminal_agent_text(terminal_view: &TerminalView, app: &AppContext) -> Termin
         let _ = (terminal_view, app);
         TerminalAgentText::default()
     }
-}
-
-fn terminal_pull_request_badge_label(pull_request_url: &str) -> String {
-    github_pr_display_text_from_url(pull_request_url)
-        .map(|label| label.strip_prefix("PR ").unwrap_or(&label).to_string())
-        .unwrap_or_else(|| pull_request_url.to_string())
 }
 
 fn vtab_diff_stats_tokens(line_changes: &GitLineChanges) -> Vec<String> {
@@ -5199,43 +5170,6 @@ fn render_terminal_primary_line(
             wrap_with_error_indicator(title_el)
         }
     }
-}
-
-fn render_terminal_diff_stats_badge(
-    git_line_changes: &GitLineChanges,
-    pane_group_id: EntityId,
-    pane_id: PaneId,
-    entrypoint: VerticalTabsChipEntrypoint,
-    mouse_state: MouseStateHandle,
-    appearance: &Appearance,
-) -> Box<dyn Element> {
-    let theme = appearance.theme();
-
-    Hoverable::new(mouse_state, move |state| {
-        let bg = if state.is_hovered() {
-            internal_colors::fg_overlay_2(theme)
-        } else {
-            internal_colors::fg_overlay_1(theme)
-        };
-        render_badge_container(
-            render_vtab_diff_stats_content(git_line_changes, appearance),
-            bg,
-        )
-    })
-    .on_click(move |ctx, app, _| {
-        send_telemetry_from_app_ctx!(
-            VerticalTabsTelemetryEvent::DiffStatsChipClicked { entrypoint },
-            app
-        );
-        let locator = PaneViewLocator {
-            pane_group_id,
-            pane_id,
-        };
-        ctx.dispatch_typed_action(WorkspaceAction::FocusPane(locator));
-        ctx.dispatch_typed_action(WorkspaceAction::OpenCodeReviewPanel(locator));
-    })
-    .with_cursor(Cursor::PointingHand)
-    .finish()
 }
 
 fn render_terminal_pull_request_badge(
@@ -6635,11 +6569,6 @@ fn render_warp_drive_object_detail_section(
     Container::new(section.finish())
         .with_padding(Padding::uniform(DETAIL_SIDECAR_SECTION_PADDING))
         .finish()
-}
-
-fn code_detail_kind_label(file_name: &str) -> Option<String> {
-    language_by_local_filename(Path::new(file_name))
-        .map(|language| language.display_name().to_string())
 }
 
 fn typed_pane_warp_drive_object_type(typed: &TypedPane<'_>) -> Option<DriveObjectType> {

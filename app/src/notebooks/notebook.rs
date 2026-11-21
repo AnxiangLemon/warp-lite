@@ -20,7 +20,6 @@ use warpui::elements::{
     EventHandler, Flex, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
     SavePosition, Shrinkable, Stack,
 };
-use warpui::keymap::{EditableBinding, FixedBinding};
 use warpui::presenter::ChildView;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
@@ -84,12 +83,11 @@ use crate::settings::{
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
 use crate::throttle::throttle;
 use crate::ui_components::icons::{self, Icon};
-use crate::util::bindings::{self, CustomAction};
 use crate::view_components::{DismissibleToast, ToastType};
 use crate::workflows::{WorkflowSource, WorkflowType};
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{cmd_or_ctrl_shift, safe_info, send_telemetry_from_ctx};
+use crate::{safe_info, send_telemetry_from_ctx};
 
 mod details_bar;
 
@@ -123,65 +121,6 @@ lazy_static! {
     // This is used to replace any backslash followed by a punctuation character with just the punctuation character.
     static ref ESCAPE_PUNCTUATION_REGEX: Regex =
         Regex::new(r"\\([[:punct:]])").expect("Escape punctuation regex should be valid");
-}
-
-pub fn init(app: &mut AppContext) {
-    use warpui::keymap::macros::*;
-
-    app.register_editable_bindings([
-        EditableBinding::new(
-            "notebookview:increase_font_size",
-            "Increase notebook font size",
-            NotebookAction::IncreaseFontSize,
-        )
-        .with_context_predicate(id!("NotebookView") & id!("NotMatchNotebookToMonospaceSize"))
-        .with_group(bindings::BindingGroup::Settings.as_str())
-        .with_key_binding("cmdorctrl-="),
-        EditableBinding::new(
-            "notebookview:decrease_font_size",
-            "Decrease notebook font size",
-            NotebookAction::DecreaseFontSize,
-        )
-        .with_context_predicate(id!("NotebookView") & id!("NotMatchNotebookToMonospaceSize"))
-        .with_group(bindings::BindingGroup::Settings.as_str())
-        .with_key_binding("cmdorctrl--"),
-        EditableBinding::new(
-            "notebookview:reset_font_size",
-            "Reset notebook font size",
-            NotebookAction::ResetFontSize,
-        )
-        .with_context_predicate(id!("NotebookView") & id!("NotMatchNotebookToMonospaceSize"))
-        .with_group(bindings::BindingGroup::Settings.as_str())
-        .with_custom_action(CustomAction::ResetFontSize),
-        EditableBinding::new(
-            "notebookview:focus_terminal_input",
-            "Focus Terminal Input from Notebook",
-            NotebookAction::FocusTerminalInput,
-        )
-        .with_context_predicate(id!("NotebookView"))
-        .with_key_binding(cmd_or_ctrl_shift("l")),
-    ]);
-    app.register_fixed_bindings([
-        FixedBinding::new(
-            "alt-enter",
-            NotebookAction::ToggleMode,
-            id!("NotebookView") & id!("NotebookIsEditable"),
-        ),
-        FixedBinding::custom(
-            CustomAction::IncreaseFontSize,
-            NotebookAction::IncreaseFontSize,
-            "Increase font size",
-            id!("NotebookView") & id!("NotMatchNotebookToMonospaceSize"),
-        )
-        .with_group(bindings::BindingGroup::Settings.as_str()),
-        FixedBinding::custom(
-            CustomAction::DecreaseFontSize,
-            NotebookAction::DecreaseFontSize,
-            "Decrease font size",
-            id!("NotebookView") & id!("NotMatchNotebookToMonospaceSize"),
-        )
-        .with_group(bindings::BindingGroup::Settings.as_str()),
-    ]);
 }
 
 struct NotebookUpdateRequestDebounceArg {}

@@ -10,8 +10,6 @@
 //! [`warp_core::paths::state_dir()`].  Otherwise, profiles will be written
 //! to the current working directory.
 
-use cfg_if::cfg_if;
-
 /// Initializes the profiling subsystem.
 pub fn init() {}
 

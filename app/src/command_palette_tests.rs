@@ -61,31 +61,3 @@ fn lite_palette_filters_unnamed_settings_and_feature_groups() {
     workflow.group = Some(BindingGroup::Workflow);
     assert!(!is_lite_binding(&workflow));
 }
-
-#[test]
-fn lite_terminal_does_not_register_removed_service_shortcuts() {
-    warpui::App::test((), |mut app| async move {
-        crate::test_util::terminal::initialize_app_for_terminal_view(&mut app);
-        app.update(crate::terminal::view::init);
-        app.update(crate::terminal::input::init);
-        app.read(|ctx| {
-            let names: Vec<_> = ctx
-                .get_key_bindings()
-                .map(|binding| binding.name.to_owned())
-                .collect();
-            assert!(names.iter().any(|name| name == "terminal:find"));
-            for removed in [
-                "terminal:jump_to_latest_agent_message",
-                "terminal:toggle_teams_modal",
-                "terminal:load_agent_mode_conversation",
-                "terminal:open_share_block_modal",
-                "input:insert_network_logging_workflow",
-            ] {
-                assert!(
-                    !names.iter().any(|name| name == removed),
-                    "registered removed action: {removed}"
-                );
-            }
-        });
-    });
-}

@@ -11,7 +11,6 @@ use super::{
     DetachType, PaneConfiguration, PaneContent, PaneId, PaneStackEvent, PaneView, ShareableLink,
     ShareableLinkError, TerminalPaneId,
 };
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::app_state::{LeafContents, TerminalPaneSnapshot};
 use crate::code::buffer_location::LocalOrRemotePath;
 use crate::pane_group::Event::OpenConversationHistory;
@@ -252,14 +251,6 @@ impl PaneContent for TerminalPane {
     fn is_pane_being_dragged(&self, ctx: &AppContext) -> bool {
         self.view.as_ref(ctx).is_being_dragged()
     }
-}
-
-#[derive(Clone, Copy)]
-struct AgentConversationActionState {
-    owner_terminal_view_id: EntityId,
-    task_id: Option<AmbientAgentTaskId>,
-    is_in_progress: bool,
-    is_cloud_cancel_candidate: bool,
 }
 
 /// Attaches a terminal view to the pane group by subscribing to its events

@@ -115,11 +115,6 @@ pub use icon::icon_from_file_path;
 #[path = "view.rs"]
 pub mod view;
 
-pub fn init(app: &mut AppContext) {
-    self::view::init(app);
-    self::find_references_view::init(app);
-}
-
 /// The diff that results from editing a file.
 #[derive(Debug, Default, Clone)]
 pub struct DiffResult {

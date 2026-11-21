@@ -68,28 +68,6 @@ pub struct CodebaseIndexSpeedbumpBannerState {
 }
 
 impl CodebaseIndexSpeedbumpBannerState {
-    pub fn new(id: InlineBannerId, repo_path: PathBuf) -> Self {
-        Self {
-            id,
-            checkbox_mouse_state: Default::default(),
-            allow_button_mouse_state: Default::default(),
-            close_button_mouse_state: Default::default(),
-            view_status_button_mouse_state: Default::default(),
-            dont_show_again_mouse_state: Default::default(),
-            always_allow_checked: true,
-            visibility_state: VisibilityState::Speedbump,
-            repo_path,
-        }
-    }
-
-    pub fn toggle_always_allow_checked(&mut self) {
-        self.always_allow_checked = !self.always_allow_checked;
-    }
-
-    pub fn show_indexing_banner(&mut self) {
-        self.visibility_state = VisibilityState::Indexing;
-    }
-
     fn render_text_column(&self, appearance: &Appearance) -> Box<dyn Element> {
         let ui_builder = appearance.ui_builder();
         let theme = appearance.theme();

@@ -303,11 +303,11 @@ impl TerminalView {
         // returns `None`. Transcript viewers and shared sessions already show the simplified WASM
         // tab-bar `(i)` button via `should_show_conversation_details_panel`, so the pane header
         // must not add a second identical button on those pages.
-        let show_details_button = { { self.can_show_conversation_details_ui(app) } };
+        let show_details_button = { self.can_show_conversation_details_ui(app) };
         let button_element = if is_waiting_for_session {
             Some(self.render_ambient_agent_cancel_button(app))
         } else if show_details_button {
-            { Some(self.render_conversation_details_toggle_button(app)) }
+            Some(self.render_conversation_details_toggle_button(app))
         } else {
             None
         };
@@ -723,11 +723,6 @@ impl TerminalView {
         }
     }
 
-    fn is_in_cloud_agent_setup_phase(&self, ctx: &AppContext) -> bool {
-        let _ = ctx;
-        false
-    }
-
     /// Selected conversation status for chrome, or [`ConversationStatus::InProgress`] while the
     /// active block is long-running (terminal-derived; not mirrored in history events) or while
     /// a cloud-mode ambient agent is still in its environment-setup phase. For orchestrator
@@ -769,17 +764,6 @@ impl TerminalView {
         self.selected_conversation_for_user_facing_chrome(ctx)
             .map(|conversation| {
                 self.selected_conversation_display_title_for_chrome(conversation, is_ambient_agent)
-            })
-    }
-
-    /// Whether the selected conversation is a local orchestration child: it was spawned by a
-    /// parent orchestrator and is not executing on a remote worker. These runs are backed by a
-    /// server task (so they carry an ambient task id) but execute locally, so their agent icon
-    /// must use the local treatment rather than the cloud/ambient one.
-    pub(crate) fn selected_conversation_is_local_child(&self, ctx: &AppContext) -> bool {
-        self.selected_conversation_for_user_facing_chrome(ctx)
-            .is_some_and(|conversation| {
-                conversation.is_child_agent_conversation() && !conversation.is_remote_child()
             })
     }
 

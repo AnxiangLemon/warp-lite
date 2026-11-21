@@ -394,7 +394,7 @@ impl TemplatableMCPServerManager {
                         .map(|conn| Arc::new(Mutex::new(conn)))
                 });
 
-        let mut me = Self {
+        let me = Self {
             cloud_templatable_mcp_servers: Default::default(),
             server_states: Default::default(),
             active_servers: Default::default(),

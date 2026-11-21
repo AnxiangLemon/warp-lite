@@ -12,7 +12,6 @@ use crate::terminal::shared_session::SharedSessionScrollbackType;
 mod warpify_footer;
 
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
@@ -45,83 +44,6 @@ use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, KeystrokeSource, TooltipAlignment,
 };
-
-/// Small delay inserted between separate PTY writes to CLI agents.
-/// (Used both for the mode-switch prefix split and for the `DelayedEnter`
-/// submit strategy so each write is delivered as a distinct stdin read.)
-const CLI_AGENT_PTY_WRITE_DELAY: Duration = Duration::from_millis(50);
-
-/// Longer delay for agents (like Copilot) that need extra time after a
-/// bracketed paste before they will accept a submit keystroke.
-const CLI_AGENT_BRACKETED_PASTE_ENTER_DELAY: Duration = Duration::from_millis(300);
-
-/// Longer delay between clipboard image pastes (Ctrl+V) to CLI agents.
-/// The CLI agent needs time to read from the system clipboard before
-/// we overwrite it with the next image.
-const CLI_AGENT_IMAGE_PASTE_DELAY: Duration = Duration::from_millis(300);
-
-/// ASCII prefixes that CLI agents use to switch input modes (e.g. `!` for bash
-/// mode in Claude Code). When the rich input starts with one of these, the
-/// prefix byte is written to the PTY separately so the agent can process it
-/// before the rest of the command arrives.
-#[allow(clippy::byte_char_slices)]
-const CLI_AGENT_MODE_SWITCH_PREFIXES: &[u8] = &[b'!', b'&'];
-
-/// Bytes that simulate a "paste image from clipboard" keystroke for the
-/// foreground CLI agent. `0x16` is `Ctrl+V` (SYN); on Windows Claude Code
-/// listens for `Alt+V` (`ESC` + `'v'`) instead. Mirrored from the equivalent
-/// branch in `TerminalView::paste`.
-fn cli_agent_paste_keystroke_bytes() -> Vec<u8> {
-    if cfg!(windows) {
-        vec![0x1b, b'v']
-    } else {
-        vec![0x16]
-    }
-}
-
-/// How rich input delivers text + Enter to the CLI agent's PTY.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RichInputSubmitStrategy {
-    /// Send text bytes followed by `\r` in a single write.
-    /// Works for agents whose input layer processes the carriage return as
-    /// a submit even when it arrives in the same buffer as the preceding text.
-    Inline,
-    /// Wrap text in bracketed paste escape sequences, then send `\r` separately.
-    /// Required for agents like Codex whose paste-burst heuristics would
-    /// otherwise suppress a rapid Enter after a character stream.
-    BracketedPaste,
-    /// Send text first, then `\r` after a short delay.
-    /// For agents that don't respond to `\r` when it arrives in the same
-    /// buffer as the text and don't support bracketed paste reliably.
-    DelayedEnter,
-    /// Wrap text in bracketed paste (reliable buffer insertion), then send
-    /// `\r` after a delay. For agents like Copilot that need bracketed paste
-    /// for reliable text delivery but also need a separate delayed Enter.
-    BracketedPasteDelayedEnter,
-}
-
-/// Returns the strategy for submitting rich input text to a CLI agent's PTY.
-fn rich_input_submit_strategy(agent: CLIAgent) -> RichInputSubmitStrategy {
-    match agent {
-        CLIAgent::Codex => RichInputSubmitStrategy::BracketedPaste,
-        CLIAgent::OhMyPi => RichInputSubmitStrategy::BracketedPaste,
-        CLIAgent::Copilot => RichInputSubmitStrategy::BracketedPasteDelayedEnter,
-        CLIAgent::Claude
-        | CLIAgent::OpenCode
-        | CLIAgent::Gemini
-        | CLIAgent::Auggie
-        | CLIAgent::CursorCli => RichInputSubmitStrategy::DelayedEnter,
-        CLIAgent::Hermes => RichInputSubmitStrategy::BracketedPaste,
-        CLIAgent::Amp
-        | CLIAgent::Droid
-        | CLIAgent::Pi
-        | CLIAgent::Goose
-        | CLIAgent::Vibe
-        | CLIAgent::Antigravity
-        | CLIAgent::WarpTui
-        | CLIAgent::Unknown => RichInputSubmitStrategy::Inline,
-    }
-}
 
 static USE_AGENT_KEYSTROKE: LazyLock<Keystroke> =
     LazyLock::new(|| Keystroke::parse(cmd_or_ctrl_shift("enter")).expect("valid keystroke"));
@@ -337,28 +259,6 @@ impl UseAgentToolbar {
         CLIAgentSessionsModel::as_ref(app)
             .session(self.terminal_view_id)
             .map(|session| session.agent)
-    }
-
-    /// Activates the warpify footer. When active, the footer shows the
-    /// warpify view instead of the CLI agent or regular "Use agent" views.
-    pub(in crate::terminal) fn show_warpify(&mut self, ctx: &mut ViewContext<Self>) {
-        self.warpify_footer_view.update(ctx, |view, ctx| {
-            view.show(ctx);
-        });
-        ctx.notify();
-    }
-
-    /// Deactivates the warpify footer so it reverts to its default behavior.
-    pub(in crate::terminal) fn clear_warpify(&mut self, ctx: &mut ViewContext<Self>) {
-        self.warpify_footer_view.update(ctx, |view, ctx| {
-            view.clear(ctx);
-        });
-        ctx.notify();
-    }
-
-    /// Returns whether the warpify footer is currently active.
-    pub(in crate::terminal) fn is_warpify_active(&self, app: &AppContext) -> bool {
-        self.warpify_footer_view.as_ref(app).is_active()
     }
 }
 

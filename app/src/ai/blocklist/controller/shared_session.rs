@@ -10,7 +10,7 @@ use warp_errors::report_error;
 use warp_multi_agent_api::client_action::Action;
 use warp_multi_agent_api::message::Message;
 use warp_multi_agent_api::response_event::ClientActions;
-use warpui::{AppContext, ModelContext, SingletonEntity};
+use warpui::{ModelContext, SingletonEntity};
 
 use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput, SessionContext};
@@ -47,20 +47,6 @@ impl BlocklistAIController {
     pub fn set_should_suppress_existing_agent_conversation_replay(&mut self, value: bool) {
         self.shared_session_state
             .should_suppress_replayed_response_for_existing_conversation = value;
-    }
-
-    /// Returns the current conversation ID for the active shared session stream.
-    /// Returns None if there's no active shared session conversation.
-    pub(crate) fn get_current_shared_session_conversation_id(
-        &self,
-        app: &AppContext,
-    ) -> Option<AIConversationId> {
-        self.shared_session_state
-            .current_response_id
-            .as_ref()
-            .and_then(|response_id| {
-                BlocklistAIHistoryModel::as_ref(app).conversation_for_response_stream(response_id)
-            })
     }
 
     /// Handle a shared cancel control action and cancel the provided conversation
