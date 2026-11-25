@@ -18,7 +18,3 @@ impl warpui::Entity for CLIAgentSessionListener {
 }
 
 impl CLIAgentSessionListener {}
-
-#[cfg(test)]
-#[path = "mod_tests.rs"]
-mod tests;

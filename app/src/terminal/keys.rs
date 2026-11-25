@@ -50,26 +50,6 @@ impl TerminalKeybindings {
         }
     }
 
-    /// Display label for the keybinding to set input mode to agent mode
-    pub fn set_input_mode_agent_keybinding(&self) -> Option<String> {
-        self.set_input_mode_agent_keybinding.clone()
-    }
-
-    /// Display label for the keybinding to set input mode to terminal mode
-    pub fn set_input_mode_terminal_keybinding(&self) -> Option<String> {
-        self.set_input_mode_terminal_keybinding.clone()
-    }
-
-    /// Display label for the keybinding to set input mode to unlocked agent mode
-    pub fn set_input_mode_unlocked_agent_keybinding(&self) -> Option<String> {
-        self.set_input_mode_unlocked_agent_keybinding.clone()
-    }
-
-    /// Display label for the keybinding to set input mode to unlocked terminal mode
-    pub fn set_input_mode_unlocked_terminal_keybinding(&self) -> Option<String> {
-        self.set_input_mode_unlocked_terminal_keybinding.clone()
-    }
-
     fn handle_keybinding_change(
         &mut self,
         _: ModelHandle<KeybindingChangedNotifier>,
@@ -104,8 +84,3 @@ impl Entity for TerminalKeybindings {
 }
 
 impl SingletonEntity for TerminalKeybindings {}
-
-/// The keybinding label to display for a [`CustomAction`].
-pub fn custom_action_to_display(action: CustomAction) -> Option<String> {
-    custom_tag_to_keystroke(action.into()).map(|keystroke| keystroke.displayed())
-}

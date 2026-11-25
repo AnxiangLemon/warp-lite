@@ -222,10 +222,6 @@ impl PaneData {
         self.root.has_horizontal_split(&self.hidden_panes)
     }
 
-    pub fn num_hidden_panes(&self) -> usize {
-        self.hidden_panes.len()
-    }
-
     pub fn remove_hidden_pane(&mut self, pane_id: PaneId) {
         self.hidden_panes.retain(|pane| pane.pane_id != pane_id);
     }
@@ -302,29 +298,6 @@ impl PaneData {
         }
     }
 
-    pub fn hide_pane_for_child_agent(&mut self, id: PaneId) {
-        if !self.is_pane_hidden(&id) {
-            self.hidden_panes.push(HiddenPane::from_child_agent(id));
-        }
-    }
-
-    pub fn show_pane_for_child_agent(&mut self, id: PaneId) {
-        if let Some(pos) = self
-            .hidden_panes
-            .iter()
-            .position(|pane| pane.pane_id == id && pane.reason == HiddenPaneReason::ChildAgent)
-        {
-            self.hidden_panes.remove(pos);
-        } else {
-            report_error!("Attempted to show child agent pane but couldn't find it.")
-        }
-    }
-
-    /// Returns true if `id` is hidden as a child agent pane.
-    pub fn is_pane_hidden_for_child_agent(&self, id: PaneId) -> bool {
-        pane_hidden_for_child_agent(&self.hidden_panes, &id)
-    }
-
     pub fn toggle_pane_visibility_for_job(&mut self, id: PaneId) -> bool {
         if pane_hidden_for_job(&self.hidden_panes, &id) {
             self.show_pane_for_job(id);
@@ -357,11 +330,6 @@ impl PaneData {
             .filter(|hidden| matches!(hidden.reason, HiddenPaneReason::Closed))
             .map(|hidden| hidden.pane_id)
             .collect()
-    }
-
-    pub fn clear_hidden_closed_panes(&mut self) {
-        self.hidden_panes
-            .retain(|pane| pane.reason != HiddenPaneReason::Closed);
     }
 
     pub fn is_temporary_replacement(&self, replacement_pane_id: PaneId) -> bool {

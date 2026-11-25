@@ -73,32 +73,3 @@ const VERSIONED_PARSERS: &[EventParser] = &[v1::parse];
 pub const fn current_protocol_version() -> u32 {
     VERSIONED_PARSERS.len() as u32
 }
-
-/// Attempts to parse an OSC 777 `PluggableNotification` into a typed `CLIAgentEvent`.
-/// Dispatches to the correct version-specific parser based on the `"v"` field. Returns `None`
-/// if the title doesn't match the sentinel, the body isn't valid JSON, or the version is unsupported.
-pub fn parse_event(title: Option<&str>, body: &str) -> Option<CLIAgentEvent> {
-    if title? != CLI_AGENT_NOTIFICATION_SENTINEL {
-        return None;
-    }
-
-    let version_probe: VersionProbe = serde_json::from_str(body).ok()?;
-    let version = version_probe.v.unwrap_or(1);
-
-    let index = (version as usize).checked_sub(1)?;
-    match VERSIONED_PARSERS.get(index) {
-        Some(parser) => parser(body),
-        None => {
-            report_error!(
-                "Received CLI agent event with unsupported schema version. The CLI agent plugin or Warp may need to be updated.",
-                extra: { "version" => %version }
-            );
-            None
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct VersionProbe {
-    v: Option<u32>,
-}

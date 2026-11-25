@@ -1457,7 +1457,3 @@ impl WorkspaceArgs {
 
 #[path = "root_view/native.rs"]
 mod native;
-
-#[cfg(test)]
-#[path = "root_view_native_tests.rs"]
-mod native_tests;

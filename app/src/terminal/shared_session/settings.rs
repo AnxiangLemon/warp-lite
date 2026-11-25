@@ -50,16 +50,4 @@ define_settings_group!(SharedSessionSettings, settings: [
     },
 ]);
 
-impl SharedSessionSettings {
-    /// Returns time between showing the inactivity warning modal and ending the session.
-    pub fn inactivity_period_between_warning_and_ending_session(&self) -> Duration {
-        *self.inactivity_period_before_ending_session.value()
-            - *self.inactivity_period_before_warning.value()
-    }
-
-    /// Returns time between revoking roles and showing the inactivity warning modal.
-    pub fn inactivity_period_between_revoking_roles_and_warning(&self) -> Duration {
-        *self.inactivity_period_before_warning.value()
-            - *self.inactivity_period_before_revoking_roles.value()
-    }
-}
+impl SharedSessionSettings {}

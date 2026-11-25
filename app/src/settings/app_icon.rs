@@ -92,34 +92,7 @@ impl std::fmt::Display for AppIcon {
     }
 }
 
-impl AppIconSettings {
-    pub fn get_base_icon_file_name(icon: AppIcon) -> &'static str {
-        match icon {
-            AppIcon::Aurora => "aurora",
-            AppIcon::Default => match ChannelState::channel() {
-                Channel::Dev => "dev",
-                Channel::Preview => "preview",
-                Channel::Local => "local",
-                _ => "warp_2",
-            },
-            AppIcon::Classic1 => "classic_1",
-            AppIcon::Classic2 => "classic_2",
-            AppIcon::Classic3 => "classic_3",
-            AppIcon::Comets => "comets",
-            AppIcon::GlassSky => "glass_sky",
-            AppIcon::Glitch => "glitch",
-            AppIcon::Cow => "cow",
-            AppIcon::Glow => "glow",
-            AppIcon::Holographic => "holographic",
-            AppIcon::Mono => "mono",
-            AppIcon::Neon => "neon",
-            AppIcon::Original => "original",
-            AppIcon::Starburst => "starburst",
-            AppIcon::Sticker => "sticker",
-            AppIcon::WarpOne => "blue",
-        }
-    }
-}
+impl AppIconSettings {}
 
 define_settings_group!(AppIconSettings, settings: [
     app_icon: AppIconState {

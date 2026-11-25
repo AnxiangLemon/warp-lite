@@ -18,11 +18,6 @@ use super::settings::WarpifySettings;
 use crate::ai::blocklist::inline_action::inline_action_icons;
 use crate::ui_components::blended_colors;
 
-/// The flag font size varies with the monospace font width, but if it gets too big it will start
-/// to overlap with the prompt grid. This should eventually be fixed by growing the block height to
-/// fit the flag, but for now we can limit the flag font size to this maximum value.
-pub const MAXIMUM_FLAG_FONT_SIZE: f32 = 13.;
-
 const SUBSHELL_FLAG_HORIZONTAL_PADDING: f32 = 8.;
 const SUBSHELL_FLAG_VERTICAL_PADDING: f32 = 1.;
 
@@ -69,22 +64,6 @@ pub fn build_header_row(
     Container::new(row.finish())
 }
 
-pub fn apply_spacing_styles(header_row: Container) -> Container {
-    header_row
-        .with_horizontal_margin(HORIZONTAL_TEXT_MARGIN)
-        .with_margin_top(8.)
-}
-
-/// UI helper to render the header of an SSH rich content block.
-pub fn header_row(
-    text: &'static str,
-    icon: Icon,
-    theme: &WarpTheme,
-    appearance: &Appearance,
-) -> Box<dyn Element> {
-    apply_spacing_styles(build_header_row(text, icon, theme, appearance)).finish()
-}
-
 fn green_check_icon(appearance: &Appearance, size: f32) -> Box<dyn Element> {
     ConstrainedBox::new(inline_action_icons::green_check_icon(appearance).finish())
         .with_max_height(size)
@@ -125,80 +104,6 @@ pub fn build_command_row(
         .with_horizontal_padding(16.)
         .with_horizontal_margin(HORIZONTAL_TEXT_MARGIN)
         .with_margin_top(16.)
-}
-
-/// UI helper to render the description row of an SSH rich content block.
-pub fn build_description_row(
-    text: FormattedText,
-    theme: &WarpTheme,
-    appearance: &Appearance,
-    highlight_index: HighlightedHyperlink,
-) -> FormattedTextElement {
-    let font_size = appearance.monospace_font_size();
-    let font_family = appearance.monospace_font_family();
-    let code_font_family = appearance.monospace_font_family();
-    let font_color = blended_colors::text_sub(theme, theme.background());
-
-    FormattedTextElement::new(
-        text,
-        font_size,
-        font_family,
-        code_font_family,
-        font_color,
-        highlight_index.clone(),
-    )
-}
-
-pub fn description_row(text: &str, theme: &WarpTheme, appearance: &Appearance) -> Box<dyn Element> {
-    let text = FormattedText::new(vec![FormattedTextLine::Line(vec![
-        FormattedTextFragment::plain_text(text),
-    ])]);
-
-    apply_spacing_styles(Container::new(
-        build_description_row(text, theme, appearance, Default::default()).finish(),
-    ))
-    .finish()
-}
-
-/// Renders a "Never Warpify this host" link or nothing.
-pub fn render_never_warpify_ssh_link(
-    ssh_host: &Option<String>,
-    app: &AppContext,
-    appearance: &Appearance,
-    mouse_state_handle: MouseStateHandle,
-    on_never_warpify: fn(&mut EventContext<'_>, ssh_host: String),
-) -> Option<Box<dyn Element>> {
-    let Some(ssh_host) = ssh_host else {
-        return None;
-    };
-
-    let settings = WarpifySettings::handle(app);
-    if settings.as_ref(app).is_ssh_host_denylisted(ssh_host) {
-        // Should only happen if user manually attempts to Warpify a denylisted host.
-        return None;
-    }
-
-    let link = appearance
-        .ui_builder()
-        .link(
-            "Never Warpify this host".into(),
-            None,
-            Some(Box::new({
-                let ssh_host = ssh_host.clone();
-                move |ctx| on_never_warpify(ctx, ssh_host.to_owned())
-            })),
-            mouse_state_handle,
-        )
-        .soft_wrap(false)
-        .with_style(UiComponentStyles {
-            font_size: Some(appearance.monospace_font_size()),
-            font_family_id: Some(appearance.monospace_font_family()),
-            ..Default::default()
-        })
-        .build()
-        .finish();
-
-    Some(Align::new(link).bottom_right().finish())
 }
 
 fn get_subshell_flag_info(subshell_source: &SubshellSource, theme: &WarpTheme) -> (String, Fill) {

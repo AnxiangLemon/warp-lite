@@ -12,7 +12,6 @@ use crate::drive::items::ai_fact::WarpDriveAIFact;
 use crate::server::ids::SyncId;
 use crate::server::sync_queue::QueueItem;
 
-pub mod manager;
 pub mod view;
 pub use view::AIFactView;
 

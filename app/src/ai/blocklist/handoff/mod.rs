@@ -25,7 +25,6 @@ use crate::server::server_api::ai::AttachmentInput;
 
 mod pipeline;
 pub(crate) mod snapshot;
-pub(crate) mod touched_repos;
 
 #[allow(unused_imports)]
 pub use pipeline::{HandoffPrepareInput, HandoffRestoration, PendingHandoff};

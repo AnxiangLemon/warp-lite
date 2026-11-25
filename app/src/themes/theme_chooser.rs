@@ -378,19 +378,6 @@ impl ThemeChooser {
         true
     }
 
-    pub fn open_theme_creator_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        send_telemetry_from_ctx!(TelemetryEvent::OpenThemeCreatorModal, ctx);
-        ctx.emit(ThemeChooserEvent::OpenThemeCreatorModal);
-    }
-
-    pub fn open_theme_deletion_modal(
-        &mut self,
-        theme_kind: ThemeKind,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        ctx.emit(ThemeChooserEvent::OpenThemeDeletionModal(theme_kind));
-    }
-
     pub fn set_mode(&mut self, mode: ThemeChooserMode) {
         self.mode = mode;
     }

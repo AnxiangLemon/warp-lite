@@ -1,11 +1,8 @@
 pub mod ai;
 pub mod auth;
 pub mod block;
-pub(crate) mod download;
 pub mod factory;
 pub mod harness_support;
-pub mod integrations;
-pub mod managed_mcp;
 pub mod managed_secrets;
 pub mod object;
 pub(crate) mod presigned_upload;

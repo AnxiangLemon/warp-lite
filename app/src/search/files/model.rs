@@ -167,20 +167,6 @@ impl FileSearchModel {
         self.get_repo_contents_with_options(query, true, app)
     }
 
-    /// Gets repository files (no directories) for the current working directory.
-    ///
-    /// Intended for search surfaces that only ever open files and cannot act on
-    /// directory entries, such as the Command Palette file filter. Excluding
-    /// directories keeps them from consuming the repo-metadata result cap, which
-    /// otherwise starves file matches when many directories match the query.
-    pub fn get_repo_file_contents(
-        &self,
-        query: &str,
-        app: &AppContext,
-    ) -> Arc<Vec<FileSearchResult>> {
-        self.get_repo_contents_with_options(query, false, app)
-    }
-
     fn get_repo_contents_with_options(
         &self,
         query: &str,
@@ -521,37 +507,6 @@ impl FileSearchModel {
             }
             (None, None) => None,
         }
-    }
-
-    /// If `path` is absolute, strips the common prefix with `repo_root` (tried first)
-    /// or `working_dir` (tried second) and returns the remaining relative path string.
-    /// Returns `None` when the path is relative or neither prefix matches.
-    pub fn strip_absolute_path_prefix(
-        path: &str,
-        repo_root: Option<&Path>,
-        working_dir: Option<&Path>,
-    ) -> Option<String> {
-        let query_path = Path::new(path);
-        if !query_path.is_absolute() {
-            return None;
-        }
-        if let Some(root) = repo_root
-            && let Ok(rel) = query_path.strip_prefix(root)
-        {
-            let s = rel.to_string_lossy().to_string();
-            if !s.is_empty() {
-                return Some(s);
-            }
-        }
-        if let Some(cwd) = working_dir
-            && let Ok(rel) = query_path.strip_prefix(cwd)
-        {
-            let s = rel.to_string_lossy().to_string();
-            if !s.is_empty() {
-                return Some(s);
-            }
-        }
-        None
     }
 
     /// Determines if a query is too broad and would match too many files

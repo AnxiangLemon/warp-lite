@@ -13,9 +13,6 @@ use crate::features::FeatureFlag;
 pub mod render_util;
 pub mod settings;
 
-/// The toast copy when copying a shared session link.
-pub const COPY_LINK_TEXT: &str = "Sharing link copied";
-
 /// `SessionSourceType` paired with the orchestrator `task_id` that rides
 /// on the `source_task_id` sidecar.
 #[derive(Debug, Clone)]
@@ -255,20 +252,6 @@ pub fn join_link(session_id: &SessionId) -> String {
     }
 
     link
-}
-
-/// Returns the full session sharing URL given a path.
-pub fn connect_endpoint(path: String) -> Option<String> {
-    let base = ChannelState::session_sharing_server_url()?;
-    if FeatureFlag::SessionSharingAcls.is_enabled() {
-        let version = ChannelState::app_version().unwrap_or("v0.00.000");
-        if path.contains("?") {
-            return Some(format!("{base}{path}&version={version}"));
-        } else {
-            return Some(format!("{base}{path}?version={version}"));
-        }
-    }
-    Some(format!("{base}{path}"))
 }
 
 impl From<GridType> for session_sharing_protocol::common::GridType {

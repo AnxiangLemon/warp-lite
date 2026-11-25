@@ -1,6 +1,5 @@
 #[allow(dead_code)]
 pub mod entry;
-mod query;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;

@@ -14,24 +14,12 @@ mod progress_ui_state;
 mod tips;
 mod view_impl;
 
-pub use auth_secret_ftux_view::{
-    AuthSecretFtuxAction, AuthSecretFtuxView, AuthSecretFtuxViewEvent,
-};
-pub use auth_secret_selector::{
-    AuthSecretSelector, AuthSecretSelectorAction, AuthSecretSelectorEvent,
-};
 pub use block::*;
-pub use footer::{render_error_footer, render_loading_footer};
-pub use harness_selector::{HarnessSelector, HarnessSelectorAction, HarnessSelectorEvent};
-pub use host_selector::{
-    Host, HostSelector, HostSelectorAction, HostSelectorEvent, NakedHeaderButtonTheme,
-};
-pub use loading_screen::{render_cloud_mode_error_screen, render_cloud_mode_loading_screen};
+pub use host_selector::Host;
 pub use model::{AgentProgress, AmbientAgentViewModel, AmbientAgentViewModelEvent, Status};
 pub use model_selector::{
     HarnessSelection, ModelSelection, ModelSelector, ModelSelectorAction, ModelSelectorEvent,
 };
-pub use progress::{ProgressProps, ProgressStep, ProgressStepState, render_progress};
 pub use progress_ui_state::AmbientAgentProgressUIState;
 pub use tips::{CloudModeTip, get_cloud_mode_tips};
 use warp_core::features::FeatureFlag;

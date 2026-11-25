@@ -110,22 +110,6 @@ impl RichContent {
         self.agent_view_conversation_id
     }
 
-    /// Updates the associated agent view conversation id with this rich content item.
-    pub fn update_agent_view_conversation_id(
-        &mut self,
-        new_agent_view_conversation_id: AIConversationId,
-    ) {
-        self.agent_view_conversation_id = Some(new_agent_view_conversation_id);
-    }
-
-    /// Sets the associated agent view conversation id for this rich content item.
-    pub fn set_agent_view_conversation_id(
-        &mut self,
-        agent_view_conversation_id: Option<AIConversationId>,
-    ) {
-        self.agent_view_conversation_id = agent_view_conversation_id;
-    }
-
     /// Build a new `ChildView` element for this rich content
     fn element(&self) -> Box<dyn Element> {
         (self.element_builder)()
@@ -140,14 +124,6 @@ impl RichContent {
         self.metadata.as_ref()
     }
 
-    pub fn metadata_mut(&mut self) -> Option<&mut RichContentMetadata> {
-        self.metadata.as_mut()
-    }
-
-    pub fn is_ai_block(&self) -> bool {
-        matches!(self.metadata, Some(RichContentMetadata::AIBlock(_)))
-    }
-
     pub fn is_usage_footer(&self) -> bool {
         matches!(self.metadata, Some(RichContentMetadata::UsageFooter))
     }
@@ -157,21 +133,6 @@ impl RichContent {
             self.metadata,
             Some(RichContentMetadata::TelemetryBanner { .. })
         )
-    }
-
-    pub fn is_agent_view_entry(&self) -> bool {
-        matches!(self.metadata, Some(RichContentMetadata::AgentViewEntry(_)))
-    }
-
-    pub fn is_inline_agent_view_header(&self) -> bool {
-        matches!(
-            self.metadata,
-            Some(RichContentMetadata::InlineAgentViewHeader)
-        )
-    }
-
-    pub fn is_agent_view_zero_state(&self) -> bool {
-        matches!(self.metadata, Some(RichContentMetadata::AgentViewZeroState))
     }
 
     pub fn is_pending_user_query(&self) -> bool {
@@ -185,13 +146,6 @@ impl RichContent {
         matches!(self.metadata, Some(RichContentMetadata::InitStep { .. }))
     }
 
-    pub fn init_step_kind(&self) -> Option<InitStepKind> {
-        match &self.metadata {
-            Some(RichContentMetadata::InitStep { step_kind, .. }) => Some(*step_kind),
-            _ => None,
-        }
-    }
-
     pub fn init_step_block_handle(&self) -> Option<&ViewHandle<InitStepBlock>> {
         match &self.metadata {
             Some(RichContentMetadata::InitStep { block_handle, .. }) => Some(block_handle),
@@ -202,13 +156,6 @@ impl RichContent {
     pub fn ai_block_metadata(&self) -> Option<&AIBlockMetadata> {
         match &self.metadata {
             Some(RichContentMetadata::AIBlock(metadata)) => Some(metadata),
-            _ => None,
-        }
-    }
-
-    pub fn agent_view_entry_metadata(&self) -> Option<&AgentViewEntryMetadata> {
-        match &self.metadata {
-            Some(RichContentMetadata::AgentViewEntry(metadata)) => Some(metadata),
             _ => None,
         }
     }

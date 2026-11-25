@@ -1,1 +1,0 @@
-//! GUI implementation of [`InputModePolicy`].

@@ -372,10 +372,6 @@ impl AbsoluteRectangle {
             end_row: original_end_row as u64 + grid.num_lines_truncated(),
         }
     }
-
-    pub fn overlaps(&self, rectangle: AbsoluteRectangle) -> bool {
-        self.start_row <= rectangle.end_row && self.end_row >= rectangle.start_row
-    }
 }
 
 /// Whether or not this Grid should keep track of a "Reset Grid" OSC. On Windows, ConPTY has an internal

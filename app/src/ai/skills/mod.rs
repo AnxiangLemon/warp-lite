@@ -38,8 +38,6 @@ impl ActiveSkillLookupError {
     }
 }
 
-mod global_skills;
-
 mod listed_skill;
 pub use listed_skill::SkillDescriptor;
 
@@ -69,8 +67,6 @@ impl SkillPathQuery for PathBuf {
         LocalOrRemotePath::Local(self.clone())
     }
 }
-
-mod resolve_skill_spec;
 
 mod skill_manager;
 pub use skill_manager::SkillManager;

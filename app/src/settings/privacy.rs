@@ -28,10 +28,6 @@ pub trait RegexDisplayInfo {
     fn name(&self) -> Option<&str>;
 }
 
-pub const TELEMETRY_ENABLED_DEFAULTS_KEY: &str = "TelemetryEnabled";
-pub const CRASH_REPORTING_ENABLED_DEFAULTS_KEY: &str = "CrashReportingEnabled";
-pub const CLOUD_CONVERSATION_STORAGE_ENABLED_DEFAULTS_KEY: &str = "CloudConversationStorageEnabled";
-
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(description = "A custom regex pattern for detecting and redacting secrets.")]
 pub struct CustomSecretRegex {
@@ -366,15 +362,6 @@ impl PrivacySettings {
         ctx.notify();
     }
 
-    pub fn refresh_to_default(&mut self) {
-        // TODO(zach): this seems incorrect - should we also update the values on disk?
-        self.is_telemetry_enabled = true;
-        self.is_crash_reporting_enabled = true;
-        self.is_cloud_conversation_storage_enabled = true;
-        self.is_telemetry_force_enabled = false;
-        self.is_enterprise_secret_redaction_enabled = false;
-    }
-
     /// Fetch the user's privacy settings from the server if any or update the server settings.
     pub fn fetch_or_update_settings(&self, ctx: &mut ModelContext<Self>) {
         let auth_client_clone = self.auth_client.clone();
@@ -597,18 +584,6 @@ impl PrivacySettings {
             },
         );
         ctx.notify();
-    }
-
-    pub fn remove_user_secret_regex(&mut self, idx: &usize, ctx: &mut ModelContext<Self>) {
-        let mut new_user_secret_regex_list = self.user_secret_regex_list.to_vec();
-        new_user_secret_regex_list.remove(*idx);
-        if self
-            .user_secret_regex_list
-            .set_value(new_user_secret_regex_list, ctx)
-            .is_err()
-        {
-            report_error!("Custom Secret Regex List failed to serialize")
-        }
     }
 
     /// Initializes the custom secret regex list with the default regexes, provided

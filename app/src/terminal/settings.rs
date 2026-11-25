@@ -217,12 +217,6 @@ impl TerminalSettings {
         }
     }
 
-    /// Whether the terminal zero state block should be shown.
-    /// Checks both the user setting and the global AI enablement.
-    pub fn should_show_zero_state_block(&self, ctx: &AppContext) -> bool {
-        *self.show_terminal_zero_state_block && AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-    }
-
     /// Whether asynchronous terminal find should be used. On channels where
     /// `FeatureFlag::AsyncFind` is on, the feature is force-enabled (no toggle shown).
     /// On other channels, users opt in via the `async_find_enabled` setting.

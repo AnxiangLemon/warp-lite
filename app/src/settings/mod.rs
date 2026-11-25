@@ -150,11 +150,7 @@ use crate::user_config::WarpConfig;
 pub const CHANGELOG_VERSIONS: &str = "ChangelogVersions";
 pub const RESTORE_SESSION: &str = "RestoreSession";
 pub const INPUT_MODE: &str = "InputMode";
-pub const ACTIVATION_HOTKEY_ENABLED: &str = "ActivationHotkeyEnabled";
-pub const ACTIVATION_HOTKEY_KEYBINDING: &str = "ActivationHotkeyKeybinding";
-pub const DISMISSED_AI_ASSISTANT_WELCOME_KEY: &str = "DismissedWarpAIWarmWelcome";
 
-pub const TIMES_TO_SHOW_AUTOSUGGESTION_HINT: i8 = 2;
 pub const QUAKE_WINDOW_AUTOHIDE_SUPPORTED: bool = cfg!(any(target_os = "macos", windows));
 
 lazy_static! {
@@ -588,12 +584,6 @@ impl TerminalSpacing {
             subshell_separator_height: 1.1,
         }
     }
-}
-
-/// The argument type for set_extra_meta_keys action.
-#[derive(Clone)]
-pub struct ExtraMetaKeysChangedArg {
-    pub keys: ExtraMetaKeys,
 }
 
 /// Returns the path to the user preferences file.

@@ -1,5 +1,4 @@
 mod action;
-mod agent_view;
 pub mod ambient_agent;
 mod block_banner;
 pub mod block_onboarding;
@@ -10,7 +9,6 @@ pub mod init;
 pub mod inline_banner;
 pub mod load_ai_conversation;
 mod native_capabilities;
-pub(crate) mod queued_prompts_panel;
 pub use load_ai_conversation::ConversationRestorationInNewPaneType;
 // TODO(advait): if we align on prompt suggestions banner in Input, move code out of inline_banner mod.
 pub(crate) mod init_environment;
@@ -27,8 +25,6 @@ mod link_detection;
 mod open_in_warp;
 mod pane_impl;
 mod passive_suggestions;
-mod pending_user_query;
-pub(crate) mod plugin_instructions_block;
 pub mod rich_content;
 mod shared_session;
 mod shell_terminated_banner;
@@ -566,8 +562,6 @@ const SELECT_ALL_BINDING_NAME: &str = "editor_view:select_all";
 const MOVE_LINE_START_BINDING_NAME: &str = "editor_view:move_to_line_start";
 const MOVE_LINE_END_BINDING_NAME: &str = "editor_view:move_to_line_end";
 
-pub const DEFAULT_ASK_AI_AUTOSUGGESTION_TEXT: &str = "What happened here?";
-
 pub const LONG_RUNNING_AGENT_REQUESTED_COMMAND_CONTEXT_KEY: &str = "LongRunningRequestedCommand";
 pub const LONG_RUNNING_AGENT_REQUESTED_COMMAND_USER_TOOK_OVER_CONTEXT_KEY: &str =
     "LongRunningRequestedUserTookOverCommand";
@@ -808,13 +802,6 @@ struct ShellProcessTerminatedBanner {
     was_premature_termination: bool,
 }
 
-#[derive(Debug, Clone)]
-pub enum AgentModePromptSuggestion {
-    Success(PromptSuggestion),
-    None,
-    Error,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PromptSuggestion {
     pub id: String,
@@ -839,18 +826,10 @@ pub struct PromptSuggestion {
 }
 
 impl PromptSuggestion {
-    pub fn is_coding_query(&self) -> bool {
-        self.coding_query_context.is_some()
-    }
-
     /// Returns specified label for Prompt Suggestion if it exists, otherwise returns the query
     /// (which is considered to be the "default" label).
     pub fn label(&self) -> &String {
         self.label.as_ref().unwrap_or(&self.prompt)
-    }
-
-    pub fn is_static_prompt_suggestion(&self) -> bool {
-        self.static_prompt_suggestion_name.is_some()
     }
 }
 
@@ -1421,13 +1400,6 @@ impl IndicatorPositionArg {
         self.previous_indicator_top = top;
         top
     }
-}
-
-#[derive(Clone)]
-pub struct ExecuteAIRequestedCommandEvent {
-    pub requested_command_id: AIAgentActionId,
-    pub command: String,
-    pub shell_type: ShellType,
 }
 
 #[derive(Clone)]
@@ -2174,11 +2146,6 @@ enum SecretTooltip {
         is_agent_mode: bool,
         tooltip: RichContentSecretTooltipInfo,
     },
-}
-
-pub fn is_prompt_suggestions_enabled(app: &AppContext) -> bool {
-    AISettings::as_ref(app).is_prompt_suggestions_enabled(app)
-        && UserWorkspaces::as_ref(app).is_prompt_suggestions_toggleable()
 }
 
 type TerminalViewCallback = Box<dyn FnOnce(&mut TerminalView, &mut ViewContext<TerminalView>)>;

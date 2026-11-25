@@ -1,7 +1,6 @@
 mod agent;
 pub mod buffer_model;
 mod classic;
-mod cli_agent;
 mod common;
 pub mod decorations;
 pub(crate) mod handoff_compose;
@@ -16,7 +15,6 @@ pub mod slash_commands;
 mod suggestions_mode_menu;
 pub mod suggestions_mode_model;
 mod terminal;
-mod universal;
 
 use std::any::Any;
 use std::borrow::Cow;
@@ -202,10 +200,6 @@ impl InputDropTargetData {
     fn new(input_view: WeakViewHandle<Input>) -> Self {
         Self { input_view }
     }
-
-    pub fn weak_view_handle(&self) -> WeakViewHandle<Input> {
-        self.input_view.clone()
-    }
 }
 
 impl DropTargetData for InputDropTargetData {
@@ -215,7 +209,6 @@ impl DropTargetData for InputDropTargetData {
 }
 
 pub const DEBOUNCE_INPUT_DECORATION_PERIOD: Duration = Duration::from_millis(10);
-pub const DEBOUNCE_AI_QUERY_PREDICTION_PERIOD: Duration = Duration::from_millis(250);
 
 const SHORT_CIRCUIT_HIGHLIGHTING_ACTIONS: [Option<PlainTextEditorViewAction>; 7] = [
     Some(PlainTextEditorViewAction::Space),
@@ -236,11 +229,9 @@ pub fn get_input_box_top_border_width() -> f32 {
     }
 }
 
-pub const COMPLETIONS_MENU_WIDTH: f32 = 330.;
 pub const OPEN_COMPLETIONS_KEYBINDING_NAME: &str = "input:open_completion_suggestions";
 pub const INPUT_A11Y_LABEL: &str = "Command Input.";
 pub const INPUT_A11Y_HELPER: &str = "Input your shell command, press enter to execute. Press cmd-up to navigate to output of previously executed commands. Press cmd-l to re-focus command input.";
-pub const AI_COMMAND_SEARCH_HINT_TEXT: &str = "Type '#' for AI command suggestions";
 
 /// Action name for setting input mode to agent mode
 pub const SET_INPUT_MODE_AGENT_ACTION_NAME: &str = "input:set_mode_agent";
@@ -708,29 +699,6 @@ fn render_prompt_chip_shell_command(
         PromptChipShellCommand::NvmInstallLatestNode => "nvm install node".to_string(),
         PromptChipShellCommand::Echo { message } => {
             format!("echo {}", shell_quote_arg(message, shell_type))
-        }
-    }
-}
-
-#[derive(PartialEq, Eq, Copy, Clone)]
-pub enum HistoryUpMode {
-    // Show prefixed results.
-    Prefixed,
-    // Show all results with no query.
-    RegularNoQuery,
-    // Show all results with query.
-    RegularWithQuery,
-    // Used for ConfirmSuggestion event.
-    NotApplicable,
-}
-
-impl HistoryUpMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            HistoryUpMode::Prefixed => "prefixed history up",
-            HistoryUpMode::RegularNoQuery => "regular history up (no query)",
-            HistoryUpMode::RegularWithQuery => "regular history up (with query)",
-            HistoryUpMode::NotApplicable => "history up",
         }
     }
 }

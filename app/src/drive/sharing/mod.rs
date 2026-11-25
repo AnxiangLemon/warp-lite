@@ -1,4 +1,6 @@
 use chrono::{DateTime, Local};
+// Re-export types from cloud_objects.
+pub use cloud_objects::drive::sharing::SharingAccessLevel;
 use session_sharing_protocol::common::SessionId;
 use warp_core::channel::ChannelState;
 use warpui::{AppContext, SingletonEntity, WeakViewHandle};
@@ -9,12 +11,6 @@ use crate::cloud_object::model::persistence::CloudModel;
 use crate::server::ids::ServerId;
 use crate::terminal::TerminalView;
 use crate::terminal::shared_session::join_link;
-
-mod qr_code;
-mod style;
-
-// Re-export types from cloud_objects.
-pub use cloud_objects::drive::sharing::SharingAccessLevel;
 
 /// Identifier for an object that's shareable via the Warp Drive ACL model. Not all sharing in Warp
 /// is _currently_ tied into this model (e.g. block sharing).

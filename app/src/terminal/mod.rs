@@ -1,6 +1,9 @@
 use std::cmp::max;
 
 pub use block_list_element::GridType;
+pub use history::{
+    History, HistoryEntry, HistoryEvent, LinkedWorkflowData, ShellHost, UpArrowHistoryConfig,
+};
 use model::alt_screen::AltScreen;
 use model::blocks::BlockList;
 use model::index::Side;
@@ -8,10 +11,6 @@ pub use model::terminal_model::TerminalModel;
 use ordered_float::Float;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-mod package_installers;
-pub use history::{
-    History, HistoryEntry, HistoryEvent, LinkedWorkflowData, ShellHost, UpArrowHistoryConfig,
-};
 pub use view::{Event, TerminalView};
 pub use warp_terminal::shell::{self, ShellLaunchData};
 use warpui::geometry::vector::Vector2F;
@@ -32,7 +31,6 @@ pub mod block_list_viewport;
 pub mod blockgrid_element;
 mod blockgrid_renderer;
 mod bootstrap;
-mod buy_credits_banner;
 pub mod color;
 mod command_corrections_denylist;
 pub mod conversation_restoration;

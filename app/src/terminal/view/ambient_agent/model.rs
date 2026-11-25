@@ -265,30 +265,6 @@ impl AmbientAgentViewModel {
         &mut self.setup_commands_state
     }
 
-    pub(super) fn finish_setup_command_group(
-        &mut self,
-        group_id: SetupCommandGroupId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if self.setup_commands_state.is_running(group_id) {
-            self.setup_commands_state.finish_group(group_id);
-            ctx.emit(AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility);
-        }
-    }
-
-    pub(super) fn set_setup_command_group_visibility(
-        &mut self,
-        group_id: SetupCommandGroupId,
-        is_visible: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if is_visible != self.setup_commands_state.should_expand(group_id) {
-            self.setup_commands_state
-                .set_should_expand(group_id, is_visible);
-            ctx.emit(AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility);
-        }
-    }
-
     /// Handles CloudModel events to keep environment_id in sync.
     fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {

@@ -76,11 +76,7 @@ define_settings_group!(TuiThemeSettings, schema_cfg: feature = "agent_runtime", 
     },
 ]);
 
-impl TuiThemeSettings {
-    pub fn selected_theme(&self) -> TuiTheme {
-        *self.theme.value()
-    }
-}
+impl TuiThemeSettings {}
 
 #[cfg(test)]
 #[path = "tui_theme_tests.rs"]

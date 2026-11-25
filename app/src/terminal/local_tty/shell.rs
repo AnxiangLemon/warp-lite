@@ -20,10 +20,6 @@ use crate::util::path::resolve_executable;
 #[cfg(windows)]
 use crate::util::windows::{powershell_5_path, powershell_7_path, wsl_path};
 
-pub const ZSH_SHELL_PATH: &str = "/bin/zsh";
-pub const BASH_SHELL_PATH: &str = "/bin/bash";
-pub const FISH_SHELL_PATH: &str = "/bin/fish";
-
 /// Returns an iterator of additional PATH entries to append to the shell's PATH.
 /// * On macOS, this includes `$APP_PATH/Contents/Resources/bin`, in which we put a wrapper around the Warp CLI.
 /// * On all other platforms, this is empty.
@@ -280,10 +276,6 @@ impl ShellStarter {
 
     pub fn is_msys2(&self) -> bool {
         matches!(self, ShellStarter::MSYS2(_))
-    }
-
-    pub fn is_docker_sandbox(&self) -> bool {
-        matches!(self, ShellStarter::DockerSandbox(_))
     }
 
     fn display_name(&self) -> &str {

@@ -2,7 +2,6 @@
 mod action_model;
 pub mod agent_view;
 pub mod block;
-mod child_agent_launch;
 pub mod code_block;
 mod context_model;
 mod controller;
@@ -15,7 +14,6 @@ pub(crate) mod local_agent_task_sync_model;
 pub(crate) mod orchestration_event_streamer;
 pub(crate) mod orchestration_events;
 pub(crate) mod orchestration_topology;
-mod passive_suggestions;
 pub(crate) mod queued_query;
 pub(super) use controller::RequestInput;
 pub mod history_model;

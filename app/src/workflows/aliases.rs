@@ -56,10 +56,6 @@ impl WorkflowAliases {
         });
     }
 
-    pub fn get_all_aliases(&self) -> &[WorkflowAlias] {
-        &self.aliases
-    }
-
     /// A mapping of all aliases, for autocomplete.
     pub fn autocomplete_data(&self, ctx: &AppContext) -> HashMap<String, String> {
         let cloud_model = CloudModel::as_ref(ctx);
@@ -70,14 +66,6 @@ impl WorkflowAliases {
             }
         }
         alias_data
-    }
-
-    // potentially support autocomplete
-    pub fn match_alias(&self, input_text: &str) -> Option<WorkflowAlias> {
-        self.aliases
-            .iter()
-            .find(|alias| alias.alias == input_text)
-            .cloned()
     }
 
     pub fn get_aliases_for_workflow(&self, workflow_id: SyncId) -> Vec<&WorkflowAlias> {

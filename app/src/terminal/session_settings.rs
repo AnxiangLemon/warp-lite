@@ -166,12 +166,6 @@ pub trait ToolbarChipSelection {
         chips.extend(self.right_chips());
         chips
     }
-
-    fn all_items(&self) -> Vec<AgentToolbarItemKind> {
-        let mut items = self.left_items();
-        items.extend(self.right_items());
-        items
-    }
 }
 
 #[derive(

@@ -112,17 +112,6 @@ impl<A: InlineMenuAction, T> InlineMenuModel<A, T> {
 }
 
 impl<A: InlineMenuAction, T: Send + Sync + 'static> InlineMenuModel<A, T> {
-    pub fn set_tab_configs(&mut self, tab_configs: Vec<InlineMenuTabConfig<T>>) {
-        if self.tab_mouse_states.len() < tab_configs.len() {
-            self.tab_mouse_states
-                .resize_with(tab_configs.len(), MouseStateHandle::default);
-        }
-        self.tab_configs = tab_configs;
-        if self.active_tab_index >= self.tab_configs.len() {
-            self.active_tab_index = 0;
-        }
-    }
-
     pub(super) fn set_active_tab_index(&mut self, index: usize, ctx: &mut ModelContext<Self>) {
         if index != self.active_tab_index && index < self.tab_configs.len() {
             self.active_tab_index = index;

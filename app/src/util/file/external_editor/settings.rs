@@ -152,8 +152,4 @@ pub enum OpenConversationPreference {
     SplitPane,
 }
 
-impl OpenConversationPreference {
-    pub fn is_new_tab(&self) -> bool {
-        matches!(self, Self::NewTab)
-    }
-}
+impl OpenConversationPreference {}

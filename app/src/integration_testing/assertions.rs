@@ -36,12 +36,7 @@ pub fn assert_lite_runtime_services_are_absent() -> TestStep {
                         ("project context", ctx.has_singleton_model::<::ai::project_context::model::ProjectContextModel>()),
                     ];
                     let login_views = [
-                        ("authentication", ctx.views_of_type::<crate::auth::auth_view_modal::AuthView>(window_id).expect("workspace window exists").len()),
-                        ("authentication override", ctx.views_of_type::<crate::auth::auth_override_warning_modal::AuthOverrideWarningModal>(window_id).expect("workspace window exists").len()),
-                        ("SSO", ctx.views_of_type::<crate::auth::needs_sso_link_view::NeedsSsoLinkView>(window_id).expect("workspace window exists").len()),
-                        ("login slide", ctx.views_of_type::<crate::auth::login_slide::LoginSlideView>(window_id).expect("workspace window exists").len()),
                         ("agent onboarding", ctx.views_of_type::<onboarding::AgentOnboardingView>(window_id).expect("workspace window exists").len()),
-                        ("paste authentication token", ctx.views_of_type::<crate::auth::paste_auth_token_modal::PasteAuthTokenModalView>(window_id).expect("workspace window exists").len()),
                     ];
                     async_assert!(
                         registered.iter().all(|(_, present)| !present)

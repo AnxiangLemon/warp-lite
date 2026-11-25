@@ -13,29 +13,6 @@ use mime_guess::from_path;
 /// the largest size a user can attach is actually ~3.75MB.
 pub const MAX_IMAGE_SIZE_BYTES: usize = 3750 * 1000;
 
-/// Cap on individual image bytes when relaying a dropped/pasted image to a
-/// CLI agent (Claude Code etc.) via the system clipboard. CLI agents handle
-/// their own compression, so this limit only exists to keep us from loading
-/// arbitrarily large files into memory.
-pub const MAX_IMAGE_SIZE_BYTES_FOR_CLI_AGENT: usize = 500 * 1_000_000;
-
-/// How many leading bytes of a file are enough for `infer_mime_type` to
-/// match a magic-number signature. Callers that already have the full bytes
-/// in memory should pass only the first `MIME_SNIFF_BYTES` to avoid handing
-/// arbitrarily large slices to the sniffer.
-pub const MIME_SNIFF_BYTES: usize = 8 * 1024;
-
-/// Returns the MIME type for `path`, preferring magic-byte detection from
-/// `file_bytes` and falling back to the path's extension when the magic
-/// bytes don't yield a confident match. Falls all the way back to
-/// `application/octet-stream`. `file_bytes` only needs to contain the first
-/// `MIME_SNIFF_BYTES` of the file for the magic-number check.
-pub fn infer_mime_type(path: &Path, file_bytes: &[u8]) -> String {
-    infer::get(file_bytes)
-        .map(|kind| kind.mime_type().to_string())
-        .unwrap_or_else(|| from_path(path).first_or_octet_stream().to_string())
-}
-
 /// 1.15 Megapixels
 pub const MAX_IMAGE_PIXELS: f64 = 1150. * 1000.;
 
@@ -44,9 +21,6 @@ pub const MAX_IMAGE_DIMENSION: f64 = 2000.;
 
 /// Maximum number of images that can be attached per query/task.
 pub const MAX_IMAGE_COUNT_FOR_QUERY: usize = 20;
-
-/// Minimum bytes needed for image format detection using magic number signatures.
-pub const MIN_IMAGE_HEADER_SIZE: usize = 8;
 
 /// Supported image MIME types for agent mode.
 pub const SUPPORTED_IMAGE_MIME_TYPES: &[&str] = &[

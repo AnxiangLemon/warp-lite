@@ -485,14 +485,6 @@ pub fn keybinding_name_to_display_string(binding_name: &str, ctx: &AppContext) -
     keybinding_name_to_keystroke(binding_name, ctx).map(|keystroke| keystroke.displayed())
 }
 
-/// Get normalized keybinding string from binding name. Unset keybindings will return None.
-pub fn keybinding_name_to_normalized_string(
-    binding_name: &str,
-    ctx: &AppContext,
-) -> Option<String> {
-    keybinding_name_to_keystroke(binding_name, ctx).map(|keystroke| keystroke.normalized())
-}
-
 /// Sets a custom keybinding for an editable binding using the given keystroke. Will
 /// persist the keybinding to the user's config file and emit a KeybindingChangedEvent.
 pub fn set_custom_keybinding(binding_name: &str, keystroke: &Keystroke, ctx: &mut AppContext) {

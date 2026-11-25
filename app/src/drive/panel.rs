@@ -16,9 +16,6 @@ use crate::server::ids::{ServerId, SyncId};
 use crate::workflows::manager::WorkflowOpenSource;
 use crate::workflows::{CloudWorkflow, WorkflowViewMode};
 
-pub const MIN_SIDEBAR_WIDTH: f32 = 250.;
-pub const MAX_SIDEBAR_WIDTH_RATIO: f32 = 0.75;
-
 pub const WARP_DRIVE_POSITION_ID: &str = "warp_drive";
 
 /// The sidebar that houses Warp Drive.
@@ -144,13 +141,6 @@ impl DrivePanel {
             )
         });
         ctx.notify();
-    }
-
-    /// This functions sets the index of a focused Warp Drive item.
-    pub fn set_focused_index(&mut self, focused_index: Option<usize>, ctx: &mut ViewContext<Self>) {
-        self.index_view.update(ctx, |index, ctx| {
-            index.set_focused_index(focused_index, true, ctx);
-        })
     }
 
     pub fn set_focused_item(&mut self, item_id: WarpDriveItemId, ctx: &mut ViewContext<Self>) {

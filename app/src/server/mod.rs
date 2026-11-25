@@ -6,14 +6,12 @@ pub mod graphql;
 // code path (see lib.rs), so it doesn't compile or ship on wasm.
 pub mod iap_identity_minter;
 pub mod ids;
-pub mod network_log_pane_manager;
 pub mod network_log_view;
 pub mod retry_strategies;
 pub mod server_api;
 pub mod sync_queue;
 pub mod telemetry;
 pub(crate) mod telemetry_ext;
-pub mod voice_transcriber;
 
 #[derive(Debug, thiserror::Error)]
 #[error("Cloud services are not included in this build")]

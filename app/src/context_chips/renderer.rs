@@ -241,7 +241,3 @@ impl Renderer {
         self.render_internal(drag_state, remove_button, appearance)
     }
 }
-
-#[cfg(test)]
-#[path = "renderer_tests.rs"]
-mod tests;

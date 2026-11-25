@@ -335,26 +335,6 @@ impl TabConfigParamsModal {
         ctx.notify();
     }
 
-    /// Called by the workspace after the user adds a new repo via the folder picker.
-    /// Refreshes the repo picker at `param_index` and pre-selects the new path.
-    pub fn on_new_repo_selected(
-        &mut self,
-        path: PathBuf,
-        param_index: usize,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some((_, _, ParamField::Repo { picker, selected })) =
-            self.param_fields.get_mut(param_index)
-        {
-            let path_str = path.to_string_lossy().to_string();
-            *selected = Some(path_str);
-            picker.update(ctx, |repo_picker, ctx| {
-                repo_picker.refresh_and_select(path.clone(), ctx);
-            });
-        }
-        self.sync_branch_pickers_for_repo(path, ctx);
-    }
-
     fn sync_branch_pickers_for_repo(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
         // Clear stale branch selections and collect picker handles.
         // Collecting handles first avoids borrow conflicts when calling

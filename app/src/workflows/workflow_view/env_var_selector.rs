@@ -47,22 +47,6 @@ impl EnvVarSelector {
         selector
     }
 
-    pub fn set_orientation(
-        &mut self,
-        orientation: FilterableDropdownOrientation,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.dropdown
-            .update(ctx, |dropdown, _ctx| dropdown.set_orientation(orientation));
-    }
-
-    pub fn set_width(&mut self, width: f32, ctx: &mut ViewContext<Self>) {
-        self.dropdown.update(ctx, |dropdown, ctx| {
-            dropdown.set_top_bar_max_width(width);
-            dropdown.set_menu_width(width, ctx);
-        });
-    }
-
     pub fn set_selected_env_vars(&mut self, id: Option<SyncId>, ctx: &mut ViewContext<Self>) {
         self.dropdown.update(ctx, |dropdown, ctx| {
             dropdown.set_selected_by_action(EnvVarSelectorAction::Select(id), ctx)

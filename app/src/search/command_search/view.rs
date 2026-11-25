@@ -1062,7 +1062,3 @@ pub mod styles {
         appearance.line_height_ratio() * appearance.monospace_font_size() * 1.5
     }
 }
-
-#[cfg(test)]
-#[path = "view_tests.rs"]
-mod tests;
