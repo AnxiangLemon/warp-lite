@@ -13676,7 +13676,6 @@ dependencies = [
  "repo_metadata",
  "reqwest",
  "rmcp",
- "rust-embed 6.8.1",
  "rust-embed 8.7.2",
  "schemars 1.0.4",
  "security-framework-sys",

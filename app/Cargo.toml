@@ -33,7 +33,6 @@ test = false
 addr = "0.15.6"
 ai = { workspace = true, features = ["runtime"] }
 # Enable compression in the pinned command-signatures dependency without forking its assets.
-signature-assets = { package = "rust-embed", version = "=6.8.1", default-features = false, features = ["compression"], optional = true }
 alphanumeric-sort = "1.5.7"
 anyhow.workspace = true
 arrayvec.workspace = true
@@ -294,7 +293,7 @@ warp_errors = { workspace = true, features = ["tokio-errors", "websocket-errors"
 
 notify-debouncer-full.workspace = true
 sysinfo.workspace = true
-warp-command-signatures = { workspace = true, features = ["embed-signatures"] }
+warp-command-signatures.workspace = true
 is_executable = "1.0.1"
 gethostname = "1.1.0"
 watcher.workspace = true
@@ -443,7 +442,6 @@ settings_file = []
 # clean minimal UI) and leaves everything else off.
 warp_lite = [
     "warp_core/data_profiles",
-    "dep:signature-assets",
     "rust-embed/debug-embed",
     "warp_assets/lite",
     "skip_firebase_anonymous_user",

@@ -44,7 +44,7 @@ warp-command-signatures = {workspace = true}
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 command = { path = "../command" }
 rquickjs = { workspace = true, optional = true }
-warp-command-signatures = {workspace = true, features = ["embed-signatures"]}
+warp-command-signatures.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 command = { path = "../command", features = ["test-util"] }
@@ -53,6 +53,8 @@ command = { path = "../command", features = ["test-util"] }
 anyhow.workspace = true
 # Enable the `test-util` feature for our own package when running tests.
 warp_completer = { path = ".", default-features = false, features = ["test-util"] }
+# Lite ships without built-in command specs; tests still exercise the engine against them.
+warp-command-signatures = { workspace = true, features = ["embed-signatures"] }
 
 [features]
 default = ["cli_signatures"]
