@@ -5,8 +5,8 @@ use thiserror::Error;
 use warp_util::path::TargetDirError;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Console::{COORD, HPCON};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows::core::{HRESULT, HSTRING, PCWSTR, s};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+use windows::core::{HRESULT, HSTRING, PCWSTR, s, w};
 
 const CREATE_PSUEDOCONSOLE_FN_NAME: &str = "CreatePsuedoConsole";
 const RESIZE_PSUEDOCONSOLE_FN_NAME: &str = "ResizePsuedoConsole";
@@ -28,10 +28,10 @@ pub struct ConptyApi {
     resize: ResizePseudoConsoleFn,
     /// Function pointer for ClosePseudoConsole.
     close: ClosePseudoConsoleFn,
-    /// Function pointer for ShowHidePseudoConsole.
-    show_hide: ShowHidePseudoConsoleFn,
-    /// Function pointer for ReleasePseudoConsole.
-    release: ReleasePseudoConsoleFn,
+    /// Function pointer for ShowHidePseudoConsole. Only the bundled `conpty.dll` provides it.
+    show_hide: Option<ShowHidePseudoConsoleFn>,
+    /// Function pointer for ReleasePseudoConsole. Only the bundled `conpty.dll` provides it.
+    release: Option<ReleasePseudoConsoleFn>,
 }
 
 #[derive(Error, Debug)]
@@ -52,6 +52,23 @@ pub enum ConptyApiError {
 
 impl ConptyApi {
     pub(super) unsafe fn load() -> Result<Self, ConptyApiError> {
+        match unsafe { Self::load_bundled() } {
+            Ok(api) => Ok(api),
+            Err(bundled_err) => {
+                // Without the bundled DLL every terminal would fail to start; Windows' inbox
+                // ConPTY keeps terminals usable, minus the bundled-only show/hide and release.
+                match unsafe { Self::load_inbox() } {
+                    Some(api) => {
+                        log::warn!("{bundled_err:#}; falling back to the Windows inbox ConPTY");
+                        Ok(api)
+                    }
+                    None => Err(bundled_err),
+                }
+            }
+        }
+    }
+
+    unsafe fn load_bundled() -> Result<Self, ConptyApiError> {
         type LoadedFn = unsafe extern "system" fn() -> isize;
 
         let hstring = HSTRING::from("conpty.dll");
@@ -112,8 +129,25 @@ impl ConptyApi {
             create,
             resize,
             close,
-            show_hide,
-            release,
+            show_hide: Some(show_hide),
+            release: Some(release),
+        })
+    }
+
+    /// Loads the pseudoconsole API shipped with Windows 10 1809 and later.
+    unsafe fn load_inbox() -> Option<Self> {
+        type LoadedFn = unsafe extern "system" fn() -> isize;
+
+        let kernel32 = unsafe { GetModuleHandleW(w!("kernel32.dll")) }.ok()?;
+        let create = unsafe { GetProcAddress(kernel32, s!("CreatePseudoConsole")) }?;
+        let resize = unsafe { GetProcAddress(kernel32, s!("ResizePseudoConsole")) }?;
+        let close = unsafe { GetProcAddress(kernel32, s!("ClosePseudoConsole")) }?;
+        Some(ConptyApi {
+            create: unsafe { transmute::<LoadedFn, CreatePseudoConsoleFn>(create) },
+            resize: unsafe { transmute::<LoadedFn, ResizePseudoConsoleFn>(resize) },
+            close: unsafe { transmute::<LoadedFn, ClosePseudoConsoleFn>(close) },
+            show_hide: None,
+            release: None,
         })
     }
 
@@ -152,10 +186,16 @@ impl ConptyApi {
         pty_handle: HPCON,
         visible: bool,
     ) -> windows::core::Result<()> {
-        unsafe { (self.show_hide)(pty_handle, visible).ok() }
+        match self.show_hide {
+            Some(show_hide) => unsafe { show_hide(pty_handle, visible).ok() },
+            None => Ok(()),
+        }
     }
 
     pub(super) unsafe fn release(&self, pty_handle: HPCON) -> windows::core::Result<()> {
-        unsafe { (self.release)(pty_handle).ok() }
+        match self.release {
+            Some(release) => unsafe { release(pty_handle).ok() },
+            None => Ok(()),
+        }
     }
 }

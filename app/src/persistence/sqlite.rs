@@ -3,6 +3,7 @@ use std::convert::TryInto;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Once, OnceLock};
 use std::{fs, thread};
@@ -120,6 +121,19 @@ pub fn initialize(
     }
 }
 
+/// Set when part of the saved session could not be restored at startup.
+///
+/// Snapshots replace the whole saved session, so writing one would permanently erase whatever
+/// failed to load. While this is set, snapshots are skipped and the session on disk stays as it was
+/// until the user removes it.
+static SESSION_RESTORE_INCOMPLETE: AtomicBool = AtomicBool::new(false);
+
+fn mark_session_restore_incomplete() {
+    if !SESSION_RESTORE_INCOMPLETE.swap(true, Ordering::Relaxed) {
+        log::warn!("Saved session was not fully restored; it will not be overwritten this run");
+    }
+}
+
 fn read_persisted_data(
     conn: &mut SqliteConnection,
     ctx: &mut AppContext,
@@ -131,6 +145,7 @@ fn read_persisted_data(
         Err(err) => {
             send_telemetry_from_app_ctx!(TelemetryEvent::DatabaseReadError(err.to_string()), ctx);
             report_error!(anyhow::Error::new(err).context("Failed to read persisted data"));
+            mark_session_restore_incomplete();
             None
         }
     }
@@ -543,6 +558,9 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
             delete_blocks(connection, pane_id).context("error deleting blocks")
         }
         ModelEvent::Snapshot(app_state) => {
+            if SESSION_RESTORE_INCOMPLETE.load(Ordering::Relaxed) {
+                return Ok(());
+            }
             save_app_state(connection, &app_state).context("error saving app state")
         }
         ModelEvent::UpsertProject { project } => {
@@ -1719,7 +1737,17 @@ fn read_sqlite_data(
                     let saved_tabs: Vec<_> = tabs_for_window
                         .into_iter()
                         .filter_map(|tab| {
-                            let root = read_root_node(conn, tab.id).ok()?;
+                            let root = match read_root_node(conn, tab.id) {
+                                Ok(root) => root,
+                                Err(err) => {
+                                    report_error!(err.context(format!(
+                                        "Failed to restore panes for tab {}; skipping it",
+                                        tab.id
+                                    )));
+                                    mark_session_restore_incomplete();
+                                    return None;
+                                }
+                            };
                             let panel = db_panels.get(&tab.id);
 
                             let left_panel = panel

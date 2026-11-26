@@ -1094,3 +1094,35 @@ fn relative_primary_database_path_is_rejected_before_opening_or_creating_files()
         .expect("a primary database must have an absolute path");
     assert!(error.to_string().contains("must be absolute"));
 }
+
+#[test]
+fn unreadable_tab_is_skipped_and_blocks_overwriting_the_session() {
+    let tempdir = tempfile::tempdir().unwrap();
+    let mut conn = setup_database(&tempdir.path().join("warp.sqlite")).unwrap();
+    let mut window = test_terminal_window_snapshot(false);
+    let mut second_tab = window.tabs[0].clone();
+    if let PaneNodeSnapshot::Leaf(leaf) = &mut second_tab.root
+        && let LeafContents::Terminal(terminal) = &mut leaf.contents
+    {
+        terminal.uuid = vec![7; 16];
+    }
+    window.tabs.push(second_tab);
+    let app_state = AppState {
+        windows: vec![window],
+        active_window_index: Some(0),
+        block_lists: Default::default(),
+        running_mcp_servers: Default::default(),
+    };
+    save_app_state(&mut conn, &app_state).unwrap();
+    conn.batch_execute(
+        "DELETE FROM terminal_panes WHERE id = (SELECT MIN(id) FROM terminal_panes);",
+    )
+    .unwrap();
+
+    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TerminalOnly)
+        .unwrap()
+        .app_state
+        .unwrap();
+    assert_eq!(restored.windows[0].tabs.len(), 1);
+    assert!(super::SESSION_RESTORE_INCOMPLETE.swap(false, std::sync::atomic::Ordering::Relaxed));
+}

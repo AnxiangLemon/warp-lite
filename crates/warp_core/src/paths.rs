@@ -15,6 +15,7 @@
 //! returning a relative path.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use cfg_if::cfg_if;
 use directories::BaseDirs;
@@ -27,6 +28,21 @@ use crate::channel::{Channel, ChannelState};
 /// This should be used, for example, as the base directory under which
 /// repository workflows would be stored (in "./.warp/workflows").
 pub const WARP_CONFIG_DIR: &str = ".warp";
+
+static PORTABLE_ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keeps every directory returned by this module under `root` instead of the platform's per-user
+/// directories, so the app's data travels with its executable.
+///
+/// Must be called before any other function in this module; later calls are ignored.
+pub fn set_portable_root(root: PathBuf) {
+    let _ = PORTABLE_ROOT.set(root);
+}
+
+/// Returns the root set by [`set_portable_root`], if any.
+pub fn portable_root() -> Option<&'static Path> {
+    PORTABLE_ROOT.get().map(PathBuf::as_path)
+}
 
 /// The name of the folder that stores Warp execution logs and network logs.
 /// This is currently only used on Windows to maintain backwards compatibility.
@@ -64,6 +80,9 @@ pub fn warp_home_config_dir_name() -> String {
 /// Warp-authored, user-facing config under a `.warp*` directory in the home directory instead of
 /// using the platform XDG/AppData project directories.
 pub fn warp_home_config_dir() -> Option<PathBuf> {
+    if let Some(root) = portable_root() {
+        return Some(root.join("home"));
+    }
     dirs::home_dir().map(|home_dir| home_dir.join(warp_home_config_dir_name()))
 }
 
@@ -117,6 +136,9 @@ fn macos_config_dir_name_for(channel: Channel, data_profile: Option<&str>) -> St
 ///
 /// This is the appropriate home for things like custom themes and workflows.
 pub fn data_dir() -> PathBuf {
+    if let Some(root) = portable_root() {
+        return root.join("user");
+    }
     cfg_if! {
         if #[cfg(target_os = "macos")] {
             // TODO(vorporeal): We should do something better than return a
@@ -153,6 +175,9 @@ fn gui_app_id() -> AppId {
 /// Returns the path to the directory where non-portable configuration files
 /// should be stored.
 pub fn config_local_dir() -> PathBuf {
+    if let Some(root) = portable_root() {
+        return root.join("config");
+    }
     cfg_if! {
         if #[cfg(target_os = "macos")] {
             // TODO(vorporeal): We should do something better than return a
@@ -174,6 +199,9 @@ pub fn config_local_dir() -> PathBuf {
 /// GUI `.warp*` directory, so this fails closed instead of selecting a source
 /// profile implicitly.
 pub fn gui_config_local_dir() -> Option<PathBuf> {
+    if let Some(root) = portable_root() {
+        return Some(root.join("config"));
+    }
     cfg_if! {
         if #[cfg(target_os = "macos")] {
             if ChannelState::data_profile().is_some() {
@@ -258,6 +286,9 @@ pub fn base_config_dir() -> PathBuf {
 /// contains durable but non-critical and non-portable data like what windows
 /// the user had open and cached state of known Warp Drive objects.
 pub fn state_dir() -> PathBuf {
+    if let Some(root) = portable_root() {
+        return root.join("state");
+    }
     let Some(project_dirs) = project_dirs() else {
         return PathBuf::new();
     };
@@ -319,6 +350,9 @@ pub fn themes_dir() -> PathBuf {
 /// we don't want to fetch on every launch of the app but can be safely
 /// deleted by the OS.
 pub fn cache_dir() -> PathBuf {
+    if let Some(root) = portable_root() {
+        return root.join("cache");
+    }
     let Some(project_dirs) = project_dirs() else {
         return PathBuf::new();
     };
