@@ -92,15 +92,6 @@ define_settings_group!(CloudAgentSettings, schema_cfg: feature = "agent_runtime"
 ]);
 
 impl CloudAgentSettings {
-    pub fn mark_harness_auth_ftux_completed(
-        &mut self,
-        harness: Harness,
-        ctx: &mut warpui::ModelContext<Self>,
-    ) {
-        let mut map = self.harness_auth_ftux_completed.value().clone();
-        map.insert(harness.config_name().to_string(), true);
-        let _ = self.harness_auth_ftux_completed.set_value(map, ctx);
-    }
 
     /// Persists (or clears) the harness model selection for the given harness.
     pub fn persist_harness_model_selection(

@@ -257,57 +257,6 @@ impl AskUserQuestionView {
         self.session.is_editing()
     }
 
-    /// Sets the settings-link mouse handle used in the speedbump footer.
-    /// The footer is only actually drawn during the completed/finished render paths.
-    pub fn set_speedbump_settings_link(
-        &mut self,
-        settings_link_handle: Option<MouseStateHandle>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.speedbump_settings_link_handle = settings_link_handle;
-        ctx.notify();
-    }
-
-    /// Creates the dropdown view for the speedbump footer. No-op if already initialized.
-    pub fn init_speedbump_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.speedbump_dropdown.is_some() {
-            return;
-        }
-        let view = ctx.add_typed_action_view(|ctx| {
-            let dropdown_font_size = Appearance::as_ref(ctx).monospace_font_size() - 1.;
-            let mut dropdown = Dropdown::new(ctx);
-            dropdown.set_font_size(dropdown_font_size, ctx);
-            dropdown.set_padding(
-                Coords {
-                    top: 2.,
-                    bottom: 2.,
-                    left: 8.,
-                    right: 8.,
-                },
-                ctx,
-            );
-            dropdown.set_vertical_margin(0., ctx);
-            dropdown.set_top_bar_height(24., ctx);
-            dropdown.set_main_axis_size(MainAxisSize::Min, ctx);
-            let permissions = [
-                AskUserQuestionPermission::Never,
-                AskUserQuestionPermission::AskExceptInAutoApprove,
-                AskUserQuestionPermission::AlwaysAsk,
-            ];
-            dropdown.set_items(
-                permissions
-                    .into_iter()
-                    .map(|p| {
-                        DropdownItem::new(p.label(), AskUserQuestionViewAction::SetPermission(p))
-                    })
-                    .collect(),
-                ctx,
-            );
-            dropdown
-        });
-        self.speedbump_dropdown = Some(view);
-    }
-
     /// Updates the dropdown's selected item to match the active execution profile.
     pub fn refresh_speedbump_dropdown_selection(
         &mut self,

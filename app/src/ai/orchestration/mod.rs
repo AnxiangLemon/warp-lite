@@ -30,7 +30,7 @@ pub(crate) use remote_child::should_disable_snapshot;
 #[allow(unused_imports)]
 pub use remote_child::{
     CloudAgentStartupBlocker, CloudAgentStartupFailure, CloudAgentStartupIssue,
-    CloudAgentStartupPresentation, PreparedRemoteChildLaunch, classify_cloud_agent_startup_error,
+     PreparedRemoteChildLaunch, classify_cloud_agent_startup_error,
     oz_run_url,
 };
 pub(crate) use snapshots::AUTH_SECRET_INHERIT_LABEL;

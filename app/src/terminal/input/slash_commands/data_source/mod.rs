@@ -1,6 +1,5 @@
 mod core;
 mod gui;
-mod saved_prompts;
 mod tui;
 mod zero_state;
 

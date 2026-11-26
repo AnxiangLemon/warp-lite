@@ -3370,24 +3370,6 @@ impl AIBlock {
         }
     }
 
-    /// Update the autonomy setting speedbump in requested command and MCP tool views that match the given action ID.
-    fn update_requested_command_autonomy_speedbump(
-        &self,
-        action_id: AIAgentActionId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(requested_command) = self.requested_commands.get(&action_id) {
-            requested_command.view.update(ctx, |view, ctx| {
-                view.set_autonomy_setting_speedbump(self.autonomy_setting_speedbump.clone(), ctx);
-            });
-        }
-        if let Some(requested_mcp_tool) = self.requested_mcp_tools.get(&action_id) {
-            requested_mcp_tool.view.update(ctx, |view, ctx| {
-                view.set_autonomy_setting_speedbump(self.autonomy_setting_speedbump.clone(), ctx);
-            });
-        }
-    }
-
     /// Handle a new MCP tool call received from the server. This will update the existing
     /// MCP tool call block if one exists, or insert a new one otherwise.
     fn handle_mcp_tool_stream_update(
@@ -3532,39 +3514,6 @@ impl AIBlock {
             ctx.focus(&view);
         }
         ctx.notify();
-    }
-
-    /// Attaches the footer to the view if the speedbump variant matches. Called from
-    /// both the variant-seeding and view-creation paths.
-    fn sync_ask_user_question_speedbump_footer(&mut self, ctx: &mut ViewContext<Self>) -> bool {
-        let Some(view) = self.ask_user_question_view.clone() else {
-            return false;
-        };
-        let speedbump_matches = matches!(
-            &self.autonomy_setting_speedbump,
-            AutonomySettingSpeedbump::ShouldShowForAskUserQuestion { action_id, .. }
-                if action_id == view.as_ref(ctx).action_id()
-        );
-        if speedbump_matches {
-            let settings_link_handle = self
-                .state_handles
-                .ask_user_question_speedbump_settings_link_handle
-                .clone();
-            if let AutonomySettingSpeedbump::ShouldShowForAskUserQuestion { shown, .. } =
-                &self.autonomy_setting_speedbump
-            {
-                *shown.lock() = true;
-            }
-            let terminal_view_id = self.terminal_view_id;
-            view.update(ctx, |view, ctx| {
-                view.set_speedbump_settings_link(Some(settings_link_handle), ctx);
-                view.init_speedbump_dropdown(ctx);
-                view.refresh_speedbump_dropdown_selection(terminal_view_id, ctx);
-            });
-            true
-        } else {
-            false
-        }
     }
 
     fn handle_ask_user_question_view_event(

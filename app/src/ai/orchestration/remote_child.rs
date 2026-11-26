@@ -75,25 +75,6 @@ impl CloudAgentStartupFailure {
     }
 }
 
-/// Renderer-neutral content for a cloud-agent startup card.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CloudAgentStartupPresentation {
-    pub title: &'static str,
-    pub detail: String,
-    pub action_label: Option<&'static str>,
-    pub primary_url: Option<String>,
-}
-
-impl CloudAgentStartupPresentation {
-    pub fn failure(message: impl Into<String>) -> Self {
-        Self {
-            title: "Failed to start environment",
-            detail: message.into(),
-            action_label: None,
-            primary_url: None,
-        }
-    }
-}
 /// Shared interpretation of an error returned while starting a cloud agent.
 ///
 /// This distinction preserves the existing orchestrated-child contract:

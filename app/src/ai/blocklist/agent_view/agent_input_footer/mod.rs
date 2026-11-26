@@ -290,48 +290,6 @@ impl AgentInputFooter {
         );
     }
 
-    /// Whether the chip should open the manual instructions modal instead of auto-operating.
-    fn should_use_manual_mode(&self, app: &AppContext) -> bool {
-        let sessions_model = CLIAgentSessionsModel::as_ref(app);
-        let session = match sessions_model.session(self.terminal_view_id) {
-            Some(s) => s,
-            None => return false,
-        };
-
-        // Custom toolbar commands always use manual mode because the user's
-        // binary may differ from the agent's standard CLI tool.
-        if session.custom_command_prefix.is_some() {
-            return true;
-        }
-
-        if let Some(manager) = plugin_manager_for(session.agent)
-            && !manager.can_auto_install()
-        {
-            return true;
-        }
-        if session.is_remote() {
-            return true;
-        }
-        // Docker sandbox sessions run inside a container; our auto-install
-        // path operates on the host's shell config and would install the
-        // plugin in the wrong place. Fall back to the manual-instructions
-        // modal so the user can paste the install command into the sandbox
-        // PTY and install inside the container.
-        //
-        // `ShellLaunchData` is only available on native builds; wasm builds
-        // can't produce a `DockerSandbox` variant either way.
-        {
-            let shell_data = {
-                let model = self.terminal_model.lock();
-                model.active_shell_launch_data().cloned()
-            };
-            if matches!(shell_data, Some(ShellLaunchData::DockerSandbox { .. })) {
-                return true;
-            }
-        }
-        sessions_model.has_plugin_auto_failed(session.agent, &session.remote_host)
-    }
-
     /// Records that the auto plugin operation could not start, shows an error toast,
     /// and re-renders so the chip switches to manual-instructions mode.
     fn record_plugin_auto_failure_and_notify(&mut self, ctx: &mut ViewContext<Self>) {
