@@ -4,7 +4,7 @@ use chrono::TimeZone;
 use warpui::{AppContext, EntityId, WindowId};
 
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::conversation::{AIConversation, AIConversationId};
+use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::history_model::AIConversationMetadata;
 use crate::workspace::PaneViewLocator;
 

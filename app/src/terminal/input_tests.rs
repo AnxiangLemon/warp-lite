@@ -1,29 +1,21 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::Local;
 use fuzzy_match::FuzzyMatchResult;
 use smol_str::SmolStr;
-use unindent::Unindent;
 use warp_completer::completer::{
     EngineFileType, Match, MatchStrategy, MatchedSuggestion, PathSeparators, Priority, Suggestion,
     SuggestionResults, SuggestionType,
 };
 use warp_completer::meta::Span;
-use warp_util::user_input::UserInput;
 use warpui::platform::WindowStyle;
 use warpui::text::SelectionType;
 use warpui::{App, UpdateView, WindowId};
 
 use super::*;
-use crate::editor::{DisplayPoint, EditorAction, Point};
-use crate::input_suggestions::Item;
-use crate::settings::import::model::ImportedConfigModel;
 use crate::settings::{AliasExpansionSettings, AppEditorSettings};
 use crate::terminal::TerminalView;
-use crate::terminal::block_list_viewport::ScrollPosition;
 use crate::terminal::event::{BlockMetadataReceivedEvent, BootstrappedEvent};
-use crate::terminal::local_shell::LocalShellState;
 use crate::terminal::local_tty::shell::ShellStarter;
 use crate::terminal::model::ansi::{Handler, PromptMetadata};
 use crate::terminal::model::blocks::{BlockListPoint, insert_block};
@@ -34,8 +26,6 @@ use crate::terminal::model::session::{BootstrapSessionType, SessionInfo};
 use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::model_events::ModelEvent;
 use crate::terminal::shell::ShellType;
-use crate::terminal::writeable_pty::command_history::update_command_history;
-use crate::workspace::ToastStack;
 
 #[test]
 fn renders_git_checkout_prompt_chip_command_as_single_shell_argument() {

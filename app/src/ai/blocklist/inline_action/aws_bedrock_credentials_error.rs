@@ -1,22 +1,8 @@
 use settings::Setting as _;
-use warp_core::ui::Icon;
-use warp_errors::report_if_error;
-use warpui::elements::{
-    ChildView, ConstrainedBox, Container, CrossAxisAlignment, Flex, MainAxisAlignment,
-    MainAxisSize, MouseStateHandle, ParentElement, Shrinkable, SizeConstraintCondition,
-    SizeConstraintSwitch, Text,
-};
-use warpui::ui_components::components::UiComponent;
-use warpui::{
-    AppContext, Element, Entity, EventContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle,
-};
+use warpui::elements::MouseStateHandle;
+use warpui::{Entity, SingletonEntity, TypedActionView, ViewContext, ViewHandle};
 
-use super::inline_action_icons::icon_size;
-use crate::Appearance;
-use crate::ai::blocklist::view_util::error_color;
-use crate::settings::{AISettings, AISettingsChangedEvent};
-use crate::ui_components::blended_colors;
+use crate::settings::AISettings;
 use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 
 #[derive(Clone, Debug)]

@@ -1,12 +1,4 @@
-use futures::FutureExt;
-use warp_core::features::FeatureFlag;
-use warpui::{App, SingletonEntity};
-
-use super::{
-    AISettings, AuthManager, AuthManagerEvent, AuthStateProvider, FEATURE_INTROS, FeatureIntroId,
-    FreeAiRemovalModalDecision, OneTimeModalModel, free_ai_removal_modal_decision,
-};
-use crate::test_util::terminal::add_window_with_terminal;
+use super::{FreeAiRemovalModalDecision, free_ai_removal_modal_decision};
 use crate::workspaces::workspace::CustomerType;
 
 #[test]

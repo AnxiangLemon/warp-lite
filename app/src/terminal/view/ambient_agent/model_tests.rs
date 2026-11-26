@@ -1,9 +1,7 @@
-use url::Url;
 use warpui::{App, EntityId};
 
 use super::*;
-use crate::ai::llms::{AvailableLLMs, LLMId, LLMInfo, LLMPreferences, ModelsByFeature};
-use crate::server::server_api::ClientError;
+use crate::ai::llms::{AvailableLLMs, LLMInfo, LLMPreferences, ModelsByFeature};
 fn attachment() -> AttachmentInput {
     AttachmentInput {
         file_name: "context.txt".to_owned(),

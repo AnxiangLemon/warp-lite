@@ -5,8 +5,6 @@ use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-#[cfg(test)]
-pub use cloud_object_client::GetCloudObjectResponse;
 pub use cloud_object_client::InitialLoadResponse;
 use futures::channel::oneshot::{self, Receiver};
 use futures::stream::AbortHandle;
@@ -32,9 +30,7 @@ use crate::auth::auth_manager::AuthManager;
 use crate::cloud_object::model::actions::{
     ObjectAction, ObjectActionHistory, ObjectActionType, ObjectActions,
 };
-use crate::cloud_object::model::generic_string_model::{
-    GenericStringObjectId, Serializer, StringModel,
-};
+use crate::cloud_object::model::generic_string_model::{GenericStringObjectId, StringModel};
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
 use crate::cloud_object::model::view::{CloudViewModel, Editor, EditorState};
 use crate::cloud_object::{

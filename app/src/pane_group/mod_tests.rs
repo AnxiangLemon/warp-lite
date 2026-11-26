@@ -1,50 +1,12 @@
 use std::collections::HashMap;
 
 use pathfinder_geometry::rect::RectF;
-use repo_metadata::RepoMetadataModel;
-use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::watcher::DirectoryWatcher;
-use warp_core::features::FeatureFlag;
-use warp_server_client::iap::IapManager;
 use warpui::platform::{WindowBounds, WindowStyle};
-use warpui::windowing::WindowManager;
-use warpui::windowing::state::ApplicationStage;
 use warpui::{App, ModelHandle};
-use watcher::HomeDirectoryWatcher;
 
 use super::*;
-use crate::auth::AuthStateProvider;
-use crate::auth::auth_manager::AuthManager;
-use crate::changelog_model::ChangelogModel;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::context_chips::prompt::Prompt;
-use crate::network::NetworkStatus;
 use crate::resource_center::TipsCompleted;
-use crate::server::cloud_objects::listener::Listener;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::sync_queue::SyncQueue;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::PrivacySettings;
-use crate::settings_view::keybindings::KeybindingChangedNotifier;
-use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
-use crate::system::SystemStats;
-use crate::terminal::alt_screen_reporting::AltScreenReporting;
-use crate::terminal::history::History;
-use crate::terminal::keys::TerminalKeybindings;
-use crate::terminal::local_tty::spawner::PtySpawner;
-use crate::terminal::resizable_data::ResizableData;
-use crate::test_util::settings::initialize_settings_for_tests;
-use crate::undo_close::UndoCloseStack;
-use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
-use crate::workflows::local_workflows::LocalWorkflows;
-use crate::workspace::sync_inputs::SyncedInputState;
-use crate::workspace::{ActiveSession, WorkspaceRegistry};
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_profiles::UserProfiles;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider, experiments};
 
 fn nonterminal_pane_for_close_test(ctx: &mut ViewContext<PaneGroup>) -> SettingsPane {
     use crate::settings_view::pane_manager::SettingsPaneManager;

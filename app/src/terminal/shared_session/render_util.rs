@@ -1,5 +1,4 @@
 use pathfinder_color::ColorU;
-use warpui::elements::{ChildAnchor, ParentAnchor};
 
 use crate::appearance::Appearance;
 

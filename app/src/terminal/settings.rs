@@ -5,7 +5,7 @@ use warp_core::features::FeatureFlag;
 use warpui::units::Pixels;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::settings::{AISettings, InputSettings, TerminalSpacing};
+use crate::settings::{InputSettings, TerminalSpacing};
 
 #[derive(
     Clone,

@@ -106,9 +106,7 @@ use crate::ai::blocklist::context_model::AttachmentType;
 use crate::ai::blocklist::inline_action::ask_user_question_view::{
     AskUserQuestionView, AskUserQuestionViewEvent,
 };
-use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::{
-    AwsBedrockCredentialsErrorEvent, AwsBedrockCredentialsErrorView,
-};
+use crate::ai::blocklist::inline_action::aws_bedrock_credentials_error::AwsBedrockCredentialsErrorView;
 use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
 use crate::ai::blocklist::inline_action::gemini_enterprise_credentials_error::{
     GeminiEnterpriseCredentialsErrorEvent, GeminiEnterpriseCredentialsErrorView,
@@ -127,9 +125,6 @@ use crate::ai::blocklist::inline_action::suggested_unit_tests::{
 };
 use crate::ai::blocklist::inline_action::web_fetch::WebFetchView;
 use crate::ai::blocklist::inline_action::web_search::WebSearchView;
-use crate::ai::blocklist::permissions::{
-    CommandExecutionPermission, CommandExecutionPermissionDeniedReason,
-};
 use crate::ai::blocklist::suggestion_chip_view::{SuggestedChipViewEvent, SuggestionChipView};
 use crate::ai::blocklist::{
     BlocklistAIContextEvent, BlocklistAIContextModel, SuggestionDismissButtonTheme,

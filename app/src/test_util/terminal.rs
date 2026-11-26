@@ -1,42 +1,8 @@
-use repo_metadata::RepoMetadataModel;
-use repo_metadata::repositories::DetectedRepositories;
-use repo_metadata::watcher::DirectoryWatcher;
-use warp_core::ui::appearance::Appearance;
 use warpui::platform::WindowStyle;
-use warpui::{App, SingletonEntity, ViewHandle, WindowId};
-use watcher::HomeDirectoryWatcher;
+use warpui::{App, ViewHandle, WindowId};
 
-use super::settings::initialize_history_persistence_for_tests;
-use crate::auth::AuthStateProvider;
-use crate::auth::auth_manager::AuthManager;
-use crate::changelog_model::ChangelogModel;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::code_review::git_repo_model::GitRepoModels;
-use crate::context_chips::prompt::Prompt;
-use crate::experiments;
-use crate::network::NetworkStatus;
-use crate::server::cloud_objects::listener::Listener;
-use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::server_api::ServerApiProvider;
-use crate::server::sync_queue::SyncQueue;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::PrivacySettings;
-use crate::settings_view::keybindings::KeybindingChangedNotifier;
-use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
-use crate::system::{SystemInfo, SystemStats};
-use crate::terminal::alt_screen_reporting::AltScreenReporting;
-use crate::terminal::keys::TerminalKeybindings;
+use crate::terminal::TerminalView;
 use crate::terminal::model::block::SerializedBlockListItem;
-use crate::terminal::resizable_data::ResizableData;
-use crate::terminal::{History, TerminalView};
-use crate::undo_close::UndoCloseStack;
-use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
-use crate::workflows::local_workflows::LocalWorkflows;
-use crate::workspace::sync_inputs::SyncedInputState;
-use crate::workspace::{ActiveSession, WorkspaceRegistry};
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Creates a window in `app` with a [`TerminalView`] as the root view.
 /// Returns the handle to that terminal view.

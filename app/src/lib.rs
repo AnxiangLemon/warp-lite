@@ -149,7 +149,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use ::settings::{Setting, ToggleableSetting};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use appearance::{Appearance, AppearanceManager};
 use channel::ChannelState;
 use interval_timer::IntervalTimer;

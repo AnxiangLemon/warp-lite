@@ -1,29 +1,11 @@
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::pin::pin;
-use std::rc::Rc;
-
+use warpui::App;
 use warpui::notification::UserNotification;
-use warpui::{App, EntityIdSet, Presenter, WindowInvalidation};
 
 use super::*;
-use crate::context_chips::prompt::Prompt;
-use crate::editor::{AutosuggestionLocation, AutosuggestionType, CrdtOperation};
-use crate::features::FeatureFlag;
-use crate::pane_group::focus_state::PaneGroupFocusState;
-use crate::pane_group::{BackingView, TerminalPaneId};
-use crate::settings::{AppEditorSettings, WarpPromptSeparator};
-use crate::terminal::alt_screen::should_intercept_mouse;
-use crate::terminal::block_list_element::{SnackbarPoint, SnackbarTranslationMode};
-use crate::terminal::block_list_viewport::{ClampingMode, ScrollLines};
-use crate::terminal::model::ansi::{self, BootstrappedValue, InitShellValue, PreexecValue};
-use crate::terminal::model::blocks::{TotalIndex, insert_block};
-use crate::terminal::model::grid::Dimensions as _;
-use crate::terminal::model::terminal_model::WithinBlock;
-use crate::terminal::{CLIAgent, MockTerminalManager, TerminalModel};
-use crate::test_util::terminal::add_window_with_id_and_terminal;
-use crate::test_util::{add_window_with_terminal, assert_eventually};
-use crate::view_components::find::FindWithinBlockState;
+use crate::editor::CrdtOperation;
+use crate::terminal::TerminalModel;
+use crate::terminal::model::ansi::{BootstrappedValue, InitShellValue};
+use crate::test_util::add_window_with_terminal;
 
 fn input_operations_for_buffer_content(app: &mut App, content: &str) -> Vec<CrdtOperation> {
     let terminal = add_window_with_terminal(app, None);

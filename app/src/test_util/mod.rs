@@ -27,4 +27,3 @@ macro_rules! assert_eventually {
         }
     }};
 }
-pub(crate) use assert_eventually;

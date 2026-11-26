@@ -1,12 +1,9 @@
 use std::collections::HashMap;
-use std::fs;
 
 use futures::executor::block_on;
-use mockito::{Matcher, Server};
-use tempfile::tempdir;
+use mockito::Matcher;
 
 use super::*;
-use crate::server::server_api::ai::{FileArtifactUploadHeaderInfo, FileArtifactUploadTargetInfo};
 use crate::server::server_api::harness_support::{UploadField, UploadFieldValue};
 
 /// Drive a future to completion on a fresh Tokio runtime. Required for tests

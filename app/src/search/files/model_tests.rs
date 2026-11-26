@@ -1,9 +1,7 @@
-use fuzzy_match::FuzzyMatchResult;
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
 use warpui::{App, SingletonEntity};
 
-use super::super::search_item::FileSearchResult;
 use super::FileSearchModel;
 
 #[cfg(test)]
@@ -196,15 +194,11 @@ mod file_search_model_tests {
 }
 
 #[cfg(test)]
-mod file_search_item_tests {
-    use super::*;
-}
+mod file_search_item_tests {}
 
 #[cfg(test)]
 mod strip_absolute_path_prefix_tests {
-    use std::path::{Path, PathBuf};
-
-    use super::*;
+    use std::path::PathBuf;
 
     /// Builds an absolute path from the given components, using the platform's
     /// root (`/` on Unix, `C:\` on Windows).  This ensures the constructed
@@ -233,6 +227,4 @@ mod strip_absolute_path_prefix_tests {
 }
 
 #[cfg(test)]
-mod integration_tests {
-    use super::*;
-}
+mod integration_tests {}

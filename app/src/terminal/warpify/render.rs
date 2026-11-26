@@ -1,4 +1,3 @@
-use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
 use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
@@ -6,15 +5,13 @@ use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::{Fill, WarpTheme};
 use warpui::elements::{
     Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
-    HighlightedHyperlink, Icon, MouseStateHandle, ParentElement, Radius, Rect, Shrinkable, Stack,
-    Text,
+    Icon, ParentElement, Radius, Rect, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{FamilyId, Properties, Weight};
-use warpui::ui_components::components::{UiComponent as _, UiComponentStyles};
-use warpui::{AppContext, Element, EventContext, PaintContext, SingletonEntity as _};
+use warpui::ui_components::components::UiComponent as _;
+use warpui::{Element, PaintContext};
 
 use super::SubshellSource;
-use super::settings::WarpifySettings;
 use crate::ai::blocklist::inline_action::inline_action_icons;
 use crate::ui_components::blended_colors;
 

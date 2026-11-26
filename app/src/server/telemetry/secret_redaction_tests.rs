@@ -1,5 +1,3 @@
-use serde_json::json;
-
 use super::*;
 
 // AWS-style access keys used in tests; these match `AWS_ACCESS_ID` from

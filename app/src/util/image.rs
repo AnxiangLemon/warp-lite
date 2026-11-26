@@ -3,10 +3,7 @@
 //! This module provides common functionality for processing images before they are
 //! sent to the AI agent, whether attached by the user or read via the read_files tool.
 
-use std::path::Path;
-
 use image::{GenericImageView, ImageError};
-use mime_guess::from_path;
 
 /// Max image size is 3.75 MB.
 /// The max size of an image we will send is 5MB. However, due to the 33% inflation of Base64, this means

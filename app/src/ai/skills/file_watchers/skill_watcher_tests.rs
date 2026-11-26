@@ -17,7 +17,6 @@ use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::App;
 
-use super::super::subscribers::SkillRepositoryMessage;
 use super::{SkillWatcher, parse_project_skill_contents};
 
 /// Helper function for creating a single skill file

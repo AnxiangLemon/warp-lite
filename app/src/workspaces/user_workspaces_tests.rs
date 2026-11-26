@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use mockall::Sequence;
-use settings::{PrivatePreferences, PublicPreferences};
+use settings::PrivatePreferences;
 use warp_graphql::billing::{
     BillingMetadata as GqlBillingMetadata, BonusGrantsInfo as GqlBonusGrantsInfo,
     CustomerType as GqlCustomerType, DelinquencyStatus as GqlDelinquencyStatus,
@@ -43,34 +42,17 @@ use warp_graphql::workspace::{
     WriteToPtySettingInfo as GqlWriteToPtySettingInfo,
 };
 use warpui::{AddSingletonModel, App, WindowId};
-use warpui_extras::user_preferences;
 
 use super::*;
 use crate::ai::llms::LLMModelHost;
-use crate::auth::AuthManager;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudObject, CloudObjectGuest};
-use crate::drive::sharing::SharingAccessLevel;
-use crate::features::FeatureFlag;
-use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::ClientId;
+use crate::cloud_object::CloudObject;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::{MockTeamClient, TeamClient};
-use crate::server::sync_queue::SyncQueue;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::{AISettings, CodeSettings};
-use crate::system::SystemStats;
-use crate::workflows::workflow::Workflow;
-use crate::workflows::{CloudWorkflow, CloudWorkflowModel};
+use crate::server::server_api::team::MockTeamClient;
 use crate::workspaces::gql_convert::PLACEHOLDER_WORKSPACE_UID;
 use crate::workspaces::team::{Team, TeamMember};
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, CodebaseContextSettings, HostEnablementSetting, LlmHostSettings,
-    MultiAdminPolicy, PurchaseAddOnCreditsPolicy, Workspace,
+    HostEnablementSetting, LlmHostSettings, MultiAdminPolicy, PurchaseAddOnCreditsPolicy, Workspace,
 };
 
 #[derive(Default)]

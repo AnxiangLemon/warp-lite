@@ -1,8 +1,5 @@
 use chrono::Utc;
-use serde_json::json;
 use warpui::telemetry::{Event, EventPayload};
-
-use super::*;
 
 // AWS-style access key example used in tests; matches `AWS_ACCESS_ID` in
 // `DEFAULT_REGEXES_WITH_NAMES`. The example value is the standard one used in

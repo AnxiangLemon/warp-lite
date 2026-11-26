@@ -2,7 +2,7 @@ use ai::api_keys::{ApiKeyManager, AwsCredentialsState};
 use futures::future::BoxFuture;
 use warpui::{ModelContext, ModelHandle, SingletonEntity};
 
-use crate::settings::{AISettings, AISettingsChangedEvent};
+use crate::settings::AISettings;
 use crate::terminal::event::{AfterBlockCompletedEvent, BlockType, UserBlockCompleted};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};

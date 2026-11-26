@@ -10,19 +10,13 @@
 //! bulk of the sandbox-specific surface lives here so `shell.rs` can stay
 //! focused on the cross-shell abstraction.
 
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use futures::FutureExt as _;
-use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use warp_core::SessionId;
-use warpui::{AppContext, SingletonEntity as _};
 
 use super::shell::DirectShellStarter;
-use crate::terminal::local_shell::LocalShellState;
 use crate::terminal::shell::ShellType;
-use crate::util::path::{resolve_executable, resolve_executable_in_path};
 
 /// Wraps a [`DirectShellStarter`] and adds Docker-sandbox-specific parameters.
 ///

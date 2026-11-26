@@ -1,5 +1,3 @@
-use fuzzy_match::FuzzyMatchResult;
-
 /// Basic file search result structure that can be used across different UI components.
 /// This is the common data format returned by the FileSearchModel.
 #[derive(Debug, Clone)]

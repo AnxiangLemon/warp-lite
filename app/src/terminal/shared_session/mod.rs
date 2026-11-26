@@ -8,7 +8,6 @@ use super::GridType;
 use super::model::terminal_model::BlockIndex;
 use crate::channel::{Channel, ChannelState};
 use crate::editor::{InteractionState, ReplicaId};
-use crate::features::FeatureFlag;
 
 pub mod render_util;
 pub mod settings;

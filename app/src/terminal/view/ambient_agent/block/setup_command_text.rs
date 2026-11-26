@@ -1,20 +1,5 @@
 use std::collections::HashMap;
 
-use warp_core::ui::Icon;
-use warp_core::ui::appearance::Appearance;
-use warpui::elements::ParentElement;
-use warpui::prelude::{
-    ConstrainedBox, Container, CrossAxisAlignment, Cursor, Flex, Hoverable, MouseStateHandle, Text,
-};
-use warpui::{
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-};
-
-use crate::ai::blocklist::agent_view::AgentViewController;
-use crate::ai::blocklist::inline_action::inline_action_icons;
-use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
-use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SetupCommandGroupId(u64);
 

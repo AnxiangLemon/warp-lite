@@ -10,7 +10,6 @@ use pathfinder_color::ColorU;
 use settings::Setting;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::Icon;
-use warp_errors::report_if_error;
 use warpui::elements::{
     Clipped, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult, EventHandler, Flex,
     FormattedTextElement, HighlightedHyperlink, MainAxisSize, MouseStateHandle, ParentElement,

@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use warp_completer::parsers::simple::{command_without_leading_env_vars, decompose_command};
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
-use warp_core::settings::Setting;
 use warp_util::path::EscapeChar;
 use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
@@ -18,9 +17,7 @@ use crate::ai::execution_profiles::{
     WriteToPtyPermission,
 };
 use crate::ai::mcp::{TemplatableMCPServerManager, mcp_provider_from_file_path};
-use crate::settings::{
-    AISettings, AgentModeCodingPermissionsType, AgentModeCommandExecutionPredicate,
-};
+use crate::settings::{AISettings, AgentModeCommandExecutionPredicate};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::AiAutonomySettings;
 

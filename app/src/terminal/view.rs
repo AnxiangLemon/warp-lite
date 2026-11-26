@@ -175,8 +175,7 @@ use super::{CLIAgent, GridType, cli_agent};
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
-    AIAgentActionId, AIAgentExchangeId, AIAgentPtyWriteMode, AgentReviewCommentBatch,
-    FileLocations, ServerOutputId,
+    AIAgentExchangeId, AIAgentPtyWriteMode, AgentReviewCommentBatch, FileLocations, ServerOutputId,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::agent_view::agent_input_footer::toolbar_item::AgentToolbarItemKind;
@@ -192,9 +191,8 @@ use crate::ai::blocklist::suggested_agent_mode_workflow_modal::SuggestedAgentMod
 use crate::ai::blocklist::suggested_rule_modal::SuggestedRuleAndId;
 use crate::ai::blocklist::telemetry_banner::TelemetryBanner;
 use crate::ai::blocklist::{
-    AIBlock, ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, InputConfig, InputType, StartAgentRequest,
-    ai_brand_color, get_ai_block_overflow_menu_element_position_id,
-    get_attached_blocks_chip_element_position_id,
+    AIBlock, ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, InputConfig, StartAgentRequest, ai_brand_color,
+    get_ai_block_overflow_menu_element_position_id, get_attached_blocks_chip_element_position_id,
 };
 use crate::ai::document::ai_document_model::AIDocumentId;
 use crate::ai::execution_profiles::ExecutionProfileId;

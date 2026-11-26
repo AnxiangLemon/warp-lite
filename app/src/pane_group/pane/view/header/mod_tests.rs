@@ -1,25 +1,8 @@
-use std::sync::Arc;
-
-use cloud_object_client::MockObjectClient;
-use warp_core::ui::appearance::Appearance;
 use warpui::elements::Empty;
-use warpui::platform::WindowStyle;
-use warpui::{App, AppContext, Element, Entity, TypedActionView, View, ViewContext};
+use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext};
 
-use super::{Event, OpenOverlay};
-use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::menu::MenuItemFields;
+use crate::pane_group::BackingView;
 use crate::pane_group::focus_state::PaneFocusHandle;
-use crate::pane_group::{BackingView, PaneConfiguration, PaneId, PaneView};
-use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::MockTeamClient;
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::settings_view::keybindings::KeybindingChangedNotifier;
-use crate::test_util::settings::initialize_settings_for_tests;
-use crate::{
-    NetworkStatus, SyncQueue, TeamTesterStatus, UpdateManager, UserProfiles, UserWorkspaces,
-};
 
 /// A dummy view that is also a backing pane view for testing purposes.
 struct TestView {

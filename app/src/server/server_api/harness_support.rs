@@ -3,8 +3,6 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-#[cfg(test)]
-use mockall::automock;
 
 use super::ServerApi;
 use crate::ai::ambient_agents::AmbientAgentTaskId;

@@ -1,44 +1,9 @@
-use std::rc::Rc;
-
-use pathfinder_geometry::vector::vec2f;
 use serde::Serialize;
-use warp_core::channel::ChannelState;
-use warp_core::features::FeatureFlag;
-use warp_core::ui::theme::color::internal_colors::{neutral_2, neutral_3};
-use warpui::elements::{
-    ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty,
-    Fill, Flex, HighlightedHyperlink, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
-    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
-    Shrinkable, Stack, Text,
-};
-use warpui::keymap::Keystroke;
-use warpui::platform::Cursor;
-use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::{
-    AppContext, Element, Entity, EventContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext, ViewHandle,
-};
+use warpui::elements::{HighlightedHyperlink, MouseStateHandle};
 
-use crate::ai::AIRequestUsageModel;
-use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::{PassiveSuggestionTrigger, StaticQueryType};
-use crate::ai::blocklist::BlocklistAIInputModel;
-use crate::ai::blocklist::prompt::prompt_alert::{
-    PromptAlertEvent, PromptAlertState, PromptAlertView,
-};
-use crate::ai::predict::prompt_suggestions::ACCEPT_PROMPT_SUGGESTION_KEYBINDING;
-use crate::appearance::Appearance;
-use crate::server::ids::ServerId;
-use crate::server::telemetry::InteractionSource;
-use crate::settings::InputSettings;
 use crate::terminal::session_types::AIConversationId;
-use crate::terminal::view::passive_suggestions::PromptSuggestionResolution;
-use crate::terminal::view::{ContextMenuAction, InputType, PromptSuggestion, TerminalAction};
-use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon as WarpUIIcon;
-use crate::util::bindings::keybinding_name_to_keystroke;
-use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::terminal::view::PromptSuggestion;
 
 /// Types of zero-state prompt suggestions.
 #[derive(Debug, Copy, Clone, Serialize)]

@@ -50,8 +50,8 @@ use crate::settings::AISettings;
 use crate::settings_view::SettingsSection;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::cli_agent_sessions::plugin_manager::{
-    CliAgentPluginManager, PluginInstallError, PluginModalKind, compare_versions,
-    plugin_manager_for, plugin_manager_for_with_shell,
+    CliAgentPluginManager, PluginInstallError, PluginModalKind, plugin_manager_for,
+    plugin_manager_for_with_shell,
 };
 use crate::terminal::input::HandoffComposeState;
 use crate::terminal::input::models::InlineModelSelectorTab;

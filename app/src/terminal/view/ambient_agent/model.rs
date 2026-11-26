@@ -40,7 +40,7 @@ use crate::server::server_api::ai::{
 };
 use crate::terminal::CLIAgent;
 use crate::terminal::session_types::AIConversationId;
-use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
+use crate::terminal::view::ambient_agent::SetupCommandState;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.
 #[derive(Debug, Clone)]

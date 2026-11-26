@@ -1,16 +1,11 @@
-use chrono::{TimeZone, Utc};
 use futures::executor::block_on;
 use itertools::Itertools;
-use mockito::{Matcher, Server};
-use warp_server_client::base_client::CLOUD_AGENT_ID_HEADER;
 
-use super::super::ServerApi;
 use super::{
-    AgentMessageHeader, AgentRunEvent, AgentSource, AmbientAgentTaskState, Artifact,
-    ArtifactDownloadResponse, ArtifactType, ConnectedSelfHostedWorker, ExecutionLocation,
-    ForkConversationResponse, ListConnectedSelfHostedWorkersResponse,
-    PrepareAttachmentUploadsResponse, ReadAgentMessageResponse, RunFollowupRequest, RunSortBy,
-    RunSortOrder, SpawnAgentRequest, TaskListFilter, UserQueryMode,
+    AgentMessageHeader, AgentRunEvent, Artifact, ArtifactDownloadResponse,
+    ConnectedSelfHostedWorker, ForkConversationResponse, ListConnectedSelfHostedWorkersResponse,
+    PrepareAttachmentUploadsResponse, ReadAgentMessageResponse, RunFollowupRequest,
+    SpawnAgentRequest, UserQueryMode,
 };
 use crate::notebooks::NotebookId;
 use crate::server::server_api::presigned_upload::upload_to_target;

@@ -7,20 +7,15 @@ pub(super) mod view;
 use ai::skills::SkillReference;
 pub use data_source::*;
 use warp_cli::agent::Harness;
-use warp_core::send_telemetry_from_ctx;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::TelemetryEvent;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::search::slash_command_menu::static_commands::{SlashCommandKind, commands};
-use crate::search::slash_command_menu::{SlashCommandId, StaticCommand};
+use crate::search::slash_command_menu::SlashCommandId;
+use crate::search::slash_command_menu::static_commands::commands;
 use crate::server::ids::SyncId;
-use crate::server::telemetry::{AgentModeAutoDetectionSettingOrigin, SlashCommandAcceptedDetails};
 use crate::terminal::input::inline_menu::{InlineMenuAction, InlineMenuType};
 use crate::terminal::session_types::AIConversationId;
-use crate::workflows::command_parser::compute_workflow_display_data;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AcceptSlashCommandOrSavedPrompt {

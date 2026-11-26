@@ -7,15 +7,6 @@
 //! [`ConversationBlockRestorationPlan`] lets GUI and TUI consumers create their own agent-block
 //! views without duplicating command restoration or placement logic.
 
-use chrono::{DateTime, Local};
-
-use crate::ai::agent::AIAgentExchange;
-use crate::ai::agent::conversation::AIConversation;
-use crate::terminal::TerminalModel;
-use crate::terminal::model::block::SerializedBlockListItem;
-use crate::terminal::model::terminal_model::BlockIndex;
-use crate::terminal::view::blocklist_filter::exchanges_for_blocklist;
-
 #[cfg(test)]
 #[path = "conversation_restoration_tests.rs"]
 mod tests;

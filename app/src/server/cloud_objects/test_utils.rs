@@ -1,27 +1,12 @@
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, sync_channel};
+use std::sync::mpsc::Receiver;
 
-use cloud_object_client::{MockObjectClient, ObjectClient};
-use settings::manager::SettingsManager;
-use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
-use warpui::{App, ModelHandle, SingletonEntity};
+use cloud_object_client::MockObjectClient;
+use warpui::ModelHandle;
 
 use super::update_manager::UpdateManager;
-use crate::auth::AuthStateProvider;
-use crate::auth::auth_manager::AuthManager;
-use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::network::NetworkStatus;
+use crate::cloud_object::model::persistence::CloudModelEvent;
 use crate::persistence::ModelEvent;
-use crate::server::server_api::ServerApiProvider;
-use crate::server::sync_queue::SyncQueue;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::{PrivacySettings, WarpDrivePrivacySettings};
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_profiles::UserProfiles;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// The size of the bounded channel that we use to queue persistence/sqlite-related events.
 const CHANNEL_SIZE: usize = 128;

@@ -9,7 +9,7 @@ use warp_util::host_id::HostId;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::{App, ModelHandle, SingletonEntity};
 
-use crate::code::global_buffer_model::{CharOffsetEdit, GlobalBufferModel, GlobalBufferModelEvent};
+use crate::code::global_buffer_model::{CharOffsetEdit, GlobalBufferModel};
 use crate::test_util::settings::initialize_settings_for_tests;
 
 // ── Test setup ────────────────────────────────────────────────────

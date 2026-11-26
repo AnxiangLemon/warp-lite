@@ -31,9 +31,7 @@ pub use execute::{
     RunAgentsSpawningSnapshot, ShellCommandExecutor, StartAgentExecutor, StartAgentExecutorEvent,
     StartAgentOutcome, StartAgentRequest, StartAgentRequestId, read_local_file_context,
 };
-pub(crate) use execute::{
-    FileReadResult, MalformedFinalLineProxyEvent, apply_edits, coerce_integer_args,
-};
+pub(crate) use execute::{MalformedFinalLineProxyEvent, coerce_integer_args};
 use futures::future::{BoxFuture, join_all};
 use itertools::Itertools;
 use parking_lot::FairMutex;

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::anyhow;
@@ -7,8 +7,7 @@ use warpui::{App, SingletonEntity};
 
 use super::{AuthManager, AuthManagerEvent};
 use crate::ServerApiProvider;
-use crate::auth::auth_view_modal::AuthRedirectPayload;
-use crate::auth::credentials::{Credentials, LoginToken, RefreshToken};
+use crate::auth::credentials::{Credentials, LoginToken};
 use crate::auth::user::{FirebaseAuthTokens, TEST_USER_UID, User};
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::server::server_api::auth::{MockAuthClient, UserAuthenticationError};

@@ -1,4 +1,3 @@
-use onboarding::ChooseHowToStartExperimentArm;
 use warpui::{App, Entity, SingletonEntity};
 
 use super::{ServerExperiment, ServerExperiments};

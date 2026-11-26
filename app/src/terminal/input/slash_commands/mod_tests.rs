@@ -77,12 +77,4 @@ fn cloud_mode_v2_commands_are_active_only_in_cloud_mode_v2_context() {
 }
 
 #[cfg(windows)]
-mod windows {
-    use std::sync::Arc;
-
-    use super::super::*;
-    use crate::terminal::ShellLaunchData;
-    use crate::terminal::model::session::SessionInfo;
-    use crate::terminal::model::session::command_executor::testing::TestCommandExecutor;
-    use crate::terminal::shell::ShellType;
-}
+mod windows {}

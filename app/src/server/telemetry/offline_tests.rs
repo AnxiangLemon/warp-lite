@@ -1,7 +1,6 @@
 use futures_lite::future::block_on;
-use warpui::App;
 
-use super::{TelemetryApi, TelemetryCollector, TelemetryEvent};
+use super::{TelemetryApi, TelemetryEvent};
 use crate::server::CloudServicesUnavailable;
 use crate::settings::PrivacySettingsSnapshot;
 

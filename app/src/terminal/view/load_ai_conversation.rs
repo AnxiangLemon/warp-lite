@@ -1,20 +1,9 @@
 use vec1::Vec1;
 use warp_core::features::FeatureFlag;
-use warpui::{EntityId, ModelHandle};
 
-use crate::ai::agent::AIAgentExchange;
 use crate::ai::agent::conversation::AIConversation;
-use crate::ai::blocklist::block::cli_controller::CLISubagentController;
 use crate::ai::blocklist::history_model::CLIAgentConversation;
-use crate::ai::blocklist::{
-    BlocklistAIActionModel, BlocklistAIContextModel, BlocklistAIController,
-};
-use crate::ai::get_relevant_files::controller::GetRelevantFilesController;
-use crate::terminal::find::TerminalFindModel;
-use crate::terminal::model::session::active_session::ActiveSession;
-use crate::terminal::model::terminal_model::BlockIndex;
-use crate::terminal::model_events::ModelEventDispatcher;
-use crate::terminal::session_types::{AIAgentExchangeId, AIConversationId};
+use crate::terminal::session_types::AIConversationId;
 
 /// Specifies how AI conversations should be restored when creating a TerminalView.
 #[derive(Clone, Debug)]

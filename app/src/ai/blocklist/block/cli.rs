@@ -58,13 +58,11 @@ use crate::ai::blocklist::block::view_impl::common::{
 };
 use crate::ai::blocklist::code_block::CodeSnippetButtonHandles;
 use crate::ai::blocklist::inline_action::inline_action_icons::icon_size;
-use crate::ai::blocklist::permissions::is_agent_mode_autonomy_allowed;
 use crate::ai::blocklist::{BlocklistAIActionModel, BlocklistAIPermissions};
 use crate::ai::control_code_parser::{ParsedControlCodeOutput, parse_control_codes_from_bytes};
 use crate::code::editor_management::CodeSource;
 use crate::menu::Menu;
 use crate::server::telemetry::TelemetryEvent;
-use crate::settings::AISettings;
 use crate::settings_view::SettingsSection;
 use crate::terminal::model::block::BlockId;
 use crate::terminal::{ShellLaunchData, TerminalModel};
