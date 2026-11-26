@@ -955,83 +955,7 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         toml_path: "agents.warp_agent.input.nld_in_terminal_enabled",
         description: "Controls whether natural language detection is enabled in the terminal input.",
     },
-    autodetection_command_denylist: AICommandDenylist {
-        type: String,
-        default: String::new(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.input.ai_command_denylist",
-        description: "Commands to exclude from AI natural language autodetection.",
-    },
-    // This field should not be referenced directly to lookup intelligent autosuggestion enablement
-    // -- use the `is_intelligent_autosuggestions_enabled()` getter.
-    intelligent_autosuggestions_enabled_internal: IntelligentAutosuggestionsEnabled {
-        type: bool,
-        default: true, // TODO(roland): revisit this when launched to stable
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.active_ai.intelligent_autosuggestions_enabled",
-        description: "Controls whether AI-powered intelligent autosuggestions are enabled.",
-    }
-    // This field should not be referenced directly to lookup Prompt Suggestions
-    // enablement -- use the `is_prompt_suggestions_enabled()` getter.
-    // Note that AgentModeQuerySuggestionsEnabled is a legacy name (the feature was initially named Agent
-    // Mode Query Suggestions), however, we do not want to change the name of the setting key to avoid
-    // breaking existing user settings.
-    prompt_suggestions_enabled_internal: AgentModeQuerySuggestionsEnabled {
-        type: bool,
-        default: true, // TODO(advait): revisit this when launched to stable
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.active_ai.agent_mode_query_suggestions_enabled",
-        description: "Controls whether prompt suggestions are shown in agent mode.",
-    }
 
-    // This field should not be referenced directly to lookup Code Suggestions
-    // enablement -- use the `is_code_suggestions_enabled()` getter.
-    code_suggestions_enabled_internal: CodeSuggestionsEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.active_ai.code_suggestions_enabled",
-        description: "Controls whether AI code suggestions are enabled.",
-    }
-    // This field should not be referenced directly to lookup natural language autosuggestions
-    // enablement -- use the `is_natural_language_autosuggestions_enabled()` getter.
-    // This feature refers to ghosted text for AI input queries.
-    natural_language_autosuggestions_enabled_internal: NaturalLanguageAutosuggestionsEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.active_ai.natural_language_autosuggestions_enabled",
-        description: "Controls whether ghosted text autosuggestions are shown for AI input queries.",
-        feature_flag: FeatureFlag::PredictAMQueries,
-    }
-    // This field should not be referenced directly to lookup shared block title generations
-    // enablement -- use the `is_shared_block_title_generation_enabled()` getter.
-    // This feature refers to the auto title generation when the user opens the shared block dialog.
-    shared_block_title_generation_enabled_internal: SharedBlockTitleGenerationEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.active_ai.shared_block_title_generation_enabled",
-        description: "Controls whether titles are auto-generated when sharing blocks.",
-    }
     // This field should not be referenced directly to lookup git operations AI autogen
     // enablement -- use the `is_git_operations_autogen_enabled()` getter.
     git_operations_autogen_enabled_internal: GitOperationsAutogenEnabled {
@@ -1057,143 +981,9 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Controls whether the agent suggests rules to save after responses.",
         feature_flag: FeatureFlag::SuggestedRules,
     }
-    // This field should not be referenced directly to lookup Voice AI enablement -- use the
-    // `is_voice_input_enabled()` getter.
-    voice_input_enabled_internal: VoiceInputEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.voice.voice_input_enabled",
-        description: "Controls whether voice input is enabled for AI interactions.",
-    },
-    // The number of times the user has entered Agent Mode.
-    // Not a user-visible setting. We model it so we can show the voice input new feature popup
-    // the correct number of times.
-    entered_agent_mode_num_times: EnteredAgentModeNumTimes {
-        type: usize,
-        default: 0,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    },
-    // Whether or not the user has manually dismissed the voice input new feature popup.
-    dismissed_voice_input_new_feature_popup: DismissedVoiceInputNewFeaturePopup {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    },
     // This field is used to store the key used for voice input toggling.
     // Note this is not the named key, but rather corresponds to the physical key.
     voice_input_toggle_key: VoiceInputToggleKey,
-    // Preferred spoken language for voice transcription. Stored as an ISO-639-1
-    // code (e.g. "es"); an empty string means Auto-detect. Options come from
-    // VOICE_INPUT_LANGUAGES.
-    voice_input_language: VoiceInputLanguage {
-        type: String,
-        default: String::new(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.voice.voice_input_language",
-        description: "Preferred spoken language for voice input transcription.",
-    },
-    // This is not a user-visible setting - it's merely a one-time flag to track if the user has
-    // explicitly interacted with voice input. We use this to determine whether we should show a toast
-    // to inform the user about voice input and auto-set the keybinding.
-    explicitly_interacted_with_voice: ExplicitlyInteractedWithVoice {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        // Never sync to cloud to keep state separate across devices, since microphone access is per-device.
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    },
-    // Predicates that Agent Mode can use to decide if it can execute
-    // a command without explicit user consent.
-    //
-    // Prefer [`BlocklistAIPermissions::can_autoexecute_command`] to
-    // interpret this allowlist.
-    agent_mode_command_execution_allowlist: AgentModeCommandExecutionAllowlist {
-        type: Vec<AgentModeCommandExecutionPredicate>,
-        default: DEFAULT_COMMAND_EXECUTION_ALLOWLIST.clone(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.profiles.agent_mode_command_execution_allowlist",
-        description: "Commands that the agent can execute without explicit permission.",
-    },
-    // Predicates that Agent Mode can use to decide if a command must
-    // be executed by the user.
-    //
-    // Prefer [`BlocklistAIPermissions::can_autoexecute_command`] to
-    // interpret this denylist.
-    agent_mode_command_execution_denylist: AgentModeCommandExecutionDenylist {
-        type: Vec<AgentModeCommandExecutionPredicate>,
-        default: DEFAULT_COMMAND_EXECUTION_DENYLIST.clone(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.profiles.agent_mode_command_execution_denylist",
-        description: "Commands that the agent must always ask before executing.",
-    },
-    // Enabled iff Agent Mode can execute readonly commands without explicit user consent.
-    //
-    // Prefer [`BlocklistAIPermissions::can_autoexecute_command`] to
-    // interpret this setting.
-    agent_mode_execute_read_only_commands: AgentModeExecuteReadonlyCommands {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.profiles.agent_mode_execute_readonly_commands",
-        description: "Whether the agent can auto-execute read-only commands without asking.",
-    },
-    // Determines coding permissions that Agent Mode has.
-    // Note that if Agent Mode has permissions to execute readonly commands,
-    // that automatically gives Agent Mode the ability to also _read_ files for coding
-    // tasks, including codebase search.
-    //
-    // Prefer [`BlocklistAIPermissions::can_read_file`] to interpret this setting.
-    agent_mode_coding_permissions: AgentModeCodingPermissions {
-        type: AgentModeCodingPermissionsType,
-        default: AgentModeCodingPermissionsType::default(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.profiles.agent_mode_coding_permissions",
-        description: "The file read permission level for the agent.",
-    }
-    // Specific filepaths that Agent Mode can read without asking for additional permissions.
-    // These should be persisted as absolute filepaths to avoid ambiguity.
-    //
-    // This is used in conjunction with [`AgentModeCodingPermissionsType::AllowReadingSpecificFiles`]
-    // but modelled as a separate setting because it is not cloud-synced.
-    //
-    // Prefer [`BlocklistAIPermissions::can_read_file`] to interpret this setting.
-    agent_mode_coding_file_read_allowlist: AgentModeCodingFileReadAllowlist {
-        type: Vec<PathBuf>,
-        default: vec![],
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.profiles.agent_mode_coding_file_read_allowlist",
-        description: "File paths the agent can read without asking for permission.",
-    }
     // The complete execution-profile collection shared by GUI and TUI.
     // GUI cloud synchronization respects the user's settings-sync preference;
     // TUI settings mode keeps this value local.
@@ -1213,80 +1003,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
     //
     // TUI-only and file-backed so the choice persists across TUI sessions.
     usage_display_mode: TuiUsageDisplayMode,
-    // Ordered visibility configuration for the TUI's bottom statusline.
-    // TUI-only and local so separate devices can use different terminal layouts.
-    tui_statusline: TuiStatusline {
-        type: TuiStatuslineConfig,
-        default: TuiStatuslineConfig::default(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::TUI,
-        private: false,
-        toml_path: "agents.statusline",
-        description: "Controls the order and visibility of Warp Agent CLI statusline items.",
-    },
-    // Whether or not the profile-level command autoexecution speedbump has been shown.
-    //
-    // Not a user-visible setting - we model it as a setting so we can track how often
-    // it's shown across devices.
-    has_shown_agent_mode_profile_command_autoexecution_speedbump: HasShownAgentModeProfileCommandAutoexecutionSpeedbump {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
-    // Whether or not we should show the speedbump for auto-executing readonly cmds.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track how often
-    // it's shown across devices.
-    should_show_agent_mode_autoexecute_readonly_commands_speedbump: ShouldShowAgentModeModelExecuteReadonlyCommandsSpeedbump {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
-    // Whether or not we should show the speedbump for auto-writing to the PTY.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track how often
-    // it's shown across devices.
-    should_show_agent_mode_write_to_pty_speedbump: ShouldShowAgentModeWriteToPtySpeedbump {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
-    // Whether or not we should show the speedbump for auto-reading files.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track how often
-    // it's shown across devices.
-    should_show_agent_mode_autoread_files_speedbump: ShouldShowAgentModeCodingReadPermissionsNudge {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
-    // Whether or not we should show the one-shot speedbump on Ask-User-Question cards.
-    //
-    // Not a user-visible setting - we model it as a setting so we can track state.
-    // Intentionally NOT cloud-synced: we want users to see the first-time nudge on
-    // each fresh device, and we avoid a cloud-sync race that would make the flag
-    // silently stay `false` on new devices after being consumed once elsewhere.
-    should_show_agent_mode_ask_user_question_speedbump: ShouldShowAgentModeAskUserQuestionSpeedbump {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
     // Whether to use locally loaded AWS credentials for Bedrock-enabled requests.
     aws_bedrock_credentials_enabled: AwsBedrockCredentialsEnabled {
         type: bool,
@@ -1297,42 +1013,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         private: false,
         toml_path: "cloud_platform.third_party_api_keys.aws_bedrock_credentials_enabled",
         description: "Whether Warp should use your local AWS credentials for Bedrock-enabled requests.",
-    }
-    // Whether to automatically run the AWS login command when Bedrock credentials are expired.
-    //
-    // When true, the configured login command will be run automatically without asking.
-    // When false (default), a prompt will be shown asking for permission.
-    aws_bedrock_auto_login: AwsBedrockAutoLogin {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "cloud_platform.third_party_api_keys.aws_bedrock_auto_login",
-        description: "Whether to automatically run the AWS login command when Bedrock credentials expire.",
-    }
-    // Command to run to refresh AWS credentials when using Bedrock auto-login.
-    aws_bedrock_auth_refresh_command: AwsBedrockAuthRefreshCommand {
-        type: String,
-        default: "aws login".to_string(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "cloud_platform.third_party_api_keys.aws_bedrock_auth_refresh_command",
-        description: "The command to run to refresh AWS credentials for Bedrock.",
-    }
-    // AWS profile name to use when loading credentials from the local AWS credential/config chain.
-    aws_bedrock_profile: AwsBedrockProfile {
-        type: String,
-        default: "default".to_string(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "cloud_platform.third_party_api_keys.aws_bedrock_profile",
-        description: "The AWS profile name to use for Bedrock credentials.",
     }
     // Whether the AWS Bedrock login banner has been permanently dismissed.
     //
@@ -1383,42 +1063,8 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Whether Warp Drive context is included in AI requests.",
     }
 
-    // Whether the codebase speedbump banner has been permanently dismissed for a given repo path.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track state.
-    codebase_index_speedbump_banner_dismissed_for_repo_paths: CodebaseIndexSpeedbumpBannerDismissedForRepoPaths {
-        type: Vec<PathBuf>,
-        default: vec![],
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
-    // Whether the agent mode setup banner has been shown for a given repo path.
-    // Once shown, it will not be shown again for that repo.
-    //
-    // Not a user-visible settings - we model it as a setting so we can track state.
-    agent_mode_setup_banner_shown_for_repo_paths: AgentModeSetupBannerShownForRepoPaths {
-        type: Vec<PathBuf>,
-        default: vec![],
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
-    // Whether the codebase speedbump banner has been globally dismissed ("Don't show again").
-    //
-    // Not a user-visible settings - we model it as a setting so we can track state.
-    codebase_index_speedbump_banner_globally_dismissed: CodebaseIndexSpeedbumpBannerGloballyDismissed {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
     // Information about AI request quotas and usage across billing cycles
     ai_request_quota_info: AIRequestQuotaInfoSetting {
@@ -1430,18 +1076,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         private: true,
     },
 
-    // Whether or not we should show the speedbump for showing code suggestion banners.
-    // This includes both passive code diffs and suggested prompts (passive unit tests).
-    //
-    // Not a user-visible settings - we model it as a setting so we can track if the speedbump has already been shown or not.
-    show_code_suggestion_speedbump: ShouldShowCodeSuggestionSpeedbump {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
     mcp_execution_path: MCPExecutionPath {
         type: Option<String>,
@@ -1452,19 +1086,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         private: true,
     },
 
-    // This is not a user-visible setting - its merely a one-time flag to track if the agents 3 launch modal
-    // has been shown to the user.
-    //
-    // We model it as a setting so it's only shown once to a given user regardless of the number of
-    // devices they use.
-    did_check_to_trigger_agents_3_launch_modal: DidShowAgents3LaunchModal {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
     // This is not a user-visible setting - it's merely a one-time flag to track if the Oz launch modal
     // has been shown to the user.
@@ -1522,16 +1143,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         private: true,
     }
 
-    // Used to determine whether the "What's new in Oz" section of the agent view
-    // zero state is expanded or collapsed by default.
-    should_expand_oz_updates: ShouldExpandOzUpdates {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
     // Used to determine whether the "What's new in Oz" section of the agent view
     // zero state is shown or hidden.
@@ -1624,61 +1235,9 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Whether CLI agent Rich Input automatically closes after the user submits a prompt.",
     }
 
-    // When enabled, the Rich Input editor submits on Ctrl+Enter instead of Enter.
-    // Enter inserts a newline; Ctrl+Enter submits.
-    submit_on_ctrl_enter: SubmitRichInputOnCtrlEnter {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.third_party.submit_on_ctrl_enter",
-        description: "When enabled, the Rich Input editor submits on Ctrl+Enter instead of Enter. Enter inserts a newline.",
-    }
 
-    // Maps custom toolbar command regex patterns to specific CLI agents.
-    // Keys are regex patterns matched against the full command string.
-    // Values are serialized CLIAgent names (empty string = any agent).
-    // Supports migration from the legacy Vec<String> format.
-    cli_agent_footer_enabled_commands: CLIAgentToolbarEnabledCommands {
-        type: ToolbarCommandMap,
-        default: ToolbarCommandMap::default(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.third_party.cli_agent_toolbar_enabled_commands",
-        max_table_depth: 1,
-        description: "Maps custom toolbar command patterns to specific CLI agents.",
-    }
 
-    // This is not a user-visible setting - it tracks whether a paid user has dismissed the
-    // agent management help page by clicking "View Agents".
-    //
-    // When false and user is on a paid plan, the help page is shown.
-    // When true, the help page is hidden (user dismissed it).
-    // Free users never see the help page by default regardless of this setting.
-    did_dismiss_cloud_setup_guide: DidDismissAgentManagementHelpPage {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
-    // Whether the ambient agent trial widget has been dismissed by the user.
-    //
-    // Not a user-visible setting - we model it as a setting so we can track state.
-    ambient_agent_trial_widget_dismissed: AmbientAgentTrialWidgetDismissed {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
     // The raw stored default mode for new sessions. Use `default_session_mode()` to retrieve the
     // effective value, which is gated on AI availability.
@@ -1697,18 +1256,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         toml_path: "general.default_tab_config_path",
     }
 
-    // Whether computer use is enabled for cloud agent conversations started from the Warp app.
-    // This setting is only used when the AI autonomy setting is AlwaysAsk or not set.
-    cloud_agent_computer_use_enabled: CloudAgentComputerUseEnabled {
-        type: bool,
-        default: warp_core::channel::ChannelState::channel().is_dogfood(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.other.cloud_agent_computer_use_enabled",
-        description: "Whether computer use is enabled for cloud agent conversations.",
-    }
 
     // Whether file-based MCP servers from third-party AI tools (e.g. Claude, Codex) should
     // be automatically detected and spawned. Warp-native config files (.warp/.mcp.json) are
@@ -1790,45 +1337,8 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Whether agent notifications are shown.",
     }
 
-    // Per-agent, per-host tracking of whether the user dismissed the plugin install chip.
-    // Keys are "<agent_prefix>" for local sessions or "<agent_prefix>@<host>" for remote.
-    // Local-only so dismissal doesn't sync across devices.
-    plugin_install_chip_dismissed_map: PluginInstallChipDismissedMap {
-        type: HashMap<String, bool>,
-        default: HashMap::default(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
-    // Per-agent, per-host tracking of the MINIMUM_PLUGIN_VERSION for which the user
-    // dismissed the plugin update chip. Empty/absent means not dismissed.
-    // Keys are "<agent_prefix>" for local sessions or "<agent_prefix>@<host>" for remote.
-    // Local-only so dismissal doesn't sync across devices.
-    plugin_update_chip_dismissed_for_version_map: PluginUpdateChipDismissedForVersionMap {
-        type: HashMap<String, String>,
-        default: HashMap::default(),
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: true,
-    }
 
-    // Whether Oz should add attribution (co-author line) to commit messages and PRs.
-    // This is the user-level preference; it may be overridden by the team-level
-    // `enable_warp_attribution` AdminEnablementSetting (see
-    // `UserWorkspaces::get_agent_attribution_setting`).
-    agent_attribution_enabled: AgentAttributionEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::No),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.other.agent_attribution_enabled",
-        description: "Whether the Warp Agent adds an attribution co-author line to commit messages and pull requests it creates.",
-    }
 
     should_force_disable_cloud_handoff: ShouldForceDisableCloudHandoff {
         type: bool,
@@ -1841,16 +1351,6 @@ define_settings_group!(AISettings, schema_cfg: feature = "agent_runtime", settin
         description: "Whether to force-disable local-to-cloud handoff.",
     }
 
-    should_force_disable_ampersand_handoff: ShouldForceDisableAmpersandHandoff {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.warp_agent.other.should_force_disable_ampersand_handoff",
-        description: "Whether to force-disable the & prefix for cloud handoff compose mode.",
-    }
 
     auto_handoff_on_sleep_enabled: AutoHandoffOnSleepEnabled {
         type: bool,
@@ -1979,7 +1479,8 @@ impl AISettings {
     }
 
     pub fn is_prompt_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_active_ai_enabled(app) && *self.prompt_suggestions_enabled_internal
+        let _ = app;
+        false
     }
 
     pub fn is_rule_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
@@ -1987,15 +1488,18 @@ impl AISettings {
     }
 
     pub fn is_code_suggestions_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_active_ai_enabled(app) && *self.code_suggestions_enabled_internal
+        let _ = app;
+        false
     }
 
     pub fn is_natural_language_autosuggestions_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_active_ai_enabled(app) && *self.natural_language_autosuggestions_enabled_internal
+        let _ = app;
+        false
     }
 
     pub fn is_shared_block_title_generation_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_active_ai_enabled(app) && *self.shared_block_title_generation_enabled_internal
+        let _ = app;
+        false
     }
 
     pub fn is_git_operations_autogen_enabled(&self, app: &warpui::AppContext) -> bool {
@@ -2003,18 +1507,18 @@ impl AISettings {
     }
 
     pub fn is_intelligent_autosuggestions_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_active_ai_enabled(app) && *self.intelligent_autosuggestions_enabled_internal
+        let _ = app;
+        false
     }
 
     pub fn is_voice_input_enabled(&self, app: &warpui::AppContext) -> bool {
-        // Voice input is conditionally-compiled because it requires additional dependencies on some platforms.
-        false && self.is_any_ai_enabled(app) && *self.voice_input_enabled_internal
+        let _ = app;
+        false
     }
 
     /// Preferred spoken language for voice transcription, or `None` for auto-detect.
     pub fn voice_input_language_code(&self) -> Option<&str> {
-        let code = self.voice_input_language.as_str();
-        if code.is_empty() { None } else { Some(code) }
+        None
     }
 
     /// Returns `true` if input autodetection is enabled.
@@ -2070,7 +1574,8 @@ impl AISettings {
     }
 
     pub fn is_ampersand_handoff_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_cloud_handoff_enabled(app) && !*self.should_force_disable_ampersand_handoff
+        let _ = app;
+        false
     }
 
     pub fn is_auto_handoff_on_sleep_enabled(&self, app: &warpui::AppContext) -> bool {
@@ -2222,97 +1727,8 @@ impl AISettings {
     }
 
     pub fn show_code_suggestion_speedbump(&self, app: &AppContext) -> bool {
-        self.is_any_ai_enabled(app) && *self.show_code_suggestion_speedbump
-    }
-
-    /// Handles first-time voice input setup when user clicks the voice button.
-    ///
-    /// If the user hasn't explicitly interacted with voice yet:
-    /// - Sets the default voice input toggle key based on the OS
-    /// - Marks `explicitly_interacted_with_voice` as true
-    /// - Returns `Some(toggle_key)` so the caller can show a toast
-    ///
-    /// If the user has already interacted with voice, returns `None`.
-    pub fn maybe_setup_first_time_voice(
-        &mut self,
-        ctx: &mut ModelContext<Self>,
-    ) -> Option<VoiceInputToggleKey> {
-        if *self.explicitly_interacted_with_voice.value() {
-            return None;
-        }
-
-        let voice_input_toggle_key = match OperatingSystem::get() {
-            OperatingSystem::Mac => VoiceInputToggleKey::Fn,
-            OperatingSystem::Windows | OperatingSystem::Linux | OperatingSystem::Other(_) => {
-                VoiceInputToggleKey::AltRight
-            }
-        };
-
-        report_if_error!(
-            self.voice_input_toggle_key
-                .set_value(voice_input_toggle_key, ctx)
-        );
-
-        report_if_error!(self.explicitly_interacted_with_voice.set_value(true, ctx));
-
-        Some(voice_input_toggle_key)
-    }
-
-    pub fn add_cli_agent_footer_enabled_command(
-        &mut self,
-        command: &str,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let command = command.trim();
-        if command.is_empty() {
-            return;
-        }
-        if self
-            .cli_agent_footer_enabled_commands
-            .value()
-            .contains_key(command)
-        {
-            return;
-        }
-
-        let mut map = self.cli_agent_footer_enabled_commands.value().0.clone();
-        map.insert(command.to_string(), String::new());
-        report_if_error!(
-            self.cli_agent_footer_enabled_commands
-                .set_value(ToolbarCommandMap::new(map), ctx)
-        );
-    }
-
-    pub fn remove_cli_agent_footer_enabled_command(
-        &mut self,
-        command: &str,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let command = command.trim();
-        let mut map = self.cli_agent_footer_enabled_commands.value().0.clone();
-        map.shift_remove(command);
-        report_if_error!(
-            self.cli_agent_footer_enabled_commands
-                .set_value(ToolbarCommandMap::new(map), ctx)
-        );
-    }
-
-    pub fn set_cli_agent_for_command(
-        &mut self,
-        pattern: &str,
-        agent: Option<CLIAgent>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let mut map = self.cli_agent_footer_enabled_commands.value().0.clone();
-        if !map.contains_key(pattern) {
-            return;
-        }
-        let value = agent.map(|a| a.to_serialized_name()).unwrap_or_default();
-        map.insert(pattern.to_string(), value);
-        report_if_error!(
-            self.cli_agent_footer_enabled_commands
-                .set_value(ToolbarCommandMap::new(map), ctx)
-        );
+        let _ = app;
+        false
     }
 
     /// Whether the feature-intro popover with the given id key has been seen.
@@ -2332,46 +1748,6 @@ impl AISettings {
         let mut map = self.seen_feature_intro_ids.clone();
         map.insert(key.to_owned(), true);
         report_if_error!(self.seen_feature_intro_ids.set_value(map, ctx));
-    }
-
-    /// Whether the plugin install chip was dismissed for the given agent/host.
-    pub fn is_plugin_install_chip_dismissed(&self, key: &str) -> bool {
-        self.plugin_install_chip_dismissed_map
-            .get(key)
-            .copied()
-            .unwrap_or(false)
-    }
-
-    /// Mark the plugin install chip as dismissed for the given agent/host.
-    pub fn dismiss_plugin_install_chip(&mut self, key: &str, ctx: &mut ModelContext<Self>) {
-        let mut map = self.plugin_install_chip_dismissed_map.clone();
-        map.insert(key.to_owned(), true);
-        report_if_error!(self.plugin_install_chip_dismissed_map.set_value(map, ctx));
-    }
-
-    /// Returns the minimum plugin version for which the update chip was dismissed
-    /// for the given agent/host, or an empty string if not dismissed.
-    pub fn plugin_update_chip_dismissed_version(&self, key: &str) -> &str {
-        self.plugin_update_chip_dismissed_for_version_map
-            .get(key)
-            .map(String::as_str)
-            .unwrap_or("")
-    }
-
-    /// Record that the user dismissed the update chip for the given agent/host at
-    /// the specified minimum version.
-    pub fn dismiss_plugin_update_chip(
-        &mut self,
-        key: &str,
-        version: String,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let mut map = self.plugin_update_chip_dismissed_for_version_map.clone();
-        map.insert(key.to_owned(), version);
-        report_if_error!(
-            self.plugin_update_chip_dismissed_for_version_map
-                .set_value(map, ctx)
-        );
     }
 }
 

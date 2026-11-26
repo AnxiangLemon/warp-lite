@@ -435,14 +435,7 @@ impl BlocklistAIInputModel {
         }
 
         if new_config.input_type.is_ai() {
-            AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                let new_num_times = *settings.entered_agent_mode_num_times + 1;
-                report_if_error!(
-                    settings
-                        .entered_agent_mode_num_times
-                        .set_value(new_num_times, ctx)
-                );
-            });
+            AISettings::handle(ctx).update(ctx, |settings, ctx| {});
         }
 
         self.input_config = new_config;
@@ -617,25 +610,6 @@ impl BlocklistAIInputModel {
             // another.
             return;
         };
-
-        let denylist: Vec<&str> = AISettings::as_ref(ctx)
-            .autodetection_command_denylist
-            .value()
-            .split(',')
-            .collect();
-
-        // Early return if the first token is included in the denylist. No need to parse history.
-        if denylist.contains(&first_token_str.as_str()) {
-            self.set_input_config_internal(
-                InputConfig {
-                    input_type: InputType::Shell,
-                    ..self.input_config()
-                },
-                Some(InputTypeAutoDetectionSource::Denylist),
-                ctx,
-            );
-            return;
-        }
 
         // If we have a session, gather command history entries. `History::commands`
         // returns entries in ascending (oldest-first) order, so downstream matching

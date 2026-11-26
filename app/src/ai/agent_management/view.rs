@@ -333,8 +333,6 @@ impl AgentManagementView {
         let agent_type_selector = ctx.add_typed_action_view(AgentTypeSelector::new);
         ctx.subscribe_to_view(&agent_type_selector, Self::handle_agent_type_selector_event);
 
-        let has_dismissed_setup_guide = *AISettings::as_ref(ctx).did_dismiss_cloud_setup_guide;
-
         let filters = persisted_filters.map(|p| p.filters).unwrap_or_default();
 
         let details_panel: ViewHandle<ConversationDetailsPanel> =
@@ -352,7 +350,7 @@ impl AgentManagementView {
             filters,
             search_query: String::new(),
             search_editor,
-            has_dismissed_setup_guide,
+            has_dismissed_setup_guide: Default::default(),
             is_viewing_setup_guide: false,
             setup_guide_button,
             view_agents_button,
@@ -2347,9 +2345,7 @@ impl TypedActionView for AgentManagementView {
                     // User is leaving the guide - persist dismissal
                     send_telemetry_from_ctx!(AgentManagementTelemetryEvent::DismissSetupGuide, ctx);
                     if !self.has_dismissed_setup_guide {
-                        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                            let _ = settings.did_dismiss_cloud_setup_guide.set_value(true, ctx);
-                        });
+                        AISettings::handle(ctx).update(ctx, |settings, ctx| {});
                         self.has_dismissed_setup_guide = true;
                     }
                     self.is_viewing_setup_guide = false;

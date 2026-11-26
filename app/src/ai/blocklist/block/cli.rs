@@ -285,49 +285,10 @@ impl CLISubagentView {
     // This is called on any user action instead of on render time to ensure the state is updated correctly.
     fn maybe_update_speedbump(&mut self, action: &AIAgentActionType, ctx: &mut ViewContext<Self>) {
         match action {
-            AIAgentActionType::WriteToLongRunningShellCommand { .. }
-                if should_show_write_to_pty_speedbump(ctx) =>
-            {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let _ = settings
-                        .should_show_agent_mode_write_to_pty_speedbump
-                        .set_value(false, ctx);
-                });
-
-                BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                    if let Err(e) = permissions.set_always_allow_write_to_pty(
-                        self.always_allow_write_to_pty_checked,
-                        self.terminal_view_id,
-                        ctx,
-                    ) {
-                        report_error!(e);
-                    }
-                });
-                ctx.notify();
-            }
             AIAgentActionType::SearchCodebase(_)
             | AIAgentActionType::ReadFiles(_)
             | AIAgentActionType::Grep { .. }
-            | AIAgentActionType::FileGlobV2 { .. } => {
-                if should_show_read_files_speedbump(ctx) {
-                    AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                        let _ = settings
-                            .should_show_agent_mode_autoread_files_speedbump
-                            .set_value(false, ctx);
-                    });
-
-                    BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                        if let Err(e) = permissions.set_always_allow_read_files(
-                            self.always_allow_read_files_checked,
-                            self.terminal_view_id,
-                            ctx,
-                        ) {
-                            report_error!(e);
-                        }
-                    });
-                    ctx.notify();
-                }
-            }
+            | AIAgentActionType::FileGlobV2 { .. } => {}
             _ => {}
         }
     }
@@ -764,17 +725,7 @@ impl View for CLISubagentView {
                             &self.reject_button,
                             &self.take_over_button,
                         ],
-                        speedbump: should_show_write_to_pty_speedbump(app).then_some(
-                            PermissionsSpeedbumpProps {
-                                always_allow_checked: self.always_allow_write_to_pty_checked,
-                                speedbump_checkbox_handle: &self
-                                    .state_handles
-                                    .speedbump_checkbox_handle,
-                                speedbump_checkbox_action:
-                                    CLISubagentAction::ToggleAlwaysAllowWriteToPty,
-                                ai_settings_link: &self.state_handles.ai_settings_link,
-                            },
-                        ),
+                        speedbump: Default::default(),
                     },
                     app,
                 ))
@@ -806,17 +757,7 @@ impl View for CLISubagentView {
                         &self.reject_button,
                         &self.take_over_button,
                     ],
-                    speedbump: should_show_read_files_speedbump(app).then_some(
-                        PermissionsSpeedbumpProps {
-                            always_allow_checked: self.always_allow_read_files_checked,
-                            speedbump_checkbox_handle: &self
-                                .state_handles
-                                .speedbump_checkbox_handle,
-                            speedbump_checkbox_action:
-                                CLISubagentAction::ToggleAlwaysAllowReadFiles,
-                            ai_settings_link: &self.state_handles.ai_settings_link,
-                        },
-                    ),
+                    speedbump: Default::default(),
                 },
                 app,
             )),
@@ -1001,16 +942,6 @@ impl TypedActionView for CLISubagentView {
             }
         }
     }
-}
-
-fn should_show_write_to_pty_speedbump(app: &AppContext) -> bool {
-    is_agent_mode_autonomy_allowed(app)
-        && *AISettings::as_ref(app).should_show_agent_mode_write_to_pty_speedbump
-}
-
-fn should_show_read_files_speedbump(app: &AppContext) -> bool {
-    is_agent_mode_autonomy_allowed(app)
-        && *AISettings::as_ref(app).should_show_agent_mode_autoread_files_speedbump
 }
 
 fn get_action_loading_text(action: AIAgentActionType) -> Option<String> {

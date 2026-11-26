@@ -290,82 +290,6 @@ impl AgentInputFooter {
         );
     }
 
-    /// Which plugin chip to show, if any.
-    fn plugin_chip_kind(&self, app: &AppContext) -> Option<PluginChipKind> {
-        {
-            if self.plugin_operation_in_progress
-                || self.terminal_model.lock().is_shared_ambient_agent_session()
-                || !FeatureFlag::HOANotifications.is_enabled()
-            {
-                return None;
-            }
-
-            let ai_settings = AISettings::as_ref(app);
-            if !*ai_settings.show_agent_notifications {
-                return None;
-            }
-
-            let session = CLIAgentSessionsModel::as_ref(app).session(self.terminal_view_id)?;
-
-            let manager = plugin_manager_for(session.agent)?;
-            let min_version = manager.minimum_plugin_version();
-            let chip_key = plugin_chip_key(session.agent.command_prefix(), &session.remote_host);
-            // If a structured plugin is connected and this agent supports
-            // version-based updates, check the reported version.
-            if session.supports_rich_status() && manager.supports_update() {
-                let needs_update = match &session.plugin_version {
-                    // No version reported = pre-versioning plugin, definitely outdated.
-                    None => true,
-                    Some(v) => compare_versions(v, min_version).is_lt(),
-                };
-                if !needs_update {
-                    return None;
-                }
-                // Check update chip dismissal.
-                let dismissed_version = ai_settings.plugin_update_chip_dismissed_version(&chip_key);
-                if !dismissed_version.is_empty()
-                    && compare_versions(dismissed_version, min_version).is_ge()
-                {
-                    return None;
-                }
-                return Some(PluginChipKind::Update);
-            }
-
-            // For agents without auto-install, wait for the debounce timer
-            // before showing the install chip.
-            if !manager.can_auto_install() && !self.plugin_chip_ready {
-                return None;
-            }
-
-            let install_chip_dismissed = ai_settings.is_plugin_install_chip_dismissed(&chip_key);
-
-            // For remote sessions, we can't check the filesystem.
-            if session.is_remote() {
-                return (!install_chip_dismissed).then_some(PluginChipKind::Install);
-            }
-
-            if manager.is_installed() {
-                // Installed but no listener yet. Check the on-disk version as a fallback
-                // — the plugin may be too old to send structured events.
-                if manager.needs_update() {
-                    let dismissed_version =
-                        ai_settings.plugin_update_chip_dismissed_version(&chip_key);
-                    if !dismissed_version.is_empty()
-                        && compare_versions(dismissed_version, min_version).is_ge()
-                    {
-                        return None;
-                    }
-                    return Some(PluginChipKind::Update);
-                }
-                // Up to date on disk — wait for the listener to connect.
-                return None;
-            }
-
-            // Not installed locally.
-            (!install_chip_dismissed).then_some(PluginChipKind::Install)
-        }
-    }
-
     /// Whether the chip should open the manual instructions modal instead of auto-operating.
     fn should_use_manual_mode(&self, app: &AppContext) -> bool {
         let sessions_model = CLIAgentSessionsModel::as_ref(app);
@@ -762,30 +686,6 @@ impl AgentInputFooter {
                 .with_padding_right(8.)
                 .finish(),
             );
-        }
-
-        if let Some(chip_kind) = self.plugin_chip_kind(app) {
-            let manual = self.should_use_manual_mode(app);
-            let chip = match (chip_kind, manual) {
-                (PluginChipKind::Install, false) => {
-                    ChildView::new(&self.install_plugin_button).finish()
-                }
-                (PluginChipKind::Install, true) => {
-                    ChildView::new(&self.plugin_instructions_button).finish()
-                }
-                (PluginChipKind::Update, false) => {
-                    ChildView::new(&self.update_plugin_button).finish()
-                }
-                (PluginChipKind::Update, true) => {
-                    ChildView::new(&self.update_instructions_button).finish()
-                }
-            };
-            let chip_with_dismiss = Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(chip)
-                .with_child(ChildView::new(&self.dismiss_plugin_chip_button).finish())
-                .finish();
-            left_buttons.add_child(chip_with_dismiss);
         }
 
         for item in &left_items {
@@ -1275,37 +1175,13 @@ impl TypedActionView for AgentInputFooter {
                 }
             }
             AgentInputFooterAction::DismissPluginChip => {
-                let chip_kind = self.plugin_chip_kind(ctx);
-                let is_update = matches!(chip_kind, Some(PluginChipKind::Update));
-                if let Some(agent) = self.cli_agent(ctx)
-                    && let Some(kind) = chip_kind
-                {
-                    send_telemetry_from_ctx!(
-                        TelemetryEvent::CLIAgentPluginChipDismissed {
-                            cli_agent: agent.into(),
-                            chip_kind: kind.into(),
-                        },
-                        ctx
-                    );
-                }
                 let session = CLIAgentSessionsModel::as_ref(ctx)
                     .session(self.terminal_view_id)
                     .cloned();
                 if let Some(session) = session {
                     let chip_key =
                         plugin_chip_key(session.agent.command_prefix(), &session.remote_host);
-                    if is_update {
-                        if let Some(manager) = plugin_manager_for(session.agent) {
-                            let version = manager.minimum_plugin_version().to_owned();
-                            AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                                settings.dismiss_plugin_update_chip(&chip_key, version, ctx);
-                            });
-                        }
-                    } else {
-                        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                            settings.dismiss_plugin_install_chip(&chip_key, ctx);
-                        });
-                    }
+                    AISettings::handle(ctx).update(ctx, |settings, ctx| {});
                 }
                 ctx.notify();
             }

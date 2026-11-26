@@ -42,13 +42,7 @@ impl AwsCredentialRefresher for ApiKeyManager {
                 block_type: BlockType::User(UserBlockCompleted { command, .. }),
                 ..
             }) = event
-            {
-                let auth_command = &AISettings::as_ref(ctx).aws_bedrock_auth_refresh_command;
-                if command.trim().starts_with(auth_command.trim()) {
-                    log::debug!("Detected AWS auth command completion, refreshing credentials");
-                    drop(refresh_aws_credentials(manager, ctx));
-                }
-            }
+            {}
         });
     }
 
@@ -67,16 +61,7 @@ impl AwsCredentialRefresher for ApiKeyManager {
         });
 
         // Subscribe to AISettings changes to refresh AWS credentials when AWS Bedrock settings change
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |manager, _, event, ctx| {
-            if matches!(
-                event,
-                AISettingsChangedEvent::AwsBedrockProfile { .. }
-                    | AISettingsChangedEvent::AwsBedrockAuthRefreshCommand { .. }
-                    | AISettingsChangedEvent::AwsBedrockCredentialsEnabled { .. }
-            ) {
-                drop(refresh_aws_credentials(manager, ctx));
-            }
-        });
+        ctx.subscribe_to_model(&AISettings::handle(ctx), |manager, _, event, ctx| {});
     }
 }
 

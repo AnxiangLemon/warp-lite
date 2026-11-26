@@ -65,7 +65,6 @@ pub fn resolve_cloud_agent_computer_use_state(ctx: &AppContext) -> CloudAgentCom
     let autonomy_setting = UserWorkspaces::as_ref(ctx)
         .ai_autonomy_settings()
         .computer_use_setting;
-    let user_preference = *AISettings::as_ref(ctx).cloud_agent_computer_use_enabled;
 
     match autonomy_setting {
         Some(ComputerUsePermission::Never) => CloudAgentComputerUseState {
@@ -85,7 +84,7 @@ pub fn resolve_cloud_agent_computer_use_state(ctx: &AppContext) -> CloudAgentCom
             is_forced_by_org: true,
         },
         Some(ComputerUsePermission::Unknown) | None => CloudAgentComputerUseState {
-            enabled: user_preference,
+            enabled: Default::default(),
             is_forced_by_org: false,
         },
     }
@@ -116,16 +115,11 @@ fn create_default_from_legacy_settings_with_profile(
     AIExecutionProfile {
         name: "Default".to_string(),
         is_default_profile: true,
-        command_denylist: ai_settings.agent_mode_command_execution_denylist.clone(),
+        command_denylist: Default::default(),
         // We initialize the command allowlist to be anything the user added, excluding all
         // the pre-populated defaults.
-        command_allowlist: ai_settings
-            .agent_mode_command_execution_allowlist
-            .iter()
-            .filter(|cmd| !crate::settings::DEFAULT_COMMAND_EXECUTION_ALLOWLIST.contains(cmd))
-            .cloned()
-            .collect(),
-        directory_allowlist: ai_settings.agent_mode_coding_file_read_allowlist.clone(),
+        command_allowlist: Default::default(),
+        directory_allowlist: Default::default(),
         ..default_profile
     }
 }

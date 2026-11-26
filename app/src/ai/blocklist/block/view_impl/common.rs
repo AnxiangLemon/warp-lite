@@ -3010,9 +3010,7 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
         }
         FailedOutputPresentation::AwsBedrockCredentialsExpiredOrInvalid { fallback_message } => {
             // Use the rich stateful view if it exists, otherwise show a simple error message
-            if let Some(view) = props.aws_bedrock_credentials_error_view {
-                return ChildView::new(view).finish();
-            }
+            if let Some(view) = props.aws_bedrock_credentials_error_view {}
             // Fallback for contexts that don't have the stateful view (e.g. CLI subagent)
             fallback_message
         }

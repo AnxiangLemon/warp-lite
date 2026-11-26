@@ -941,32 +941,6 @@ impl BlocklistAIPermissions {
         }
     }
 
-    /// Sets whether or not readonly commands can be auto-executed by Agent Mode.
-    pub fn set_should_autoexecute_readonly_commands(
-        &mut self,
-        enabled: bool,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            settings
-                .agent_mode_execute_read_only_commands
-                .set_value(enabled, ctx)
-                .map(|_| ())?;
-
-            // If enabling, no need to show the file speedbump since
-            // that setting will be superseded by this setting.
-            if enabled {
-                settings
-                    .should_show_agent_mode_autoread_files_speedbump
-                    .set_value(false, ctx)?;
-            }
-
-            settings
-                .should_show_agent_mode_autoexecute_readonly_commands_speedbump
-                .set_value(false, ctx)
-        })
-    }
-
     /// Sets whether or not we should always allow writing to the PTY.
     pub fn set_always_allow_write_to_pty(
         &mut self,
@@ -1006,24 +980,6 @@ impl BlocklistAIPermissions {
             profiles_model.set_read_files(active_profile.id(), &permissions, ctx);
         });
         Ok(())
-    }
-
-    /// Sets permissions that Agent Mode has for coding tasks.
-    pub fn set_coding_permissions(
-        &mut self,
-        permissions: AgentModeCodingPermissionsType,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            settings
-                .agent_mode_coding_permissions
-                .set_value(permissions, ctx)
-                .map(|_| ())?;
-
-            settings
-                .should_show_agent_mode_autoread_files_speedbump
-                .set_value(false, ctx)
-        })
     }
 
     /// Gives Agent Mode temporary access to the provided `files`.

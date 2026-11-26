@@ -261,8 +261,6 @@ impl AgentViewZeroStateBlock {
             .unwrap_or_default();
         let should_hide = matches!(origin, AgentViewEntryOrigin::AcceptedPassiveCodeDiff)
             || is_local_to_cloud_handoff;
-        let is_oz_updates_expanded = !origin.is_cloud_agent()
-            && *AISettings::handle(ctx).as_ref(ctx).should_expand_oz_updates;
 
         Self {
             conversation_id,
@@ -276,7 +274,7 @@ impl AgentViewZeroStateBlock {
             should_show_init_callout,
             has_parent_terminal,
             state_handles,
-            is_oz_updates_expanded,
+            is_oz_updates_expanded: Default::default(),
         }
     }
 
@@ -524,13 +522,7 @@ impl TypedActionView for AgentViewZeroStateBlock {
                 let is_expanded = self.is_oz_updates_expanded;
                 self.is_oz_updates_expanded = !is_expanded;
 
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .should_expand_oz_updates
-                            .set_value(!is_expanded, ctx)
-                    );
-                });
+                AISettings::handle(ctx).update(ctx, |settings, ctx| {});
             }
             AgentViewZeroStateAction::OpenConversation { conversation_id } => {
                 ctx.emit(AgentViewZeroStateEvent::OpenConversation {
