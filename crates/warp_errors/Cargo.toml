@@ -6,14 +6,12 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-crash_reporting = ["dep:sentry"]
 tokio-errors = ["dep:tokio"]
 
 [dependencies]
 anyhow.workspace = true
 log.workspace = true
 inventory = "0.3.20"
-sentry = { workspace = true, optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true, optional = true }

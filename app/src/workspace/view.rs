@@ -10113,7 +10113,6 @@ impl TypedActionView for Workspace {
                 }
             }
             DismissWorkspaceBanner(banner_type) => self.dismiss_workspace_banner(ctx, banner_type),
-            Crash => {}
             Panic => {
                 panic!("WorkspaceAction::Panic triggered from command palette");
             }

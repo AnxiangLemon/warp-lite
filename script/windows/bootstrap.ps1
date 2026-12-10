@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 function Show-Usage {
     Write-Output 'Usage: .\script\windows\bootstrap.ps1 [-Help]'
     Write-Output 'Prepare the local Windows toolchain for Warp Lite.'
-    Write-Output 'Installs missing Rust, MSVC Build Tools / Windows SDK, CMake, Protobuf and LLVM.'
+    Write-Output 'Installs missing Rust, MSVC Build Tools / Windows SDK, CMake and LLVM.'
 }
 
 function Add-DirectoryToPathIfPresent {
@@ -21,35 +21,6 @@ function Add-DirectoryToPathIfPresent {
     $pathEntries = $env:PATH -split ';'
     if ($pathEntries -notcontains $Path) {
         $env:PATH = "$Path;$env:PATH"
-    }
-}
-
-function Add-WinGetPackageCommandToPath {
-    param(
-        [string]$CommandName,
-        [string]$PackageId
-    )
-
-    if (Get-Command -Name $CommandName -Type Application -ErrorAction SilentlyContinue) {
-        return
-    }
-
-    $winGetPackagesDir = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-    if (-not (Test-Path -Path $winGetPackagesDir -PathType Container)) {
-        return
-    }
-
-    $escapedPackageId = [WildcardPattern]::Escape($PackageId)
-    $packageDirs = Get-ChildItem -Path $winGetPackagesDir -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like "$escapedPackageId*" }
-
-    foreach ($packageDir in $packageDirs) {
-        $command = Get-ChildItem -Path $packageDir.FullName -Filter "$CommandName.exe" -Recurse -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-        if ($command) {
-            Add-DirectoryToPathIfPresent $command.DirectoryName
-            return
-        }
     }
 }
 
@@ -139,10 +110,6 @@ if (-not $haveMsvcBuildTools) {
 
 # CMake is required by native build dependencies.
 winget install -e --id Kitware.CMake
-
-# Protoc is required by prost-build for warp-proto-apis generated crates.
-winget install -e --id Google.Protobuf
-Add-WinGetPackageCommandToPath -CommandName 'protoc' -PackageId 'Google.Protobuf'
 
 # LLVM provides libclang.dll, which is required by bindgen-based build scripts.
 winget install -e --id LLVM.LLVM

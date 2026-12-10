@@ -56,7 +56,6 @@ publish = false
 [workspace.dependencies]
 # Local workspace crates. This lets us reference them in other crates without specifying a path.
 asset_cache = { path = "crates/asset_cache", default-features = false }
-asset_macro = { path = "crates/asset_macro" }
 channel_versions = { path = "crates/channel_versions", default-features = false }
 command = { path = "crates/command" }
 fuzzy_match = { path = "crates/fuzzy_match" }
@@ -73,7 +72,6 @@ settings_value_derive = { path = "crates/settings_value_derive" }
 simple_logger = { path = "crates/simple_logger" }
 string-offset = { path = "crates/string-offset" }
 sum_tree = { path = "crates/sum_tree" }
-syntax_tree = { path = "crates/syntax_tree", default-features = false }
 ui_components = { path = "crates/ui_components" }
 vim = { path = "crates/vim" }
 virtual-fs = { path = "crates/virtual_fs" }
@@ -88,7 +86,6 @@ warp_logging = { path = "crates/warp_logging" }
 warp_search_core = { path = "crates/warp_search_core", default-features = false }
 warp_terminal = { path = "crates/warp_terminal" }
 warp_util = { path = "crates/warp_util" }
-warp_web_event_bus = { path = "crates/warp_web_event_bus" }
 warpui = { path = "crates/warpui" }
 warpui_core = { path = "crates/warpui_core" }
 warpui_extras = { path = "crates/warpui_extras", default-features = false }
@@ -105,11 +102,9 @@ async-channel = "2.3.1"
 async-compat = "0.2.5"
 async-io = "2.4.0"
 async-process = "2.3.0"
-async-stream = "0.3.5"
 async-task = "4.2.0"
 async-trait = "0.1.89"
 async-fs = "2.1.2"
-backtrace = "0.3.76"
 base64 = "0.22"
 bincode = "1.3.3"
 bitflags = { version = "2.4.0", features = ["serde"] }
@@ -128,7 +123,6 @@ chrono = { version = "0.4.38", features = ["serde"] }
 clap = { version = "4.5", features = ["derive"] }
 cocoa = "=0.26.0"
 ctrlc = "3.4.7"
-cynic = { version = "3" }
 dashmap = "6.1.0"
 derive_more = "0.99.17"
 diesel = { version = "2.3.8", default-features = false }
@@ -185,7 +179,6 @@ openh264 = "0.8"
 static_assertions = "1.1.0"
 url = "2.5.4"
 urlocator = "0.1.4"
-mockall = "0.13.1"
 objc = "0.2"
 objc2 = "0.6.3"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSScreen", "objc2-core-foundation"] }
@@ -200,9 +193,6 @@ parking_lot = "0.12.1"
 pathfinder_color = "0.5"
 pathfinder_geometry = "0.5.1"
 pin-project = "1.0.10"
-prost = "0.14.3"
-prost-build = "0.14.3"
-prost-types = "0.14.3"
 rand = "0.8.6"
 rangemap = "1.3.0"
 reqwest = { version = "0.13", default-features = false, features = [
@@ -220,17 +210,6 @@ rust-embed = { version = "8.7.0", features = ["include-exclude"] }
 rustc-hash = "2.1.1"
 rustls = "0.23.39"
 schemars = { version = "1", features = ["chrono04"] }
-sentry = { version = "0.47.0", default-features = false, features = [
-  "anyhow",
-  "backtrace",
-  "contexts",
-  "debug-images",
-  "panic",
-  "release-health",
-  "reqwest",
-  "rustls",
-] }
-sentry-log = "0.47.0"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_bytes = "0.11"
 serde-bytes-repr = "0.3"
@@ -247,7 +226,6 @@ strum_macros = "0.27"
 tempfile = "3.8.0"
 thiserror = "2.0.17"
 tokio = "1.47.1"
-tokio-util = { version = "0.7", features = ["io"] }
 toml_edit = "0.25.5"
 tracing = "0.1.40"
 arborium = { version = "2", default-features = false }
@@ -293,7 +271,6 @@ wgpu = { version = "30.0.0", default-features = false, features = [
   "wgsl",
 ] }
 zbus = "5.9.0"
-memchr = "2"
 memo-map = "0.3.1"
 async-recursion = "1.0.0"
 getset = "0.1.1"
@@ -330,7 +307,7 @@ derivative = "2.2.0"
 
 [profile.release]
 # Use line-tables-only (debug = 1) rather than full debuginfo (debug = 2 /
-# `true`). Line tables are enough to symbolicate panics and Sentry stack
+# `true`). Line tables are enough to symbolicate panic stack
 # traces with file/line info, but they omit the per-variable/type DWARF that
 # dominates DWARF size. Dropping the type info significantly reduces rustc's
 # peak memory during ThinLTO + codegen (which was OOM-killing release builds

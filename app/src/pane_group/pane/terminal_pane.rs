@@ -189,16 +189,14 @@ impl PaneContent for TerminalPane {
             self.delete_blocks(ctx);
         }
 
-        // Unsubscribe from all views in the pane stack.
         let pane_stack = self.view.as_ref(ctx).pane_stack().clone();
-        let contents = pane_stack.as_ref(ctx).entries().to_vec();
-        for (manager, view) in contents {
-            // Notify the view that it's being detached so it can react appropriately
-            // (e.g. the shared-session viewer tears down its network only when the detach
-            // is not reversible).
-            manager.update(ctx, |terminal_manager, ctx| {
-                terminal_manager.on_view_detached(detach_type, ctx);
-            });
+        let views: Vec<_> = pane_stack
+            .as_ref(ctx)
+            .entries()
+            .iter()
+            .map(|(_, view)| view.clone())
+            .collect();
+        for view in views {
             ctx.unsubscribe_to_view(&view);
         }
 

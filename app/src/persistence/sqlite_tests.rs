@@ -1,20 +1,20 @@
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use chrono::Local;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 
-use super::{deduplicate_events, read_sqlite_data, save_app_state, setup_database};
+use super::snapshot::save_app_state;
+use super::writer::handle_model_event;
+use super::{read_sqlite_data, setup_database};
 use crate::app_state::{
     AppState, LeafContents, LeafSnapshot, PaneNodeSnapshot, TabGroupSnapshot, TabSnapshot,
     TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::persistence::{BlockCompleted, ModelEvent, StartedCommandMetadata};
+use crate::persistence::{ModelEvent, StartedCommandMetadata};
 use crate::tab::SelectedTabColor;
 use crate::terminal::ShellLaunchData;
-use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::session::SessionId;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
@@ -45,72 +45,6 @@ fn opens_current_database_alongside_existing_warp_database() {
         std::fs::read(previous_database).unwrap(),
         b"previous database"
     );
-}
-
-#[test]
-fn test_deduplicate_snapshots() {
-    let completed_block_1 = BlockCompleted {
-        pane_id: vec![1, 2, 3],
-        block: Arc::new(SerializedBlock::default()),
-        is_local: true,
-    };
-    let completed_block_2 = BlockCompleted {
-        pane_id: vec![4, 5, 6],
-        block: Arc::new(SerializedBlock::default()),
-        is_local: true,
-    };
-    let snapshot_1 = AppState {
-        active_window_index: Some(1),
-        block_lists: Default::default(),
-        windows: Default::default(),
-    };
-    let snapshot_2 = AppState {
-        active_window_index: Some(2),
-        block_lists: Default::default(),
-        windows: Default::default(),
-    };
-    let snapshot_3 = AppState {
-        active_window_index: Some(3),
-        block_lists: Default::default(),
-        windows: Default::default(),
-    };
-
-    let original_events = vec![
-        ModelEvent::DeleteBlocks(vec![7]),
-        ModelEvent::Snapshot(snapshot_1.clone()),
-        ModelEvent::SaveBlock(completed_block_1.clone()),
-        ModelEvent::Snapshot(snapshot_2.clone()),
-        ModelEvent::SaveBlock(completed_block_2.clone()),
-        ModelEvent::Snapshot(snapshot_3.clone()),
-        ModelEvent::DeleteBlocks(vec![7]),
-    ];
-
-    let filtered_events = deduplicate_events(original_events);
-    assert_eq!(filtered_events.len(), 5);
-
-    assert!(matches!(&filtered_events[0], &ModelEvent::DeleteBlocks(_)));
-    // The first snapshot should have been filtered out.
-    assert!(matches!(&filtered_events[1], &ModelEvent::SaveBlock(_)));
-    // The second snapshot should have been filtered out.
-    assert!(matches!(&filtered_events[2], &ModelEvent::SaveBlock(_)));
-    // The third snapshot should be preserved.
-    match &filtered_events[3] {
-        ModelEvent::Snapshot(snapshot) => assert_eq!(snapshot, &snapshot_3),
-        other => panic!("Expected ModelEvent::Snapshot, got {other:?}"),
-    }
-    assert!(matches!(&filtered_events[4], &ModelEvent::DeleteBlocks(_)));
-}
-
-#[test]
-fn test_deduplicate_no_snapshots() {
-    let original_events = vec![ModelEvent::SaveBlock(BlockCompleted {
-        pane_id: vec![1, 2, 3],
-        block: Default::default(),
-        is_local: true,
-    })];
-    let filtered_events = deduplicate_events(original_events);
-    assert_eq!(filtered_events.len(), 1);
-    assert!(matches!(&filtered_events[0], &ModelEvent::SaveBlock(_)));
 }
 
 fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapshot {
@@ -582,7 +516,7 @@ fn lite_writer_persists_local_history_projects_and_suggestions() {
             suggestion_type: SuggestionType::ShellCommand,
         },
     ] {
-        super::handle_model_event(event, &mut conn).unwrap();
+        handle_model_event(event, &mut conn).unwrap();
     }
 
     let restored = read_sqlite_data(&mut conn).unwrap();
@@ -598,8 +532,8 @@ fn lite_writer_persists_local_history_projects_and_suggestions() {
         vec![("echo ignored".to_string(), SuggestionType::ShellCommand)]
     );
 
-    super::handle_model_event(ModelEvent::DeleteProject { path: project.path }, &mut conn).unwrap();
-    super::handle_model_event(
+    handle_model_event(ModelEvent::DeleteProject { path: project.path }, &mut conn).unwrap();
+    handle_model_event(
         ModelEvent::RemoveIgnoredSuggestion {
             suggestion: "echo ignored".to_string(),
             suggestion_type: SuggestionType::ShellCommand,

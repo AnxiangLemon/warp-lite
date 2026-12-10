@@ -15,21 +15,12 @@ use super::settings::TerminalSettings;
 use super::view::{WARP_PROMPT_HEIGHT_LINES, create_size_info_for_blocklist};
 use super::{BlockPadding, ShellLaunchState, SizeInfo, TerminalModel, color};
 use crate::appearance::Appearance;
-use crate::pane_group::pane::DetachType;
 use crate::settings::{BlockVisibilitySettings, DebugSettings, InputModeSettings};
 use crate::terminal::model::block::SerializedBlock;
 
 pub trait TerminalManager: Any {
     /// Returns the backing terminal model.
     fn model(&self) -> Arc<FairMutex<TerminalModel>>;
-
-    /// Called when the terminal pane detaches from its pane group. This is a sensitive path -
-    /// do not do anything with high latency here. Note that we cannot rely on events emitted
-    /// here to be processed before the window closes.
-    ///
-    /// Implementations should preserve state on [`DetachType::HiddenForClose`] or
-    /// [`DetachType::Moved`] and clean up only on [`DetachType::Closed`].
-    fn on_view_detached(&self, _detach_type: DetachType, _app: &mut AppContext) {}
 
     /// Returns this [`TerminalManager`] as an [`Any`], to support downcasting.
     fn as_any(&self) -> &dyn Any;
@@ -78,9 +69,7 @@ pub(super) fn compute_block_size(
 ) -> BlockSize {
     let appearance = Appearance::as_ref(ctx);
     let size_info = if ctx.is_headless() {
-        // In headless mode, we don't actually have a font since we aren't rendering anything.
-        // We skip the font-based size computation and hardcode a terminal size, so that
-        // viewers of the shared session see a reasonable terminal width.
+        // Headless tests need a grid size before display font metrics are available.
         SizeInfo::new_without_font_metrics(24, 120)
     } else {
         let font_cache = ctx.font_cache();

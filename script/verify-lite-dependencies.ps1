@@ -19,10 +19,10 @@ try {
     $removedPackages = @(
         'ai', 'app-installation-detection', 'cloud_object_client', 'cloud_object_models',
         'cloud_object_persistence', 'cloud_objects', 'command-signatures-v2', 'computer_use',
-        'aha-reqwest-eventsource', 'eventsource-stream', 'field_mask', 'firebase', 'graphql-ws-client', 'http_client',
+        'aha-reqwest-eventsource', 'cynic', 'eventsource-stream', 'field_mask', 'firebase', 'graphql-ws-client', 'http_client',
         'http_server', 'input_classifier', 'natural_language_detection',
         'lsp', 'managed_secrets_wasm', 'mcp', 'node_runtime', 'onboarding', 'remote_server', 'rmcp',
-        'session-sharing-protocol', 'warp_multi_agent_api',
+        'session-sharing-protocol', 'sentry', 'sentry-log', 'warp_multi_agent_api', 'warp_web_event_bus',
         'voice_input', 'warp_files', 'warp_graphql', 'warp_graphql_schema',
         'warp_isolation_platform', 'warp_js', 'warp_managed_secrets', 'warp_multi_agent_client',
         'warp_ripgrep', 'warp_server_auth', 'warp-workflows', 'warp-workflows-types', 'warp_server_client', 'websocket'

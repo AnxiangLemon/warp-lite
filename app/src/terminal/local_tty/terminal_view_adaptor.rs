@@ -81,17 +81,6 @@ impl TerminalManagerTrait for TerminalManager<TerminalView> {
         self.model.clone()
     }
 
-    fn on_view_detached(
-        &self,
-        // The detach type is intentionally ignored: a sharer always stops sharing immediately,
-        // even on a reversible `HiddenForClose` detach. This is desirable for security — a sharer
-        // should not continue accepting commands from viewers while the session is not visible.
-        detach_type: crate::pane_group::pane::DetachType,
-        app: &mut AppContext,
-    ) {
-        let _ = (detach_type, app);
-    }
-
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

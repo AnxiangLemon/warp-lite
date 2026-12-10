@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 
 use chrono::{DateTime, Local};
 use instant::Instant;
-pub use sqlite::{database_file_path, establish_ro_connection};
+pub use sqlite::{database_file_path, establish_ro_connection, initialize};
 use warp_core::command::ExitCode;
 use warp_errors::report_error;
 use warpui::{Entity, SingletonEntity};
@@ -24,12 +24,6 @@ use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::terminal::history::PersistedCommand;
 use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::session::SessionId;
-/// Opens the local SQLite database and starts its writer.
-#[tracing::instrument(name = "persistence::initialize", skip_all)]
-pub fn initialize() -> (Option<PersistedData>, Option<WriterHandles>) {
-    sqlite::initialize()
-}
-
 /// Holds interfaces to the writer thread.
 pub struct WriterHandles {
     pub handle: JoinHandle<()>,
@@ -38,42 +32,29 @@ pub struct WriterHandles {
 
 /// Model for interacting with the writer thread.
 pub struct PersistenceWriter {
-    thread_handle: Option<JoinHandle<()>>,
-    model_event_sender: Option<SyncSender<ModelEvent>>,
+    writer: Option<WriterHandles>,
 }
 
 impl PersistenceWriter {
-    pub fn new(handle: Option<WriterHandles>) -> Self {
-        let (thread_handle, model_event_sender) = match handle {
-            Some(handle) => (Some(handle.handle), Some(handle.sender)),
-            None => (None, None),
-        };
-        Self {
-            thread_handle,
-            model_event_sender,
-        }
+    pub fn new(writer: Option<WriterHandles>) -> Self {
+        Self { writer }
     }
 
     /// Sending half for sending model updates to the persistence writer thread.
     pub fn sender(&self) -> Option<SyncSender<ModelEvent>> {
-        self.model_event_sender.clone()
+        self.writer.as_ref().map(|writer| writer.sender.clone())
     }
 
     /// Synchronously terminate the SQLite writer thread.
     pub fn terminate(&mut self) {
-        if let Some(handle) = self.thread_handle.take() {
+        if let Some(WriterHandles { handle, sender }) = self.writer.take() {
             let start = Instant::now();
-            let Some(sender) = self.sender() else {
-                report_error!("Model event sender should exist if thread handle is set");
-                return;
-            };
             if let Err(err) = sender.send(ModelEvent::Terminate) {
                 report_error!(
                     anyhow::Error::new(err).context("Could not terminate SQLite writer thread")
                 );
             }
             if handle.join().is_err() {
-                // If crash reporting is enabled, Sentry will have already handled the panic.
                 report_error!("SQLite writer thread panicked");
             }
             log::info!("Shut down SQLite writer in {:?}", start.elapsed());

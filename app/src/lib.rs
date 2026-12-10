@@ -707,10 +707,7 @@ fn app_callbacks() -> warpui::platform::AppCallbacks {
             // `ApproveTerminateResult::Cancel`, which macOS interprets as Warp
             // refusing to quit. That can abort a scheduled OS update while the
             // quit-warning modal has no visible window to attach to, leaving
-            // Warp waiting on a prompt nobody can see (#12441). Skipping
-            // `apply_pending_update` here doesn't lose the update: the next
-            // update check re-detects it (autoupdate state isn't persisted
-            // across restarts, so the artifact may be re-downloaded).
+            // Warp waiting on a prompt nobody can see (#12441).
             if source == TerminationRequestSource::System {
                 return ApproveTerminateResult::Terminate;
             }

@@ -8,7 +8,6 @@ license.workspace = true
 
 [dependencies]
 clap.workspace = true
-serde = { workspace = true, features = ["derive"] }
 url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
