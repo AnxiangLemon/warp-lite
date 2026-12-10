@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Show-Usage {
-    Write-Output 'Usage: .\script\windows\bootstrap.ps1 [-Help]'
+    Write-Output 'Usage: .\script\bootstrap.ps1 [-Help]'
     Write-Output 'Prepare the local Windows toolchain for Warp Lite.'
     Write-Output 'Installs missing Rust, MSVC Build Tools / Windows SDK, CMake and LLVM.'
 }

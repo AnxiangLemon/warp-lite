@@ -1,5 +1,5 @@
 # Preserve the bytes recorded in vendor/sources.json on every platform.
 /vendor/** -text whitespace=-blank-at-eol,-blank-at-eof linguist-vendored
-/script/run text eol=lf
-/script/run-lite text eol=lf
-/script/bootstrap text eol=lf
+/script/check_no_inline_test_modules text eol=lf
+/script/format text eol=lf
+/script/presubmit text eol=lf

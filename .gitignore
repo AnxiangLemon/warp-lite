@@ -1,77 +1,20 @@
-app/Carthage
-app/frameworks/default/Carthage
-app/frameworks/dev/Carthage
-app/frameworks/**/*.xcframework
-/target
-/app/target
-/warp.xcworkspace
-.idea/
-.DS_Store
-*.icloud
-/crates/command-signatures-v2/
-
-# For testing changes to the channel versions file
+/target/
+/target-*/
+/app/target/
+/dist/
+*.pdb
+__pycache__/
 channel_versions_test.json
-
-# Don't include any profiling output by accident.
 profile.pb
 *.mm_profdata
 chrome_profiler.json
-
-# Don't include fonts downloaded by the script used to generate font fallback code.
-script/font_fallback/downloaded_fonts
-
-# Don't include the generated Windows installer
-script/windows/Output
-.aider*
-
-# temporary vim files. Source: https://github.com/github/gitignore/blob/main/Global/Vim.gitignore
-*~
-[._]*.s[a-v][a-z]
-!*.svg # keep svg files
-[._]*.sw[a-p]
-[._]s[a-rt-v][a-z]
-[._]ss[a-gi-z]
-[._]sw[a-p]
-
-# Don't include the PTY recording.
 warp.pty.recording
-
-# Don't include captured frames generated locally.
 frame_capture_*.png
-
-/.claude/
-
-# Don't include ctags output
-tags
-
-# Tab drag development notes
-pr_cleanup.md
-desired_behavior.md
-
-# Don't include the python cache for bundled skills.
-__pycache__/
-
-# Project notes
-.note/
-
-# Warp Lite build output and local investigation artifacts
-/target-*/
-/dist/
-/lite_check*.txt
-/resources/THIRD_PARTY_LICENSES.txt
 terminal.sqlite3
 terminal.sqlite3-shm
 terminal.sqlite3-wal
-
-# Local environment settings (keep templates versioned)
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache
 .env
 .env.*
 !.env.example
 !.env.sample
-
-# Native debug symbols are build artifacts, not runtime dependencies.
-*.pdb
-
-# Windows PowerShell may create this cache when tests use an isolated profile.
-/Microsoft/Windows/PowerShell/ModuleAnalysisCache

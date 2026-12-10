@@ -4,7 +4,6 @@ members = [
   "app",
 ]
 exclude = [
-  "crates/command-signatures-v2", # Old checkouts may still contain ignored Node build files.
   "vendor/upstream/command-corrections-0.0.0",
   "vendor/upstream/core-foundation-0.10.1",
   "vendor/upstream/core-foundation-sys-0.8.7",

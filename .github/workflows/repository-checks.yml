@@ -46,13 +46,10 @@ jobs:
           artifacts=$(git ls-files -- \
             ':(top,glob)target*/**' \
             ':(top,glob)dist/**' \
-            ':(top,glob).note/**' \
-            ':(top,glob)lite_check*.txt' \
             ':(top,glob)**/terminal.sqlite3' \
             ':(top,glob)**/terminal.sqlite3-shm' \
             ':(top,glob)**/terminal.sqlite3-wal' \
             ':(top).env' \
-            ':(top,glob)script/fix_lite_*.py' \
             ':(top,glob)**/ModuleAnalysisCache')
           if [[ -n "$artifacts" ]]; then
             printf 'Remove generated or local files from Git:\n%s\n' "$artifacts"

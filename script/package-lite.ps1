@@ -168,13 +168,9 @@ try {
         }
     }
 
-    $thirdPartyLicenses = @(
-        (Join-Path $buildDirectory 'resources\THIRD_PARTY_LICENSES.txt')
-        (Join-Path $buildDirectory 'THIRD_PARTY_LICENSES.txt')
-        (Join-Path $repoRoot 'resources\THIRD_PARTY_LICENSES.txt')
-        (Join-Path $repoRoot 'THIRD_PARTY_LICENSES.txt')
-    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if ($thirdPartyLicenses) {
+    $thirdPartyLicenses = Join-Path $buildDirectory 'resources\THIRD_PARTY_LICENSES.txt'
+    $includeThirdPartyLicenses = Test-Path -LiteralPath $thirdPartyLicenses -PathType Leaf
+    if ($includeThirdPartyLicenses) {
         $files += [pscustomobject]@{
             Source = $thirdPartyLicenses
             RelativePath = 'resources\THIRD_PARTY_LICENSES.txt'
@@ -196,8 +192,8 @@ try {
 
     $binaryPath = Join-Path $packageRoot 'warp-lite.exe'
 
-    if (!$thirdPartyLicenses) {
-        Write-Warning 'THIRD_PARTY_LICENSES.txt was not found. Run python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt, then package again before distribution.'
+    if (!$includeThirdPartyLicenses) {
+        Write-Warning "Run python script/generate-third-party-licenses.py `"$thirdPartyLicenses`" before distribution."
     }
     [pscustomobject]@{
         Directory = $packageRoot
@@ -205,7 +201,7 @@ try {
         Profile = $profile
         Architecture = $architecture
         ShaderCompiler = if ($SystemShaderCompiler) { 'system_fxc' } else { 'dynamic_dxc' }
-        ThirdPartyLicensesIncluded = [bool]$thirdPartyLicenses
+        ThirdPartyLicensesIncluded = $includeThirdPartyLicenses
     }
 } finally {
     Pop-Location
