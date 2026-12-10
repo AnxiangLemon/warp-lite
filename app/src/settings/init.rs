@@ -10,21 +10,18 @@ use warpui_extras::user_preferences;
 
 use super::app_icon::AppIconSettings;
 use super::app_installation_detection::UserAppInstallDetectionSettings;
-use super::cloud_preferences::CloudPreferencesSettings;
-use super::initializer::SettingsInitializer;
 use super::native_preference::NativePreferenceSettings;
 use super::{
-    AISettings, AccessibilitySettings, AliasExpansionSettings, AppEditorSettings,
-    BlockVisibilitySettings, ChangelogSettings, CodeSettings, DebugSettings, EmacsBindingsSettings,
+    AccessibilitySettings, AliasExpansionSettings, AppEditorSettings, BlockVisibilitySettings,
+    ChangelogSettings, CodeSettings, DebugSettings, DefaultSessionSettings, EmacsBindingsSettings,
     FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType, InputModeSettings,
-    InputSettings, LocalControlSettings, PaneSettings, SameLinePromptBlockSettings, ScrollSettings,
-    SelectionSettings, SshSettings, ThemeSettings, VimBannerSettings, WarpDrivePrivacySettings,
+    InputSettings, LocalControlSettings, PaneSettings, PrivacySettings,
+    SameLinePromptBlockSettings, ScrollSettings, SelectionSettings, SshSettings, ThemeSettings,
+    VimBannerSettings,
 };
 use crate::appearance;
 use crate::banner::BannerState;
-use crate::drive::settings::WarpDriveSettings;
 use crate::resource_center::TipsCompleted;
-use crate::search::command_search::settings::CommandSearchSettings;
 use crate::terminal::BlockListSettings;
 use crate::terminal::alt_screen_reporting::AltScreenReporting;
 use crate::terminal::general_settings::GeneralSettings;
@@ -36,11 +33,9 @@ use crate::terminal::settings::TerminalSettings;
 use crate::terminal::warpify::settings::WarpifySettings;
 use crate::undo_close::UndoCloseSettings;
 use crate::window_settings::WindowSettings;
-use crate::workflows::aliases::WorkflowAliases;
 use crate::workspace::tab_settings::TabSettings;
 
 pub struct UserDefaultsOnStartup {
-    pub should_restore_session: bool,
     pub tips_data: TipsCompleted,
     pub user_default_shell_unsupported_banner_state: BannerState,
     pub settings_file_error: Option<super::SettingsFileError>,
@@ -63,22 +58,20 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     SafeModeSettings::register(ctx);
     TerminalSettings::register(ctx);
     PaneSettings::register(ctx);
-    CommandSearchSettings::register(ctx);
     AliasExpansionSettings::register(ctx);
     CodeSettings::register(ctx);
     LigatureSettings::register(ctx);
     GPUSettings::register(ctx);
     ChangelogSettings::register(ctx);
     GeneralSettings::register(ctx);
-    AISettings::register_and_subscribe_to_events(ctx);
+    DefaultSessionSettings::register(ctx);
+    PrivacySettings::register(ctx);
     ScrollSettings::register(ctx);
     SelectionSettings::register(ctx);
     InputModeSettings::register(ctx);
     ThemeSettings::register(ctx);
     AccessibilitySettings::register(ctx);
     NativePreferenceSettings::register(ctx);
-    CloudPreferencesSettings::register(ctx);
-    WarpDrivePrivacySettings::register(ctx);
     UserAppInstallDetectionSettings::register(ctx);
     AppIconSettings::register(ctx);
     AppEditorSettings::register(ctx);
@@ -88,12 +81,16 @@ pub fn register_all_settings(ctx: &mut AppContext) {
     UndoCloseSettings::register(ctx);
     SshSettings::register(ctx);
     VimBannerSettings::register(ctx);
-    WarpDriveSettings::register(ctx);
-    WorkflowAliases::register(ctx);
     EmacsBindingsSettings::register(ctx);
     SameLinePromptBlockSettings::register(ctx);
     SemanticSelection::register(ctx);
     if FeatureFlag::WarpControlCli.is_enabled() {
+        #[cfg(target_os = "windows")]
+        warpui_extras::secure_storage::register_with_dir(
+            "local-control",
+            warp_core::paths::state_dir(),
+            ctx,
+        );
         LocalControlSettings::register(ctx);
     }
 
@@ -112,8 +109,6 @@ pub fn init(
     startup_toml_parse_error: Option<user_preferences::Error>,
     ctx: &mut AppContext,
 ) -> UserDefaultsOnStartup {
-    ctx.add_singleton_model(|_| SettingsInitializer::new());
-
     register_all_settings(ctx);
 
     // One-time migration: copy public settings from the platform-native store
@@ -132,7 +127,6 @@ pub fn init(
     let tips_skipped_or_completed = *general_settings.welcome_tips_skipped_or_completed;
     let user_default_shell_unsupported_banner_state =
         *general_settings.user_default_shell_unsupported_banner_state;
-    let should_restore_session = *general_settings.restore_session;
 
     // Validate all public settings to detect values that parsed as TOML
     // but cannot be deserialized into the expected Rust types.
@@ -165,7 +159,6 @@ pub fn init(
     }
 
     let user_defaults_on_startup = UserDefaultsOnStartup {
-        should_restore_session,
         tips_data: TipsCompleted::new(tips_features_used, tips_skipped_or_completed),
         user_default_shell_unsupported_banner_state,
         settings_file_error,
@@ -414,7 +407,7 @@ fn migrate_native_settings_to_settings_file(ctx: &mut AppContext) {
     // and the TOML file are both updated correctly.
     SettingsManager::handle(ctx).update(ctx, |manager, ctx| {
         for (key, value) in values_to_migrate {
-            match manager.update_setting_with_storage_key(&key, value, false, ctx) {
+            match manager.update_setting_with_storage_key(&key, value, ctx) {
                 Ok(()) => migrated_count += 1,
                 Err(err) => {
                     log::warn!("Failed to migrate setting {key}: {err}");

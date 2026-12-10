@@ -7,8 +7,6 @@ use warpui::platform::Cursor;
 use warpui::{Element, EventContext};
 
 use crate::appearance::Appearance;
-use crate::drive::DriveObjectType;
-use crate::drive::cloud_object_styling::warp_drive_icon_color;
 use crate::search::{FilterChipRenderer as CommonFilterChipRenderer, QueryFilter};
 use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 
@@ -58,8 +56,6 @@ impl FilterChipRenderer for QueryFilter {
                 match self.icon_svg_path() {
                     None => flex_row.finish(),
                     Some(icon_name) => {
-                        let icon_size = font_size + self.icon_size_offset();
-
                         let icon = Container::new(
                             ConstrainedBox::new(
                                 Icon::new(
@@ -71,8 +67,8 @@ impl FilterChipRenderer for QueryFilter {
                                 )
                                 .finish(),
                             )
-                            .with_width(icon_size)
-                            .with_height(icon_size)
+                            .with_width(font_size)
+                            .with_height(font_size)
                             .finish(),
                         )
                         .with_margin_top(self.icon_margin_top());
@@ -95,54 +91,10 @@ impl FilterChipRenderer for QueryFilter {
     }
 
     fn icon_color(&self, appearance: &Appearance) -> ColorU {
-        match self {
-            QueryFilter::History
-            | QueryFilter::NaturalLanguage
-            | QueryFilter::Actions
-            | QueryFilter::Sessions
-            | QueryFilter::Tabs
-            | QueryFilter::Drive
-            | QueryFilter::LaunchConfigurations
-            | QueryFilter::PromptHistory
-            | QueryFilter::Files
-            | QueryFilter::Commands
-            | QueryFilter::Blocks
-            | QueryFilter::Code
-            | QueryFilter::Rules
-            | QueryFilter::Repos
-            | QueryFilter::DiffSets
-            | QueryFilter::StaticSlashCommands
-            | QueryFilter::Skills
-            | QueryFilter::BaseModels
-            | QueryFilter::FullTerminalUseModels
-            | QueryFilter::CurrentDirectoryConversations => appearance
-                .theme()
-                .main_text_color(appearance.theme().surface_2())
-                .into_solid(),
-            QueryFilter::Conversations => appearance
-                .theme()
-                .main_text_color(appearance.theme().surface_2())
-                .into_solid(),
-            QueryFilter::Workflows => warp_drive_icon_color(appearance, DriveObjectType::Workflow),
-            QueryFilter::Notebooks => warp_drive_icon_color(
-                appearance,
-                DriveObjectType::Notebook {
-                    is_ai_document: false,
-                },
-            ),
-            QueryFilter::Plans => warp_drive_icon_color(
-                appearance,
-                DriveObjectType::Notebook {
-                    is_ai_document: true,
-                },
-            ),
-            QueryFilter::EnvironmentVariables => {
-                warp_drive_icon_color(appearance, DriveObjectType::EnvVarCollection)
-            }
-            QueryFilter::AgentModeWorkflows => {
-                warp_drive_icon_color(appearance, DriveObjectType::AgentModeWorkflow)
-            }
-        }
+        appearance
+            .theme()
+            .main_text_color(appearance.theme().surface_2())
+            .into_solid()
     }
 }
 

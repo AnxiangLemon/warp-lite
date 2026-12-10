@@ -1,7 +1,3 @@
-pub(crate) const fn choose(english: &'static str, chinese: &'static str) -> &'static str {
-    chinese
-}
-
 pub(crate) fn text(value: &str) -> &str {
     match value {
         "Learn more" => "了解详情",

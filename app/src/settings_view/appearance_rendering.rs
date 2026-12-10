@@ -7,15 +7,13 @@ use warpui::{AppContext, SingletonEntity, ViewContext};
 
 use super::{AppearancePageAction, AppearanceSettingsPageView};
 use crate::appearance::Appearance;
-use crate::settings::{GPUSettings, PreferredGraphicsBackend};
-use crate::settings_view::settings_page::{
-    LocalOnlyIconState, SettingsWidget, render_dropdown_item,
-};
+use crate::settings::GPUSettings;
+use crate::settings_view::settings_page::{SettingsWidget, render_dropdown_item};
 use crate::view_components::DropdownItem;
 
 impl AppearanceSettingsPageView {
     pub(super) fn refresh_rendering_dropdowns(&mut self, ctx: &mut ViewContext<Self>) {
-        if !cfg!(windows) || (!true && false) {
+        if !cfg!(windows) {
             return;
         }
         self.rendering_device_dropdown.update(ctx, |dropdown, ctx| {
@@ -61,21 +59,19 @@ impl AppearanceSettingsPageView {
             );
         });
         self.graphics_backend_dropdown.update(ctx, |dropdown, ctx| {
-            if let Some(window) = ctx.windows().platform_window(ctx.window_id()) {
+            if ctx.windows().platform_window(ctx.window_id()).is_some() {
                 let mut items = vec![DropdownItem::new(
                     crate::settings_view::lite_i18n::text("Default"),
                     AppearancePageAction::SetPreferredGraphicsBackend(None),
                 )];
                 // Lite keeps driver initialization off the settings path; unavailable preferences
                 // fall back through the existing adapter selection on the next window.
-                let backends = if true {
+                let backends = {
                     vec![
                         GraphicsBackend::Dx12,
                         GraphicsBackend::Vulkan,
                         GraphicsBackend::Gl,
                     ]
-                } else {
-                    window.supported_backends()
                 };
                 items.extend(backends.into_iter().map(|backend| {
                     DropdownItem::new(
@@ -134,7 +130,6 @@ impl SettingsWidget for RenderingDeviceWidget {
             "渲染设备",
             None,
             None,
-            LocalOnlyIconState::Hidden,
             None,
             &view.rendering_device_dropdown,
         );
@@ -177,7 +172,6 @@ impl SettingsWidget for FrameRateLimitWidget {
             "帧率上限",
             None,
             None,
-            LocalOnlyIconState::Hidden,
             None,
             &view.frame_rate_limit_dropdown,
         );
@@ -224,12 +218,6 @@ impl SettingsWidget for GraphicsBackendWidget {
             crate::settings_view::lite_i18n::text("Preferred graphics backend"),
             None,
             None,
-            LocalOnlyIconState::for_setting(
-                PreferredGraphicsBackend::storage_key(),
-                PreferredGraphicsBackend::sync_to_cloud(),
-                &mut view.local_only_icon_tooltip_states.borrow_mut(),
-                app,
-            ),
             None,
             &view.graphics_backend_dropdown,
         );

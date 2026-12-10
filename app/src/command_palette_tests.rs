@@ -46,7 +46,7 @@ fn lite_palette_removes_services_and_hidden_settings() {
 }
 
 #[test]
-fn lite_palette_filters_unnamed_settings_and_feature_groups() {
+fn lite_palette_filters_unnamed_settings() {
     let setting = CommandBinding::new(
         String::new(),
         "Enable match AI font to terminal font".into(),
@@ -56,8 +56,4 @@ fn lite_palette_filters_unnamed_settings_and_feature_groups() {
 
     let terminal_setting = CommandBinding::new(String::new(), "Enable cursor blink".into(), None);
     assert!(is_lite_binding(&terminal_setting));
-
-    let mut workflow = CommandBinding::new("objects:open".into(), "Open".into(), None);
-    workflow.group = Some(BindingGroup::Workflow);
-    assert!(!is_lite_binding(&workflow));
 }

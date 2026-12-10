@@ -3,11 +3,9 @@ use warpui::{AppContext, Element, FocusContext, SingletonEntity, View, ViewConte
 
 use super::{NewWorkspaceSource, RootView, WorkspaceArgs, quake_mode_window_is_open};
 use crate::GlobalResourceHandles;
-use crate::server::server_api::ServerApiProvider;
 use crate::settings_view::flags;
 use crate::terminal::keys_settings::KeysSettings;
 use crate::workspace::Workspace;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 impl RootView {
     pub fn new(
@@ -15,21 +13,14 @@ impl RootView {
         workspace_setting: NewWorkspaceSource,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let window_id = ctx.window_id();
-        UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-            workspaces.register_window(window_id, None, ctx);
-        });
         let model_event_sender = global_resource_handles.model_event_sender.clone();
-        let server_api = ServerApiProvider::as_ref(ctx).get().clone();
         let workspace = WorkspaceArgs {
             global_resource_handles,
-            server_time: None,
             workspace_setting,
         }
         .create_workspace(ctx);
         Self {
             workspace,
-            server_api,
             model_event_sender,
         }
     }

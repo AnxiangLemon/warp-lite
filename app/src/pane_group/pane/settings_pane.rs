@@ -1,10 +1,7 @@
 use warpui::{AppContext, ModelHandle, SingletonEntity, View, ViewContext, ViewHandle, WindowId};
 
 use super::view::PaneView;
-use super::{
-    DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId, ShareableLink,
-    ShareableLinkError,
-};
+use super::{DetachType, PaneConfiguration, PaneContent, PaneGroup, PaneId};
 use crate::app_state::{LeafContents, SettingsPaneSnapshot};
 use crate::settings_view::pane_manager::SettingsPaneManager;
 use crate::settings_view::{SettingsSection, SettingsView, SettingsViewEvent};
@@ -120,13 +117,6 @@ impl PaneContent for SettingsPane {
             .update(ctx, |view, ctx| view.focus(ctx));
     }
 
-    fn shareable_link(
-        &self,
-        _ctx: &mut ViewContext<PaneGroup>,
-    ) -> Result<ShareableLink, ShareableLinkError> {
-        Ok(ShareableLink::Base)
-    }
-
     fn pane_configuration(&self) -> ModelHandle<PaneConfiguration> {
         self.pane_configuration.clone()
     }
@@ -142,7 +132,6 @@ fn handle_settings_event(
     event: &SettingsViewEvent,
     ctx: &mut ViewContext<PaneGroup>,
 ) {
-    if let SettingsViewEvent::Pane(pane_event) = event {
-        group.handle_pane_event(pane_id, pane_event, ctx);
-    }
+    let SettingsViewEvent::Pane(pane_event) = event;
+    group.handle_pane_event(pane_id, pane_event, ctx);
 }

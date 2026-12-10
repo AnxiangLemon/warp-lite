@@ -1,5 +1,4 @@
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
 use warpui::ViewContext;
 
 use super::{
@@ -8,11 +7,7 @@ use super::{
 };
 
 pub fn sections(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<Section> {
-    let mut sections = vec![Section::Changelog()];
-
-    if FeatureFlag::AvatarInTabBar.is_enabled() {
-        return sections;
-    }
+    let mut sections = Vec::new();
 
     let get_started = FeatureSectionData {
         section_name: FeatureSection::GettingStarted,
@@ -31,7 +26,7 @@ pub fn sections(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<Section> {
             ),
             FeatureItem::new(
                 "Take an action on block",
-                "Right click on a block to copy/paste, share, more.",
+                "Right-click a block to copy or use its other actions.",
                 Tip::Hint(TipHint::BlockAction),
                 ctx,
             ),
@@ -90,15 +85,8 @@ fn maximize_warp_items(ctx: &mut ViewContext<ResourceCenterMainView>) -> Vec<Fea
 
     maximize_warp_items.push(FeatureItem::new(
         "Command search",
-        "Find and run previously executed commands, workflows, and more.",
+        "Find and run previously executed commands.",
         Tip::Action(TipAction::CommandSearch),
-        ctx,
-    ));
-
-    maximize_warp_items.push(FeatureItem::new(
-        "AI command search",
-        "Generate shell commands with natural language.",
-        Tip::Action(TipAction::AiCommandSearch),
         ctx,
     ));
 

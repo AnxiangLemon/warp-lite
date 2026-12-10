@@ -8,18 +8,16 @@ use super::common::{
     add_command_xray_overlay, add_input_suggestions_overlays,
     wrap_input_with_terminal_padding_and_focus_handler,
 };
-use super::{Input, InputAction, InputDropTargetData};
+use super::{Input, InputDropTargetData};
 use crate::appearance::Appearance;
 use crate::context_chips::spacing;
-use crate::settings::{AppEditorSettings, InputModeSettings};
+use crate::settings::AppEditorSettings;
 use crate::terminal::block_list_settings::BlockListSettings;
-use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::settings::TerminalSettings;
 use crate::terminal::view::TerminalAction;
 
 impl Input {
-    /// Renders the terminal mode input when `FeatureFlag::AgentView` is enabled and there is no
-    /// active agent view.
+    /// Renders the input with the configured prompt chips.
     pub(super) fn render_terminal_input(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let menu_positioning = self.menu_positioning(app);
@@ -33,19 +31,7 @@ impl Input {
         let vim_state = self.editor.as_ref(app).vim_state(app);
         let app_editor_settings = AppEditorSettings::as_ref(app);
         let show_vim_status = vim_state.is_some() && *app_editor_settings.vim_status_bar.value();
-        let input_mode = *InputModeSettings::as_ref(app).input_mode.value();
-
         let mut column = Flex::column();
-
-        if matches!(input_mode, InputMode::PinnedToBottom | InputMode::Waterfall)
-            && let Some(banner) = self.render_input_banner(appearance, app, input_mode, false)
-        {
-            column.add_child(
-                Container::new(banner)
-                    .with_margin_top(spacing::UDI_CHIP_MARGIN)
-                    .finish(),
-            );
-        }
 
         let prompt_elements = self
             .prompt_render_helper
@@ -63,16 +49,6 @@ impl Input {
                 )
                 .finish(),
         );
-
-        if matches!(input_mode, InputMode::PinnedToTop)
-            && let Some(banner) = self.render_input_banner(appearance, app, input_mode, false)
-        {
-            column.add_child(
-                Container::new(banner)
-                    .with_margin_bottom(spacing::UDI_CHIP_MARGIN)
-                    .finish(),
-            );
-        }
 
         stack.add_child(wrap_input_with_terminal_padding_and_focus_handler(
             self.focus_handle
@@ -106,9 +82,6 @@ impl Input {
         .finish();
 
         let hoverable_input = Hoverable::new(self.hoverable_handle.clone(), |_| drop_target)
-            .on_hover(|is_hovered, ctx, _app, _position| {
-                ctx.dispatch_typed_action(InputAction::SetUDIHovered(is_hovered));
-            })
             .on_middle_click(|ctx, _app, _position| {
                 ctx.dispatch_typed_action(TerminalAction::MiddleClickOnInput)
             })

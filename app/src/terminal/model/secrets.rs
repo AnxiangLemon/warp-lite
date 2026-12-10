@@ -10,16 +10,140 @@ use itertools::Itertools;
 use lazy_static::lazy_static;
 use parking_lot::Mutex;
 use rangemap::{RangeInclusiveMap, StepLite};
-use warpui::EntityId;
+use warp_errors::report_error;
 use warpui::elements::SecretRange;
 
 use super::grid::grid_handler::GridHandler;
 use super::grid::{Dimensions as _, RespectDisplayedOutput};
 use super::terminal_model::RangeInModel;
-use crate::ai::blocklist::TextLocation;
 use crate::safe_warn;
 use crate::terminal::model::find::RegexDFAs;
 use crate::terminal::model::index::Point;
+
+pub const SECRET_REDACTION_REPLACEMENT_CHARACTER: &str = "*";
+
+/// Redact all detected secrets in-place within the given string.
+pub(crate) fn redact_secrets(input: &mut String) {
+    let mut secrets: Vec<_> = find_secrets_in_text(input)
+        .into_iter()
+        .map(|r| r.byte_range)
+        .collect();
+    // Replace from the end to preserve indices
+    secrets.sort_by_key(|range| range.start);
+    for range in secrets.into_iter().rev() {
+        let replacement =
+            SECRET_REDACTION_REPLACEMENT_CHARACTER.repeat(range.end.saturating_sub(range.start));
+        input.replace_range(range.start..range.end, &replacement);
+    }
+}
+
+/// Returns the ranges of detected secrets in the given text.
+pub(crate) fn find_secrets_in_text(text: &str) -> Vec<SecretRange> {
+    find_secrets_in_text_with_levels(text)
+        .into_iter()
+        .map(|(range, _level)| range)
+        .collect()
+}
+
+/// Returns the ranges of detected secrets in the given text along with their SecretLevel.
+pub(crate) fn find_secrets_in_text_with_levels(text: &str) -> Vec<(SecretRange, SecretLevel)> {
+    let secrets_regex: Arc<SecretsRegex> = { SECRETS_REGEX.lock().clone() };
+
+    find_secrets_in_text_with_levels_using_regex(text, &secrets_regex)
+}
+
+pub(crate) fn find_secrets_in_text_with_levels_using_regex(
+    text: &str,
+    secrets_regex: &SecretsRegex,
+) -> Vec<(SecretRange, SecretLevel)> {
+    let SecretsRegex {
+        regex,
+        level_metadata,
+        ..
+    } = secrets_regex;
+
+    let mut secret_ranges = vec![];
+    let mut byte_to_char_index = vec![0; text.len() + 1]; // Map byte index to char index
+
+    // Track the current character index while iterating through the string.
+    let mut char_index = 0;
+    for (byte_index, _) in text.char_indices() {
+        byte_to_char_index[byte_index] = char_index;
+        char_index += 1;
+    }
+    byte_to_char_index[text.len()] = char_index; // Map the last byte to the last character index
+
+    // Iterate over the text once, finding all matches against secret regex. Map the byte ranges
+    // to character ranges and store them.
+    for mat in regex.find_iter(text) {
+        let start_byte = mat.start();
+        let end_byte = mat.end();
+        let start_char = byte_to_char_index[start_byte];
+        let end_char = byte_to_char_index[end_byte];
+
+        // Determine which pattern matched by getting the pattern ID and map via counts
+        let pattern_id = mat.pattern().as_usize();
+        let total_patterns = level_metadata.enterprise_count + level_metadata.user_count;
+        if pattern_id >= total_patterns {
+            report_error!(
+                "Secret level not found for pattern ID",
+                extra: { "pattern_id" => %pattern_id }
+            );
+            continue;
+        }
+        let secret_level = if pattern_id < level_metadata.enterprise_count {
+            SecretLevel::Enterprise
+        } else {
+            SecretLevel::User
+        };
+
+        secret_ranges.push((
+            SecretRange {
+                char_range: start_char..end_char,
+                byte_range: start_byte..end_byte,
+            },
+            secret_level,
+        ));
+    }
+
+    // Merge overlapping ranges, preserving the highest priority SecretLevel
+    merge_sorted_ranges_with_levels(secret_ranges)
+}
+
+/// Merges overlapping ranges while preserving the highest priority SecretLevel
+fn merge_sorted_ranges_with_levels(
+    ranges: Vec<(SecretRange, SecretLevel)>,
+) -> Vec<(SecretRange, SecretLevel)> {
+    if ranges.is_empty() {
+        return ranges;
+    }
+
+    let mut merged_ranges = vec![];
+    let mut current_range = ranges[0].0.clone();
+    let mut current_level = ranges[0].1;
+
+    for (range, level) in ranges.into_iter().skip(1) {
+        // We can merge based on character ranges since non-overlapping character ranges result in non-overlapping byte ranges.
+        if range.char_range.start <= current_range.char_range.end {
+            // Extend the current range to include the overlapping range.
+            current_range.extend_range_end(&range);
+            // Keep the highest priority level
+            if level.priority() > current_level.priority() {
+                current_level = level;
+            }
+        } else {
+            // No overlap, push the current range and move to the next.
+            merged_ranges.push((current_range, current_level));
+            current_range = range;
+            current_level = level;
+        }
+    }
+
+    // Add the last range.
+    merged_ranges.push((current_range, current_level));
+
+    merged_ranges
+}
 
 /// A regex pattern that can be used to detect secrets in text.
 pub struct SecretsRegex {
@@ -78,17 +202,6 @@ impl SecretHandle {
     pub fn id(&self) -> String {
         format!("{}", self.0)
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct RichContentSecretTooltipInfo {
-    pub secret: String,
-    pub secret_range: SecretRange,
-    pub location: TextLocation,
-    pub is_obfuscated: bool,
-    pub position_id: String,
-    pub view_id: EntityId,
-    pub secret_level: SecretLevel,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -352,6 +465,15 @@ pub fn set_user_and_enterprise_secret_regexes<'a>(
     user_secrets: impl IntoIterator<Item = &'a regex::Regex>,
     enterprise_secrets: impl IntoIterator<Item = &'a regex::Regex>,
 ) {
+    if let Some(regexes) = compile_secret_regexes(user_secrets, enterprise_secrets) {
+        *SECRETS_REGEX.lock() = Arc::new(regexes);
+    }
+}
+
+fn compile_secret_regexes<'a>(
+    user_secrets: impl IntoIterator<Item = &'a regex::Regex>,
+    enterprise_secrets: impl IntoIterator<Item = &'a regex::Regex>,
+) -> Option<SecretsRegex> {
     // Collect enterprise and user secrets into vectors to count them
     let enterprise_secrets_vec: Vec<&'a regex::Regex> = enterprise_secrets.into_iter().collect();
     let user_secrets_vec: Vec<&'a regex::Regex> = user_secrets.into_iter().collect();
@@ -381,29 +503,26 @@ pub fn set_user_and_enterprise_secret_regexes<'a>(
                 safe: ("Failed to construct new RegexDFA with combined secrets"),
                 full: ("Failed to construct new RegexDFA with combined secrets: {err:#}")
             );
-            return;
+            return None;
         }
     };
-    let secrets_regex = match regex_automata::meta::Regex::new_many(&all_secrets) {
-        Ok(regex) => SecretsRegex {
+    match regex_automata::meta::Regex::new_many(&all_secrets) {
+        Ok(regex) => Some(SecretsRegex {
             regex,
             dfas,
             level_metadata: RegexLevelMetadata {
                 enterprise_count: enterprise_secrets_vec.len(),
                 user_count: filtered_user_secrets_vec.len(),
             },
-        },
+        }),
         Err(err) => {
             safe_warn!(
                 safe: ("Failed to construct new Regex with combined secrets"),
                 full: ("Failed to construct new Regex with combined secrets: {err:#}")
             );
-            return;
+            None
         }
-    };
-
-    // Store a shareable reference to the new compiled regex, DFAs, and metadata.
-    *SECRETS_REGEX.lock() = Arc::new(secrets_regex);
+    }
 }
 
 /// A wrapper around a [`Point`] that implements [`StepLite`], allowing us to store it in a
@@ -460,33 +579,12 @@ impl StepLite for RangeMapPoint {
 }
 
 pub mod regexes {
-    use crate::settings::RegexDisplayInfo;
-
     /// A default regex pattern with its descriptive name
     pub struct DefaultRegex {
         pub pattern: &'static str,
         pub name: &'static str,
     }
 
-    impl RegexDisplayInfo for DefaultRegex {
-        fn pattern(&self) -> &str {
-            self.pattern
-        }
-
-        fn name(&self) -> Option<&str> {
-            Some(self.name)
-        }
-    }
-
-    impl RegexDisplayInfo for &DefaultRegex {
-        fn pattern(&self) -> &str {
-            self.pattern
-        }
-
-        fn name(&self) -> Option<&str> {
-            Some(self.name)
-        }
-    }
     /// Identifies an IPv4 address. Source: <https://stackoverflow.com/questions/5284147/validating-ipv4-addresses-with-regexp>.
     pub const IPV4_ADDRESS: &str = r"\b((25[0-5]|(2[0-4]|1\d|[1-9]|)\d)\.?\b){4}\b";
 
@@ -643,3 +741,7 @@ pub mod regexes {
 #[cfg(test)]
 #[path = "secrets_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "secrets_redaction_tests.rs"]
+mod redaction_tests;

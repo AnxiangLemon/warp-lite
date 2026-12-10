@@ -5,9 +5,9 @@ use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View
 
 use crate::Appearance;
 use crate::chip_configurator::{
-    ChipConfigurator, ChipConfiguratorAction, ChipConfiguratorLayout, ChipEditorModalConfig,
-    ChipEditorMouseHandles, ChipEditorSectionsConfig, ConfigurableItem, ControlItemRenderer,
-    render_chip_editor_modal, render_chip_editor_sections,
+    ChipConfigurator, ChipConfiguratorAction, ChipEditorModalConfig, ChipEditorMouseHandles,
+    ChipEditorSectionsConfig, ControlItemRenderer, render_chip_editor_modal,
+    render_chip_editor_sections,
 };
 use crate::workspace::header_toolbar_item::HeaderToolbarItemKind;
 use crate::workspace::tab_settings::{
@@ -146,8 +146,6 @@ fn save_toolbar_selection<V: View>(
     right: Vec<HeaderToolbarItemKind>,
     ctx: &mut ViewContext<V>,
 ) {
-    sync_show_hide_settings(&left, &right, ctx);
-
     let selection = if toolbar_items_match_defaults(&left, &right) {
         HeaderToolbarChipSelection::Default
     } else {
@@ -163,30 +161,11 @@ fn save_toolbar_selection<V: View>(
     });
 }
 
-fn sync_show_hide_settings<V: View>(
-    left: &[HeaderToolbarItemKind],
-    right: &[HeaderToolbarItemKind],
-    ctx: &mut ViewContext<V>,
-) {
-    let placed: Vec<&HeaderToolbarItemKind> = left.iter().chain(right.iter()).collect();
-
-    let code_review_placed = placed.contains(&&HeaderToolbarItemKind::CodeReview);
-    if *TabSettings::as_ref(ctx).show_code_review_button.value() != code_review_placed {
-        TabSettings::handle(ctx).update(ctx, |settings, ctx| {
-            report_if_error!(
-                settings
-                    .show_code_review_button
-                    .set_value(code_review_placed, ctx)
-            );
-        });
-    }
-}
-
 impl HeaderToolbarInlineEditor {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
         let mut editor = Self {
             mouse_handles: Default::default(),
-            chip_configurator: ChipConfigurator::new(ChipConfiguratorLayout::LeftRightZones),
+            chip_configurator: ChipConfigurator::default(),
         };
         editor.reset_from_settings(ctx);
 
@@ -266,7 +245,7 @@ impl HeaderToolbarEditorModal {
     pub fn new(_ctx: &mut ViewContext<Self>) -> Self {
         Self {
             mouse_handles: Default::default(),
-            chip_configurator: ChipConfigurator::new(ChipConfiguratorLayout::LeftRightZones),
+            chip_configurator: ChipConfigurator::default(),
             is_dirty: false,
         }
     }
@@ -360,24 +339,17 @@ impl View for HeaderToolbarEditorModal {
     }
 }
 
-fn build_configurable_item(kind: &HeaderToolbarItemKind) -> ConfigurableItem {
+fn build_configurable_item(kind: &HeaderToolbarItemKind) -> ControlItemRenderer {
     let id = serde_json::to_string(kind).expect("HeaderToolbarItemKind is serializable");
     let renderer =
         ControlItemRenderer::new_with_label_and_icon(kind.display_label().to_string(), kind.icon())
             .with_identifier(id);
-    let renderer = match kind {
+    match kind {
         HeaderToolbarItemKind::TabsPanel => renderer.non_removable(),
         _ => renderer,
-    };
-    ConfigurableItem::Control(renderer)
+    }
 }
 
-fn header_toolbar_item_kind(item: &ConfigurableItem) -> Option<HeaderToolbarItemKind> {
-    match item {
-        ConfigurableItem::Control(renderer) => {
-            let id = renderer.identifier()?;
-            serde_json::from_str(id).ok()
-        }
-        ConfigurableItem::ContextChip(_) => None,
-    }
+fn header_toolbar_item_kind(item: &ControlItemRenderer) -> Option<HeaderToolbarItemKind> {
+    serde_json::from_str(item.identifier()?).ok()
 }

@@ -1,10 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::convert::TryInto;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Once, OnceLock};
 use std::{fs, thread};
 
@@ -16,93 +14,63 @@ use diesel::{
     BelongingToDsl, BoolExpressionMethods, Connection, ExpressionMethods, GroupedBy,
     OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper,
 };
-use diesel_migrations::MigrationHarness;
 use itertools::Itertools;
 use libsqlite3_sys as sqlite3;
 use num_traits::FromPrimitive;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use persistence::model::AMBIENT_AGENT_PANE_KIND;
-use warp_errors::{report_error, report_if_error};
+use warp_errors::report_error;
 use warpui::platform::FullscreenState;
 use warpui::windowing::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
-use warpui::{AppContext, SingletonEntity};
 
 use super::block_list::{delete_blocks, save_block};
 use super::model::{
-    self, AI_DOCUMENT_PANE_KIND, AI_FACT_PANE_KIND, CODE_PANE_KIND, ENV_VAR_COLLECTION_PANE_KIND,
-    EXECUTION_PROFILE_EDITOR_PANE_KIND, MCP_SERVER_PANE_KIND, NOTEBOOK_PANE_KIND,
-    NewActiveMCPServer, NewApp, NewCommand, NewTab, NewTabGroup, NewWindow, Project,
-    SETTINGS_PANE_KIND, TERMINAL_PANE_KIND, Tab, TabGroup, WORKFLOW_PANE_KIND, Window,
+    self, NewApp, NewCommand, NewTab, NewTabGroup, NewWindow, Project, SETTINGS_PANE_KIND,
+    TERMINAL_PANE_KIND, Tab, TabGroup, Window,
 };
 use super::{
-    BlockCompleted, FinishedCommandMetadata, ModelEvent, PersistedData, PersistedDataScope,
-    PersistenceScope, StartedCommandMetadata, WriterHandles, schema,
+    BlockCompleted, FinishedCommandMetadata, ModelEvent, PersistedData, StartedCommandMetadata,
+    WriterHandles, schema,
 };
-use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::app_state::{
-    AIFactPaneSnapshot, AmbientAgentPaneSnapshot, AppState, BranchSnapshot, CodePaneSnapShot,
-    CodePaneTabSnapshot, CodeReviewPaneSnapshot, EnvVarCollectionPaneSnapshot, LeafContents,
-    LeafSnapshot, LeftPanelSnapshot, NotebookPaneSnapshot, PaneFlex, PaneNodeSnapshot,
-    RightPanelSnapshot, SettingsPaneSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot,
-    TerminalPaneSnapshot, WindowSnapshot, WorkflowPaneSnapshot,
+    AppState, BranchSnapshot, LeafContents, LeafSnapshot, PaneFlex, PaneNodeSnapshot,
+    SettingsPaneSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot,
+    WindowSnapshot,
 };
-use crate::auth::UserUid;
-use crate::auth::auth_state::AuthStateProvider;
-use crate::cloud_object::ObjectIdType;
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::code::editor_management::CodeSource;
-use crate::drive::OpenWarpDriveObjectSettings;
-use crate::notebooks::NotebookId;
 use crate::persistence::block_list::get_all_restored_blocks;
-use crate::persistence::model::{CODE_REVIEW_PANE_KIND, GET_STARTED_PANE_KIND};
-use crate::server::ids::{ClientId, HashableId, ServerId, SyncId};
-use crate::server::telemetry::TelemetryEvent;
+use crate::safe_info;
 use crate::settings_view::SettingsSection;
 use crate::suggestions::ignored_suggestions_model::SuggestionType;
 use crate::tab::SelectedTabColor;
 use crate::terminal::ShellLaunchData;
 use crate::terminal::history::PersistedCommand;
 use crate::themes::theme::AnsiColorIdentifier;
-use crate::workflows::WorkflowId;
 use crate::workspace::tab_group::TabGroupId;
-use crate::{safe_info, send_telemetry_from_app_ctx};
 
 // Choose a power of 2 that seems to be a reasonable upper bound for how many
 // events to queue.
 const CHANNEL_SIZE: usize = 1024;
 const COMMANDS_COUNT_LIMIT: i64 = 10000;
 
-const WARP_SQLITE_FILE_NAME: &str = "warp.sqlite";
+const TERMINAL_DATABASE_FILE_NAME: &str = "terminal.sqlite3";
 
 static INITIALIZED_DATABASE_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-/// Runs any migrations and creates the Sqlite database if it doesn't exist.
-/// Reads from the sqlite database to get the app state for session restoration.
-/// Starts a writer thread that listens for ModelEvents and processes them.
-pub fn initialize(
-    ctx: &mut AppContext,
-    scope: PersistenceScope,
-    data_scope: PersistedDataScope,
-) -> (Option<Box<PersistedData>>, Option<WriterHandles>) {
+/// Opens the terminal database, reads saved state and starts the writer thread.
+pub fn initialize() -> (Option<PersistedData>, Option<WriterHandles>) {
     unsafe {
         // Set up logging before any SQLite calls.
         init_logging();
     }
-    let database_path = database_file_path_for_scope(&scope);
-    match init_db_at_path(&scope, &database_path) {
+    let database_path = database_file_path();
+    match init_db_at_path(&database_path) {
         Ok(mut conn) => {
             let _ = INITIALIZED_DATABASE_PATH.set(database_path.clone());
-            let persisted_data = read_persisted_data(&mut conn, ctx, data_scope);
+            let persisted_data = read_persisted_data(&mut conn);
 
             let writer_handles = match start_writer(conn, database_path.clone()) {
                 Ok(writer_handles) => Some(writer_handles),
                 Err(err) => {
-                    send_telemetry_from_app_ctx!(
-                        TelemetryEvent::DatabaseWriteError(err.to_string()),
-                        ctx
-                    );
                     report_db_error("starting writer", err, &database_path);
                     None
                 }
@@ -111,10 +79,6 @@ pub fn initialize(
             (persisted_data, writer_handles)
         }
         Err(err) => {
-            send_telemetry_from_app_ctx!(
-                TelemetryEvent::DatabaseStartUpError(err.to_string()),
-                ctx
-            );
             report_db_error("initialization", err, &database_path);
             (None, None)
         }
@@ -134,16 +98,10 @@ fn mark_session_restore_incomplete() {
     }
 }
 
-fn read_persisted_data(
-    conn: &mut SqliteConnection,
-    ctx: &mut AppContext,
-    data_scope: PersistedDataScope,
-) -> Option<Box<PersistedData>> {
-    let user_uid = AuthStateProvider::as_ref(ctx).get().user_id();
-    match read_sqlite_data(conn, user_uid, data_scope) {
-        Ok(app_state) => Some(Box::new(app_state)),
+fn read_persisted_data(conn: &mut SqliteConnection) -> Option<PersistedData> {
+    match read_sqlite_data(conn) {
+        Ok(app_state) => Some(app_state),
         Err(err) => {
-            send_telemetry_from_app_ctx!(TelemetryEvent::DatabaseReadError(err.to_string()), ctx);
             report_error!(anyhow::Error::new(err).context("Failed to read persisted data"));
             mark_session_restore_incomplete();
             None
@@ -262,13 +220,13 @@ unsafe fn init_logging() {
     }
 }
 
-/// Determines the db path, establishes a connection and runs any migrations.
+/// Opens the initialized terminal database.
 #[cfg(feature = "integration_tests")]
-pub(super) fn init_db(scope: &PersistenceScope) -> Result<SqliteConnection> {
-    init_db_at_path(scope, &database_file_path_for_scope(scope))
+pub(super) fn init_db() -> Result<SqliteConnection> {
+    init_db_at_path(&database_file_path())
 }
 
-fn init_db_at_path(scope: &PersistenceScope, db_path: &Path) -> Result<SqliteConnection> {
+fn init_db_at_path(db_path: &Path) -> Result<SqliteConnection> {
     anyhow::ensure!(
         db_path.is_absolute(),
         "SQLite database path must be absolute: {}",
@@ -287,72 +245,9 @@ fn init_db_at_path(scope: &PersistenceScope, db_path: &Path) -> Result<SqliteCon
             "Encountered an error while creating parent directories for sqlite database: {err:#}"
         );
     }
-    if matches!(scope, PersistenceScope::RemoteServerDaemon { .. }) {
-        ensure_owner_only_dir(db_parent)?;
-    }
-
-    if matches!(scope, PersistenceScope::App) {
-        migrate_old_sqlite_into_secure_container_if_needed(db_path);
-    }
-
-    let conn = setup_database(db_path)?;
-    if matches!(scope, PersistenceScope::RemoteServerDaemon { .. }) {
-        ensure_owner_only_file(db_path)?;
-    }
-    Ok(conn)
+    setup_database(db_path)
 }
 
-fn migrate_old_sqlite_into_secure_container_if_needed(db_path: &Path) {
-    let old_db_path = warp_core::paths::state_dir().join(WARP_SQLITE_FILE_NAME);
-    if old_db_path == db_path || !old_db_path.exists() || db_path.exists() {
-        return;
-    }
-
-    match std::fs::rename(&old_db_path, db_path) {
-        Ok(_) => {
-            safe_info!(
-                safe: ("Migrated SQLite database into application container"),
-                full: ("Migrated SQLite database from `{}` to `{}`", old_db_path.display(), db_path.display())
-            );
-
-            // Also migrate the associated WAL and SHM files.
-            let old_wal = old_db_path.with_extension("sqlite-wal");
-            let old_shm = old_db_path.with_extension("sqlite-shm");
-            let new_wal = db_path.with_extension("sqlite-wal");
-            let new_shm = db_path.with_extension("sqlite-shm");
-
-            if let Err(err) = std::fs::rename(&old_wal, &new_wal) {
-                if err.kind() != std::io::ErrorKind::NotFound {
-                    report_error!(
-                        anyhow::Error::new(err)
-                            .context("Failed to migrate SQLite WAL into application container")
-                    );
-                }
-            } else {
-                log::info!("Migrated SQLite WAL into application container");
-            }
-
-            if let Err(err) = std::fs::rename(&old_shm, &new_shm) {
-                if err.kind() != std::io::ErrorKind::NotFound {
-                    report_error!(
-                        anyhow::Error::new(err)
-                            .context("Failed to migrate SQLite SHM into application container")
-                    );
-                }
-            } else {
-                log::info!("Migrated SQLite shared memory file into application container");
-            }
-        }
-        Err(err) => {
-            report_error!(
-                anyhow::Error::new(err)
-                    .context("Failed to migrate SQLite database into application container")
-            );
-        }
-    }
-}
-
-/// Creates or connects to the database at `database_path` and runs any migrations.
 fn setup_database(database_path: &Path) -> Result<SqliteConnection> {
     let db_url = database_path
         .to_str()
@@ -363,113 +258,24 @@ fn setup_database(database_path: &Path) -> Result<SqliteConnection> {
         safe: ("Connecting to SQLite database"),
         full: ("Connecting to SQLite database at {db_url}")
     );
-    conn.run_pending_migrations(persistence::MIGRATIONS)
-        .map_err(|e| anyhow!(e))
-        .context("Failed to perform migrations")?;
+    persistence::initialize_schema(&mut conn).context("Failed to initialize terminal schema")?;
     Ok(conn)
 }
 
-/// The path at which the sqlite database is located for the given scope.
-///
-/// Integration tests that initialize the database with known data should use
-/// this function to determine where to create the database file.
-pub fn database_file_path_for_scope(scope: &PersistenceScope) -> PathBuf {
-    match scope {
-        PersistenceScope::App => app_database_file_path(),
-        PersistenceScope::Tui => tui_database_file_path(),
-        PersistenceScope::RemoteServerDaemon { identity_key } => {
-            remote_server_daemon_database_file_path(identity_key)
-        }
-    }
+/// Returns the SQLite writer's startup path once known.
+pub fn database_file_path() -> PathBuf {
+    INITIALIZED_DATABASE_PATH.get().cloned().unwrap_or_else(|| {
+        warp_core::paths::secure_state_dir()
+            .unwrap_or_else(warp_core::paths::state_dir)
+            .join(TERMINAL_DATABASE_FILE_NAME)
+    })
 }
 
-/// The database file path for the scope this process's persistence was
-/// initialized with (see [`super::current_scope`]).
-///
-/// Ad-hoc read-only connections should use this instead of hardcoding
-/// [`PersistenceScope::App`], so that a TUI process never reads the GUI's
-/// database. After initialization, the resolved writer path is reused even if platform directory
-/// discovery or the process environment subsequently changes.
-pub fn database_file_path_for_current_scope() -> PathBuf {
-    INITIALIZED_DATABASE_PATH
-        .get()
-        .cloned()
-        .unwrap_or_else(|| database_file_path_for_scope(&super::current_scope()))
-}
-
-fn app_database_file_path() -> PathBuf {
-    warp_core::paths::secure_state_dir()
-        .unwrap_or_else(warp_core::paths::state_dir)
-        .join(WARP_SQLITE_FILE_NAME)
-}
-
-fn tui_database_file_path() -> PathBuf {
-    warp_core::paths::tui_state_dir().join(WARP_SQLITE_FILE_NAME)
-}
-
-fn remote_server_daemon_database_file_path(identity_key: &str) -> PathBuf {
-    let data_dir = remote_server::setup::remote_server_daemon_data_dir(identity_key);
-    let expanded_data_dir = shellexpand::tilde(&data_dir).into_owned();
-    PathBuf::from(expanded_data_dir).join(WARP_SQLITE_FILE_NAME)
-}
-
-#[cfg(unix)]
-fn ensure_owner_only_dir(path: &Path) -> Result<()> {
-    use std::fs::Permissions;
-    use std::os::unix::fs::PermissionsExt;
-
-    std::fs::set_permissions(path, Permissions::from_mode(0o700))
-        .with_context(|| format!("setting permissions on directory {}", path.display()))
-}
-
-#[cfg(not(unix))]
-fn ensure_owner_only_dir(_path: &Path) -> Result<()> {
-    Ok(())
-}
-
-#[cfg(unix)]
-fn ensure_owner_only_file(path: &Path) -> Result<()> {
-    use std::fs::Permissions;
-    use std::os::unix::fs::PermissionsExt;
-
-    if path.exists() {
-        std::fs::set_permissions(path, Permissions::from_mode(0o600))
-            .with_context(|| format!("setting permissions on file {}", path.display()))?;
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn ensure_owner_only_file(_path: &Path) -> Result<()> {
-    Ok(())
-}
-
-pub(super) fn reconstruct(sender: SyncSender<ModelEvent>) {
-    report_if_error!(
-        sender
-            .send(ModelEvent::ReconstructAndResume)
-            .context("Error resuming SQLite thread")
-    );
-}
-
-fn reconstruct_database(path: &Path) -> Result<SqliteConnection> {
-    // If the DB still exists, logout might have failed. However, it's more likely that something
-    // else wrote to it before the user logged back in.
-    if std::fs::metadata(path).is_ok() {
-        log::info!("Reconstructing database, but it already exists");
-    }
-
-    // Always reinitialize DB - setup_database will only create it if it doesn't exist.
-    setup_database(path)
-}
-
-fn start_writer(conn: SqliteConnection, database_path: PathBuf) -> Result<WriterHandles> {
+fn start_writer(mut conn: SqliteConnection, database_path: PathBuf) -> Result<WriterHandles> {
     let (tx, rx) = std::sync::mpsc::sync_channel(CHANNEL_SIZE);
-    let mut current_conn = conn;
     let handle = thread::Builder::new()
         .name("SQLite Writer".into())
         .spawn(move || {
-            let mut paused = false;
             loop {
                 let events = match rx.recv() {
                     Ok(event) => {
@@ -490,41 +296,12 @@ fn start_writer(conn: SqliteConnection, database_path: PathBuf) -> Result<Writer
 
                 for event in events {
                     match event {
-                        ModelEvent::ReconstructAndResume => {
-                            match reconstruct_database(&database_path) {
-                                Ok(conn) => {
-                                    current_conn = conn;
-                                    paused = false;
-                                    log::info!("SQLite Writer is resumed");
-                                }
-                                Err(err) => {
-                                    report_db_error("reconstruction", err, &database_path);
-                                }
-                            }
-                        }
-                        ModelEvent::PauseAndRemoveDatabase => {
-                            paused = true;
-                            log::info!("SQLite Writer is paused");
-
-                            if let Err(err) = std::fs::remove_file(&database_path) {
-                                report_error!(
-                                    anyhow::Error::new(err)
-                                        .context("Error removing SQLite database")
-                                );
-                            } else {
-                                log::info!("Removed SQLite database");
-                            }
-                        }
                         ModelEvent::Terminate => {
                             log::info!("Shutting down SQLite writer thread");
                             return;
                         }
                         event => {
-                            if paused {
-                                log::info!("Ignoring event as SQLite Writer is on pause");
-                                continue;
-                            }
-                            if let Err(err) = handle_model_event(event, &mut current_conn) {
+                            if let Err(err) = handle_model_event(event, &mut conn) {
                                 report_db_error("Model", err, &database_path);
                             }
                         }
@@ -536,15 +313,10 @@ fn start_writer(conn: SqliteConnection, database_path: PathBuf) -> Result<Writer
 }
 
 /// Handles a single [`ModelEvent`] by dispatching to an event-specific function.
-/// Events which affect the SQLite writer event loop _must_ instead be handled by the event loop itself:
-/// * [`ModelEvent::PauseAndRemoveDatabase`]
-/// * [`ModelEvent::ReconstructAndResume`]
-/// * [`ModelEvent::Terminate`]
+/// [`ModelEvent::Terminate`] is handled by the writer loop.
 fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> anyhow::Result<()> {
     match event {
-        ModelEvent::PauseAndRemoveDatabase
-        | ModelEvent::ReconstructAndResume
-        | ModelEvent::Terminate => {
+        ModelEvent::Terminate => {
             panic!("Unhandled control-flow event {event:?}");
         }
         ModelEvent::SaveBlock(BlockCompleted {
@@ -585,49 +357,6 @@ fn handle_model_event(event: ModelEvent, connection: &mut SqliteConnection) -> a
             suggestion_type,
         } => remove_ignored_suggestion(connection, suggestion, suggestion_type)
             .context("error removing ignored suggestion"),
-
-        ModelEvent::UpsertWorkflows(..)
-        | ModelEvent::UpsertNotebooks(..)
-        | ModelEvent::UpsertFolders(..)
-        | ModelEvent::MarkObjectAsSynced { .. }
-        | ModelEvent::IncrementRetryCount(..)
-        | ModelEvent::UpsertGenericStringObject { .. }
-        | ModelEvent::UpsertGenericStringObjects(..)
-        | ModelEvent::UpsertNotebook { .. }
-        | ModelEvent::UpsertWorkflow { .. }
-        | ModelEvent::UpsertFolder { .. }
-        | ModelEvent::UpdateObjectAfterServerCreation { .. }
-        | ModelEvent::DeleteObjects { .. }
-        | ModelEvent::UpsertWorkspace { .. }
-        | ModelEvent::UpsertWorkspaces { .. }
-        | ModelEvent::SetCurrentWorkspace { .. }
-        | ModelEvent::UpdateObjectMetadata { .. }
-        | ModelEvent::UpsertUserProfiles { .. }
-        | ModelEvent::ClearUserProfiles
-        | ModelEvent::RecordTimeOfNextRefresh { .. }
-        | ModelEvent::SaveExperiments { .. }
-        | ModelEvent::InsertObjectAction { .. }
-        | ModelEvent::SyncObjectActions { .. }
-        | ModelEvent::UpsertAIQuery { .. }
-        | ModelEvent::DeleteAIConversation { .. }
-        | ModelEvent::UpdateMultiAgentConversation { .. }
-        | ModelEvent::BackfillConversationSummaries { .. }
-        | ModelEvent::DeleteMultiAgentConversations { .. }
-        | ModelEvent::UpsertCurrentUserInformation { .. }
-        | ModelEvent::UpsertCodebaseIndexMetadata { .. }
-        | ModelEvent::DeleteCodebaseIndexMetadata { .. }
-        | ModelEvent::UpsertMCPServerEnvironmentVariables { .. }
-        | ModelEvent::UpsertProjectRules { .. }
-        | ModelEvent::DeleteProjectRules { .. }
-        | ModelEvent::UpsertMCPServerInstallation { .. }
-        | ModelEvent::DeleteMCPServerInstallations { .. }
-        | ModelEvent::DeleteMCPServerInstallationsByTemplateUuid { .. }
-        | ModelEvent::UpdateMCPInstallationRunning { .. }
-        | ModelEvent::UpsertWorkspaceLanguageServer { .. }
-        | ModelEvent::UpdateBlockAgentViewVisibility { .. }
-        | ModelEvent::SaveAIDocumentContent { .. } => {
-            Err(crate::server::CloudServicesUnavailable.into())
-        }
     }
 }
 
@@ -702,6 +431,16 @@ struct SaveAppStateNodeTraversal<'a> {
     parent_pane_node_id: Option<i32>,
 }
 
+fn has_persisted_contents(node: &PaneNodeSnapshot) -> bool {
+    match node {
+        PaneNodeSnapshot::Branch(branch) => branch
+            .children
+            .iter()
+            .any(|(_, child)| has_persisted_contents(child)),
+        PaneNodeSnapshot::Leaf(_) => true,
+    }
+}
+
 // Saves the app state snapshot in the sqlite database. Removes any old app state.
 // Does so in a transaction so we're never in a partial state.
 fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<()> {
@@ -709,32 +448,34 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
         // Remove old app state
         diesel::delete(schema::app::dsl::app).execute(conn)?;
         diesel::delete(schema::terminal_panes::dsl::terminal_panes).execute(conn)?;
-        diesel::delete(schema::notebook_panes::dsl::notebook_panes).execute(conn)?;
-        diesel::delete(schema::code_panes::dsl::code_panes).execute(conn)?;
-        diesel::delete(schema::env_var_collection_panes::dsl::env_var_collection_panes)
-            .execute(conn)?;
-        diesel::delete(schema::workflow_panes::dsl::workflow_panes).execute(conn)?;
         diesel::delete(schema::settings_panes::dsl::settings_panes).execute(conn)?;
-        diesel::delete(schema::ai_memory_panes::dsl::ai_memory_panes).execute(conn)?;
-        diesel::delete(schema::ai_document_panes::dsl::ai_document_panes).execute(conn)?;
-        diesel::delete(schema::mcp_server_panes::dsl::mcp_server_panes).execute(conn)?;
-        diesel::delete(schema::code_review_panes::dsl::code_review_panes).execute(conn)?;
-        diesel::delete(schema::ambient_agent_panes::dsl::ambient_agent_panes).execute(conn)?;
         diesel::delete(schema::pane_leaves::dsl::pane_leaves).execute(conn)?;
         diesel::delete(schema::pane_branches::dsl::pane_branches).execute(conn)?;
         diesel::delete(schema::pane_nodes::dsl::pane_nodes).execute(conn)?;
         diesel::delete(schema::tabs::dsl::tabs).execute(conn)?;
         diesel::delete(schema::tab_groups::dsl::tab_groups).execute(conn)?;
         diesel::delete(schema::windows::dsl::windows).execute(conn)?;
-        diesel::delete(schema::active_mcp_servers::dsl::active_mcp_servers).execute(conn)?;
-        diesel::delete(schema::panels::dsl::panels).execute(conn)?;
 
         let mut active_window_id = None;
 
         for (idx, window) in app_state.windows.iter().enumerate() {
-            // Just save zero as the tab index, if we overflow when converting
-            // unsigned to signed.
-            let active_tab_index: i32 = window.active_tab_index.try_into().unwrap_or(0);
+            let mut active_tab_index = 0;
+            let persisted_tabs: Vec<_> = window
+                .tabs
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, tab)| {
+                    if !has_persisted_contents(&tab.root) {
+                        return None;
+                    }
+                    active_tab_index += usize::from(idx < window.active_tab_index);
+                    Some(tab)
+                })
+                .collect();
+            let active_tab_index: i32 = active_tab_index
+                .min(persisted_tabs.len().saturating_sub(1))
+                .try_into()
+                .unwrap_or(0);
 
             // In the database each individual field is nullable but in practice these
             // fields are either all null or all non-null as they together represent
@@ -764,17 +505,9 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
                 origin_y,
                 quake_mode: window.quake_mode,
                 universal_search_width: window.universal_search_width,
-                warp_ai_width: window.warp_ai_width,
-                voltron_width: window.voltron_width,
-                warp_drive_index_width: window.warp_drive_index_width,
-                left_panel_open: Some(window.left_panel_open),
-                vertical_tabs_panel_open: Some(window.vertical_tabs_panel_open),
+
+                vertical_tabs_panel_open: window.vertical_tabs_panel_open,
                 fullscreen_state: window.fullscreen_state as i32,
-                agent_management_filters: window
-                    .agent_management_filters
-                    .as_ref()
-                    .and_then(|f| serde_json::to_string(f).ok()),
-                team_uid: window.team_uid.map(Into::into),
             };
             diesel::insert_into(schema::windows::dsl::windows)
                 .values(new_window)
@@ -829,8 +562,7 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
                 }
             }
 
-            let tabs: Vec<NewTab> = window
-                .tabs
+            let tabs: Vec<NewTab> = persisted_tabs
                 .iter()
                 .map(|tab| NewTab {
                     window_id,
@@ -862,30 +594,13 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
 
             // Since we retrieved the tab ids in descending order, we need to reverse them when we
             // iterate to restore the correct order.
-            for (tab_id, tab) in tab_ids.iter().rev().zip(window.tabs.iter()) {
+            for (tab_id, tab) in tab_ids.iter().rev().zip(persisted_tabs) {
                 let mut pane_nodes = VecDeque::new();
                 pane_nodes.push_back(SaveAppStateNodeTraversal {
                     node: &tab.root,
                     flex: None,
                     parent_pane_node_id: None,
                 });
-
-                if tab.left_panel.is_some() || tab.right_panel.is_some() {
-                    let new_panel = model::NewPanel {
-                        tab_id: *tab_id,
-                        left_panel: tab
-                            .left_panel
-                            .as_ref()
-                            .and_then(|p| serde_json::to_string(p).ok()),
-                        right_panel: tab
-                            .right_panel
-                            .as_ref()
-                            .and_then(|p| serde_json::to_string(p).ok()),
-                    };
-                    diesel::insert_into(schema::panels::dsl::panels)
-                        .values(new_panel)
-                        .execute(conn)?;
-                }
 
                 while !pane_nodes.is_empty() {
                     let SaveAppStateNodeTraversal {
@@ -901,9 +616,7 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
                     // and `read_node` would fail to resolve the leaf on
                     // restore, causing the entire surrounding tab to be
                     // dropped. See `LeafContents::is_persisted`.
-                    if let PaneNodeSnapshot::Leaf(leaf) = pane_node
-                        && !leaf.contents.is_persisted()
-                    {
+                    if !has_persisted_contents(pane_node) {
                         continue;
                     }
 
@@ -956,21 +669,6 @@ fn save_app_state(conn: &mut SqliteConnection, app_state: &AppState) -> Result<(
             .values(new_app)
             .execute(conn)?;
 
-        // Save active MCP servers
-        let active_mcp_servers: Vec<NewActiveMCPServer> = app_state
-            .running_mcp_servers
-            .iter()
-            .map(|uuid| NewActiveMCPServer {
-                mcp_server_uuid: uuid.to_string(),
-            })
-            .collect();
-
-        if !active_mcp_servers.is_empty() {
-            diesel::insert_into(schema::active_mcp_servers::dsl::active_mcp_servers)
-                .values(active_mcp_servers)
-                .execute(conn)?;
-        }
-
         Ok(())
     })?;
     Ok(())
@@ -987,31 +685,7 @@ fn save_pane_state(
     // kind-specific tables.
     let kind = match &snapshot.contents {
         LeafContents::Terminal(_) => TERMINAL_PANE_KIND,
-        LeafContents::Notebook(_) => NOTEBOOK_PANE_KIND,
-        LeafContents::EnvVarCollection(_) => ENV_VAR_COLLECTION_PANE_KIND,
-        LeafContents::Code(_) => CODE_PANE_KIND,
-        LeafContents::Workflow(_) => WORKFLOW_PANE_KIND,
         LeafContents::Settings(_) => SETTINGS_PANE_KIND,
-        LeafContents::AIFact(_) => AI_FACT_PANE_KIND,
-        LeafContents::CodeReview(_) => CODE_REVIEW_PANE_KIND,
-        LeafContents::AmbientAgent(_) => AMBIENT_AGENT_PANE_KIND,
-        LeafContents::ExecutionProfileEditor | LeafContents::CustomRouterEditor => {
-            EXECUTION_PROFILE_EDITOR_PANE_KIND
-        }
-        LeafContents::GetStarted => GET_STARTED_PANE_KIND,
-        LeafContents::AIDocument(_) => AI_DOCUMENT_PANE_KIND,
-        LeafContents::EnvironmentManagement(_) | LeafContents::NetworkLog => {
-            // These pane types are filtered out before this function is
-            // called; see `LeafContents::is_persisted` and the skip in
-            // `save_app_state`. Reaching this arm would mean a `pane_nodes`
-            // row had already been inserted with no corresponding
-            // `pane_leaves` row, which would break restoration.
-            debug_assert!(
-                false,
-                "save_pane_state called for non-persisted LeafContents variant"
-            );
-            return Ok(());
-        }
     };
 
     let leaf = model::NewPane {
@@ -1027,17 +701,6 @@ fn save_pane_state(
 
     match &snapshot.contents {
         LeafContents::Terminal(terminal_snapshot) => {
-            let conversation_ids = if terminal_snapshot.conversation_ids_to_restore.is_empty() {
-                None
-            } else {
-                let ids: Vec<String> = terminal_snapshot
-                    .conversation_ids_to_restore
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect();
-                serde_json::to_string(&ids).ok()
-            };
-
             let terminal = model::NewTerminalPane {
                 id,
                 uuid: terminal_snapshot.uuid.clone(),
@@ -1047,113 +710,11 @@ fn save_pane_state(
                     .shell_launch_data
                     .as_ref()
                     .and_then(|shell| serde_json::to_string(shell).ok()),
-                input_config: terminal_snapshot
-                    .input_config
-                    .as_ref()
-                    .and_then(|config| serde_json::to_string(config).ok()),
-                llm_model_override: terminal_snapshot.llm_model_override.clone(),
-                active_profile_id: terminal_snapshot
-                    .active_profile_id
-                    .as_ref()
-                    .and_then(|sync_id| serde_json::to_string(sync_id).ok()),
-                conversation_ids,
-                active_conversation_id: terminal_snapshot
-                    .active_conversation_id
-                    .map(|id| id.to_string()),
             };
 
             diesel::insert_into(schema::terminal_panes::dsl::terminal_panes)
                 .values(terminal)
                 .execute(conn)?;
-        }
-        LeafContents::Notebook(notebook_snapshot) => {
-            let (notebook_id, local_path) = match notebook_snapshot {
-                NotebookPaneSnapshot::CloudNotebook {
-                    notebook_id,
-                    settings: _,
-                } => (
-                    notebook_id.map(|id| id.sqlite_uid_hash(ObjectIdType::Notebook)),
-                    None,
-                ),
-                NotebookPaneSnapshot::LocalFileNotebook { path } => {
-                    (None, path.clone().map(encode_path))
-                }
-            };
-
-            let notebook = model::NewNotebookPane {
-                id,
-                notebook_id,
-                local_path,
-            };
-
-            diesel::insert_into(schema::notebook_panes::dsl::notebook_panes)
-                .values(notebook)
-                .execute(conn)?;
-        }
-        LeafContents::Code(code_snapshot) => {
-            let CodePaneSnapShot::Local {
-                tabs,
-                active_tab_index,
-                source,
-            } = code_snapshot;
-
-            let serialized_source = source.as_ref().and_then(|s| serde_json::to_string(s).ok());
-
-            let code = model::NewCodePane {
-                id,
-                active_tab_index: *active_tab_index as i32,
-                source_data: serialized_source,
-            };
-
-            diesel::insert_into(schema::code_panes::dsl::code_panes)
-                .values(code)
-                .execute(conn)?;
-
-            // Write ordered tab rows.
-            for (tab_idx, tab) in tabs.iter().enumerate() {
-                let tab_row = model::NewCodePaneTab {
-                    code_pane_id: id,
-                    tab_index: tab_idx as i32,
-                    local_path: tab.path.clone().map(encode_path),
-                };
-                diesel::insert_into(schema::code_pane_tabs::dsl::code_pane_tabs)
-                    .values(tab_row)
-                    .execute(conn)?;
-            }
-        }
-        LeafContents::EnvVarCollection(env_var_collection_snapshot) => {
-            let env_var_collection_id = match env_var_collection_snapshot {
-                EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
-                    env_var_collection_id,
-                } => env_var_collection_id
-                    .map(|id| id.sqlite_uid_hash(ObjectIdType::GenericStringObject)),
-            };
-
-            let env_var_collection = model::NewEnvVarCollectionPane {
-                id,
-                env_var_collection_id,
-            };
-
-            diesel::insert_into(schema::env_var_collection_panes::dsl::env_var_collection_panes)
-                .values(env_var_collection)
-                .execute(conn)?;
-        }
-        LeafContents::Workflow(workflow_pane_snapshot) => {
-            let workflow_id = match workflow_pane_snapshot {
-                WorkflowPaneSnapshot::CloudWorkflow {
-                    workflow_id,
-                    settings: _,
-                } => workflow_id.map(|id| id.sqlite_uid_hash(ObjectIdType::Workflow)),
-            };
-
-            let workflow = model::NewWorkflowPane { id, workflow_id };
-
-            diesel::insert_into(schema::workflow_panes::dsl::workflow_panes)
-                .values(workflow)
-                .execute(conn)?;
-        }
-        LeafContents::EnvironmentManagement(_) => {
-            // Unreachable: filtered by `is_persisted` in `save_app_state`.
         }
         LeafContents::Settings(settings_pane_snapshot) => {
             let current_page = match settings_pane_snapshot {
@@ -1169,114 +730,9 @@ fn save_pane_state(
                 .values(settings_pane)
                 .execute(conn)?;
         }
-        LeafContents::AIFact(_ai_fact_pane_snapshot) => {
-            let ai_fact = model::NewAIFactPane { id };
-
-            diesel::insert_into(schema::ai_memory_panes::dsl::ai_memory_panes)
-                .values(ai_fact)
-                .execute(conn)?;
-        }
-        LeafContents::CodeReview(code_review_pane_snapshot) => {
-            let CodeReviewPaneSnapshot::Local {
-                terminal_uuid,
-                repo_path,
-            } = code_review_pane_snapshot;
-            let code_review = model::NewCodeReviewPane {
-                id,
-                terminal_uuid: terminal_uuid.clone(),
-                repo_path: repo_path.to_string_lossy().into_owned(),
-            };
-
-            diesel::insert_into(schema::code_review_panes::dsl::code_review_panes)
-                .values(code_review)
-                .execute(conn)?;
-        }
-        LeafContents::ExecutionProfileEditor | LeafContents::CustomRouterEditor => {
-            // Editor panes: no pane-specific data to save.
-        }
-        LeafContents::GetStarted => {
-            // Stateless
-        }
-        LeafContents::AIDocument(ai_document_snapshot) => match ai_document_snapshot {
-            crate::app_state::AIDocumentPaneSnapshot::Local {
-                document_id,
-                version,
-                content,
-                title,
-            } => {
-                let ai_document_pane = model::NewAIDocumentPane {
-                    id,
-                    document_id: document_id.clone(),
-                    version: *version,
-                    content: content.clone(),
-                    title: title.clone(),
-                };
-
-                diesel::insert_into(schema::ai_document_panes::dsl::ai_document_panes)
-                    .values(ai_document_pane)
-                    .execute(conn)?;
-            }
-        },
-        LeafContents::AmbientAgent(snapshot) => {
-            let ambient_agent_pane = model::NewAmbientAgentPane {
-                id,
-                uuid: snapshot.uuid.clone(),
-                task_id: snapshot.task_id.map(|t| t.to_string()),
-            };
-
-            diesel::insert_into(schema::ambient_agent_panes::dsl::ambient_agent_panes)
-                .values(ambient_agent_pane)
-                .execute(conn)?;
-        }
-        LeafContents::NetworkLog => {
-            // Unreachable: filtered by `is_persisted` in `save_app_state`.
-        }
     }
 
     Ok(())
-}
-
-/// Encode a path into a platform-specific byte representation for persistence.
-fn encode_path(path: PathBuf) -> Vec<u8> {
-    if path == PathBuf::new() {
-        // bytemuck will throw a TargetAlignmentGreaterAndInputNotAligned error
-        // if we don't special-case the empty path.
-        return Vec::new();
-    }
-
-    cfg_if::cfg_if! {
-        if #[cfg(unix)] {
-            use std::os::unix::ffi::OsStringExt;
-            path.into_os_string().into_vec()
-        } else if #[cfg(windows)] {
-            use std::os::windows::ffi::OsStrExt;
-            let wide_char_sequence: Vec<u16> = path.into_os_string().encode_wide().collect();
-            // We need to deal with slices (not Vec) because otherwise we will get a PodCastError::AlignmentMismatch.
-            let slice: &[u8] = bytemuck::cast_slice(wide_char_sequence.as_slice());
-            slice.to_vec()
-        }
-    }
-}
-
-/// Decode a path from its platform-specific byte representation.
-fn decode_path(bytes: Vec<u8>) -> PathBuf {
-    if bytes.is_empty() {
-        // bytemuck will throw a TargetAlignmentGreaterAndInputNotAligned error
-        // if we don't special-case the empty path.
-        return PathBuf::new();
-    }
-
-    cfg_if::cfg_if! {
-        if #[cfg(unix)] {
-            use std::os::unix::ffi::OsStringExt;
-            OsString::from_vec(bytes).into()
-        } else if #[cfg(windows)] {
-            use std::os::windows::ffi::OsStringExt;
-            // We need to deal with slices (not Vec) because otherwise we will get a PodCastError::AlignmentMismatch.
-            let wide_char_sequence: &[u16] = bytemuck::cast_slice(bytes.as_slice());
-            OsString::from_wide(wide_char_sequence).into()
-        }
-    }
 }
 
 fn save_project(conn: &mut SqliteConnection, project: Project) -> Result<()> {
@@ -1365,27 +821,6 @@ fn remove_ignored_suggestion(
     Ok(())
 }
 
-/// Parse conversation IDs from JSON string.
-fn parse_conversation_ids(ids_json: &Option<String>) -> Vec<AIConversationId> {
-    let Some(ids_str) = ids_json.as_ref() else {
-        return vec![];
-    };
-
-    let Ok(id_strings) = serde_json::from_str::<Vec<String>>(ids_str) else {
-        log::warn!("Failed to deserialize conversation IDs from column");
-        return vec![];
-    };
-
-    id_strings
-        .into_iter()
-        .map(AIConversationId::try_from)
-        .collect::<Result<Vec<_>, _>>()
-        .unwrap_or_else(|_| {
-            log::warn!("Failed to parse conversation IDs");
-            vec![]
-        })
-}
-
 fn read_root_node(conn: &mut SqliteConnection, tab_id_val: i32) -> Result<PaneNodeSnapshot> {
     use schema::pane_nodes::dsl::*;
 
@@ -1414,132 +849,12 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                     let shell_launch_data: Option<ShellLaunchData> = terminal_pane
                         .shell_launch_data
                         .and_then(|shell_str| serde_json::from_str(&shell_str).ok());
-                    let input_config = terminal_pane
-                        .input_config
-                        .and_then(|config_str| serde_json::from_str(&config_str).ok());
-                    let active_profile_id = terminal_pane
-                        .active_profile_id
-                        .and_then(|profile_str| serde_json::from_str(&profile_str).ok());
-                    // Don't provide a fallback here - let the higher-level code with AppContext handle it
-
-                    let conversation_ids_to_restore =
-                        parse_conversation_ids(&terminal_pane.conversation_ids);
-
-                    let active_conversation_id = terminal_pane
-                        .active_conversation_id
-                        .and_then(|id_str| AIConversationId::try_from(id_str).ok());
-
                     LeafContents::Terminal(TerminalPaneSnapshot {
                         uuid: terminal_pane.uuid,
                         cwd: terminal_pane.cwd,
                         is_active: terminal_pane.is_active,
-                        is_read_only: false,
                         shell_launch_data,
-                        input_config,
-                        llm_model_override: terminal_pane.llm_model_override,
-                        active_profile_id,
-                        conversation_ids_to_restore,
-                        active_conversation_id,
                     })
-                }
-                NOTEBOOK_PANE_KIND => {
-                    let notebook_pane = schema::notebook_panes::dsl::notebook_panes
-                        .find(node.id)
-                        .select(model::NotebookPane::as_select())
-                        .first(conn)?;
-
-                    let notebook_id = notebook_pane.notebook_id.and_then(|id| {
-                        ClientId::from_hash(&id).map(SyncId::ClientId).or_else(|| {
-                            NotebookId::from_hash(&id).map(|id| SyncId::ServerId(id.into()))
-                        })
-                    });
-
-                    let local_path = notebook_pane.local_path.map(decode_path);
-
-                    // In the database schema, both the `notebook_id` and `local_path` are
-                    // nullable. It's possible for either a file pane or a notebook pane to be open
-                    // to an uneditable notebook. In that case, bias towards cloud notebooks. If
-                    // both are null, it's more likely that the pane was a new, empty cloud
-                    // notebook than an unreadable local file.
-                    LeafContents::Notebook(match local_path {
-                        Some(path) => NotebookPaneSnapshot::LocalFileNotebook { path: Some(path) },
-                        None => NotebookPaneSnapshot::CloudNotebook {
-                            notebook_id,
-                            settings: OpenWarpDriveObjectSettings::default(),
-                        },
-                    })
-                }
-                WORKFLOW_PANE_KIND => {
-                    let workflow_pane = schema::workflow_panes::dsl::workflow_panes
-                        .find(node.id)
-                        .select(model::WorkflowPane::as_select())
-                        .first(conn)?;
-
-                    let workflow_id = workflow_pane.workflow_id.and_then(|id| {
-                        ClientId::from_hash(&id).map(SyncId::ClientId).or_else(|| {
-                            WorkflowId::from_hash(&id).map(|id| SyncId::ServerId(id.into()))
-                        })
-                    });
-
-                    LeafContents::Workflow(WorkflowPaneSnapshot::CloudWorkflow {
-                        workflow_id,
-                        settings: OpenWarpDriveObjectSettings::default(),
-                    })
-                }
-                CODE_PANE_KIND => {
-                    let code_pane = schema::code_panes::dsl::code_panes
-                        .find(node.id)
-                        .select(model::CodePane::as_select())
-                        .first(conn)?;
-
-                    // Read child code_pane_tabs rows ordered by tab_index.
-                    let tab_rows: Vec<model::CodePaneTab> =
-                        schema::code_pane_tabs::dsl::code_pane_tabs
-                            .filter(schema::code_pane_tabs::columns::code_pane_id.eq(code_pane.id))
-                            .order(schema::code_pane_tabs::columns::tab_index.asc())
-                            .select(model::CodePaneTab::as_select())
-                            .load(conn)?;
-
-                    let tabs: Vec<CodePaneTabSnapshot> = tab_rows
-                        .into_iter()
-                        .map(|row| CodePaneTabSnapshot {
-                            path: row.local_path.map(decode_path),
-                        })
-                        .collect();
-                    let active_tab_index = code_pane.active_tab_index as usize;
-
-                    let source = code_pane
-                        .source_data
-                        .as_deref()
-                        .and_then(|data| serde_json::from_str::<CodeSource>(data).ok());
-
-                    LeafContents::Code(CodePaneSnapShot::Local {
-                        tabs,
-                        active_tab_index,
-                        source,
-                    })
-                }
-                ENV_VAR_COLLECTION_PANE_KIND => {
-                    let env_var_collection_pane =
-                        schema::env_var_collection_panes::dsl::env_var_collection_panes
-                            .find(node.id)
-                            .select(model::EnvVarCollectionPane::as_select())
-                            .first(conn)?;
-
-                    let env_var_collection_id = env_var_collection_pane
-                        .env_var_collection_id
-                        .and_then(|id| {
-                            ClientId::from_hash(&id).map(SyncId::ClientId).or_else(|| {
-                                GenericStringObjectId::from_hash(&id)
-                                    .map(|id| SyncId::ServerId(id.into()))
-                            })
-                        });
-
-                    LeafContents::EnvVarCollection(
-                        EnvVarCollectionPaneSnapshot::CloudEnvVarCollection {
-                            env_var_collection_id,
-                        },
-                    )
                 }
                 SETTINGS_PANE_KIND => {
                     let settings_pane = schema::settings_panes::dsl::settings_panes
@@ -1553,61 +868,6 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
                     LeafContents::Settings(SettingsPaneSnapshot::Local {
                         current_page,
                         search_query: None,
-                    })
-                }
-                AI_FACT_PANE_KIND => LeafContents::AIFact(AIFactPaneSnapshot::Personal),
-                MCP_SERVER_PANE_KIND => {
-                    // Legacy MCP server panes are no longer supported.
-                    bail!("Legacy MCP server panes are no longer supported")
-                }
-                CODE_REVIEW_PANE_KIND => {
-                    let code_review_pane = schema::code_review_panes::dsl::code_review_panes
-                        .find(node.id)
-                        .select(model::CodeReviewPane::as_select())
-                        .first(conn)
-                        .ok();
-
-                    match code_review_pane {
-                        Some(pane) => LeafContents::CodeReview(CodeReviewPaneSnapshot::Local {
-                            terminal_uuid: pane.terminal_uuid,
-                            repo_path: PathBuf::from(pane.repo_path),
-                        }),
-                        None => {
-                            // Return empty fields; will be skipped during restoration
-                            LeafContents::CodeReview(CodeReviewPaneSnapshot::Local {
-                                terminal_uuid: Vec::new(),
-                                repo_path: PathBuf::from(""),
-                            })
-                        }
-                    }
-                }
-                GET_STARTED_PANE_KIND => LeafContents::GetStarted,
-                AI_DOCUMENT_PANE_KIND => {
-                    let ai_document_pane = schema::ai_document_panes::dsl::ai_document_panes
-                        .find(node.id)
-                        .select(model::AIDocumentPane::as_select())
-                        .first(conn)?;
-
-                    LeafContents::AIDocument(crate::app_state::AIDocumentPaneSnapshot::Local {
-                        document_id: ai_document_pane.document_id,
-                        version: ai_document_pane.version,
-                        content: ai_document_pane.content,
-                        title: ai_document_pane.title,
-                    })
-                }
-                AMBIENT_AGENT_PANE_KIND => {
-                    let pane = schema::ambient_agent_panes::dsl::ambient_agent_panes
-                        .find(node.id)
-                        .select(model::AmbientAgentPane::as_select())
-                        .first(conn)?;
-
-                    let task_id = pane
-                        .task_id
-                        .and_then(|id_str| id_str.parse::<AmbientAgentTaskId>().ok());
-
-                    LeafContents::AmbientAgent(AmbientAgentPaneSnapshot {
-                        uuid: pane.uuid,
-                        task_id,
                     })
                 }
                 other => bail!("Unrecognized pane kind: {other}"),
@@ -1631,53 +891,28 @@ fn read_node(conn: &mut SqliteConnection, node: model::PaneNode) -> Result<PaneN
 
             let mut children = Vec::new();
             for child_node in child_nodes {
-                children.push((
-                    PaneFlex(child_node.flex.unwrap_or(1.)),
-                    read_node(conn, child_node)?,
-                ));
+                let flex = PaneFlex(child_node.flex.unwrap_or(1.));
+                children.push((flex, read_node(conn, child_node)?));
             }
 
             let direction = match pane_branch.horizontal {
                 true => SplitDirection::Horizontal,
                 false => SplitDirection::Vertical,
             };
-            Ok(PaneNodeSnapshot::Branch(BranchSnapshot {
-                direction,
-                children,
-            }))
+            Ok(match children.len() {
+                0 => bail!("Split pane {} has no children", node.id),
+                1 => children.remove(0).1,
+                _ => PaneNodeSnapshot::Branch(BranchSnapshot {
+                    direction,
+                    children,
+                }),
+            })
         }
     }
 }
 
-/// This is not in a transaction. The interface for a transaction is a bit awkward,
-/// and makes it invalid to write the logic recursively. It's ok it's not in a
-/// transaction because we should be the only connection using the database.
-///
-/// One notable exception is the case where there may be two warp apps running
-/// in the same bundle. In this case, we may read some garbage, but all that will
-/// happen is the user won't have session restoration.
-///
-/// In the future, the awkwardness of the transaction interface is resolved in diesel 2.0.0.
-fn read_sqlite_data(
-    conn: &mut SqliteConnection,
-    current_user_id: Option<UserUid>,
-    data_scope: PersistedDataScope,
-) -> Result<PersistedData, Error> {
-    match (data_scope, current_user_id) {
-        (PersistedDataScope::TerminalOnly, _) => {}
-        (
-            PersistedDataScope::Full
-            | PersistedDataScope::TuiFrontend
-            | PersistedDataScope::CodebaseIndicesOnly,
-            _,
-        ) => {
-            return Err(Error::QueryBuilderError(Box::new(
-                crate::server::CloudServicesUnavailable,
-            )));
-        }
-    }
-
-    let app_state = if data_scope.session_restoration() {
+fn read_sqlite_data(conn: &mut SqliteConnection) -> Result<PersistedData, Error> {
+    conn.transaction(|conn| {
         use schema::windows::dsl::*;
 
         let active_window_id = schema::app::dsl::app
@@ -1685,7 +920,7 @@ fn read_sqlite_data(
             .first::<Option<i32>>(conn)
             .optional()?
             .flatten();
-        let db_windows = windows.load::<Window>(conn)?;
+        let db_windows = windows.select(Window::as_select()).load::<Window>(conn)?;
 
         let mut active_window_index: Option<usize> = None;
 
@@ -1694,14 +929,6 @@ fn read_sqlite_data(
             .load::<Tab>(conn)?
             .grouped_by(&db_windows);
 
-        let db_panels = schema::panels::dsl::panels
-            .load::<model::Panel>(conn)?
-            .into_iter()
-            .map(|p| (p.tab_id, p))
-            .collect::<HashMap<_, _>>();
-
-        // Load tab groups grouped per window so we can resolve `tabs.tab_group_id`
-        // through a per-window row-id lookup.
         let db_tab_groups = TabGroup::belonging_to(&db_windows)
             .order_by(schema::tab_groups::columns::id.asc())
             .load::<TabGroup>(conn)?
@@ -1734,9 +961,12 @@ fn read_sqlite_data(
                             pinned: group.pinned,
                         });
                     }
+                    let original_tab_index = usize::try_from(window.active_tab_index).unwrap_or(0);
+                    let mut tab_index = 0;
                     let saved_tabs: Vec<_> = tabs_for_window
                         .into_iter()
-                        .filter_map(|tab| {
+                        .enumerate()
+                        .filter_map(|(idx, tab)| {
                             let root = match read_root_node(conn, tab.id) {
                                 Ok(root) => root,
                                 Err(err) => {
@@ -1748,16 +978,9 @@ fn read_sqlite_data(
                                     return None;
                                 }
                             };
-                            let panel = db_panels.get(&tab.id);
-
-                            let left_panel = panel
-                                .and_then(|p| p.left_panel.as_ref())
-                                .and_then(|s| serde_json::from_str::<LeftPanelSnapshot>(s).ok());
-
-                            let right_panel = panel
-                                .and_then(|p| p.right_panel.as_ref())
-                                .and_then(|s| serde_json::from_str::<RightPanelSnapshot>(s).ok());
-
+                            if idx < original_tab_index {
+                                tab_index += 1;
+                            }
                             let group_id = tab
                                 .tab_group_id
                                 .and_then(|row_id| tab_group_id_by_row_id.get(&row_id).copied());
@@ -1779,8 +1002,7 @@ fn read_sqlite_data(
                                         )
                                     })
                                     .unwrap_or_default(),
-                                left_panel,
-                                right_panel,
+
                                 group_id,
                                 pinned: tab.pinned,
                             })
@@ -1794,15 +1016,14 @@ fn read_sqlite_data(
                         active_window_index = Some(idx);
                     }
 
-                    // Default active tab index to 0 if we overflow when converting.
-                    let tab_index: usize = window.active_tab_index.try_into().unwrap_or(0);
+                    let tab_index = tab_index.min(saved_tabs.len().saturating_sub(1));
 
                     let fullscreen_state_val =
                         FullscreenState::from_i32(window.fullscreen_state).unwrap_or_default();
 
                     // The origin and size of the bound should be all null or all non-null.
                     // Reject bounds smaller than the platform minimum window size so users
-                    // with an already-corrupted warp.sqlite (see GH#10083) restore to
+                    // with already-corrupted window bounds (see GH#10083) restore to
                     // default geometry instead of a sliver.
                     let bounds = match (
                         window.window_width,
@@ -1834,88 +1055,41 @@ fn read_sqlite_data(
                         _ => None,
                     };
 
-                    let left_panel_width: Option<f32> =
-                        saved_tabs
-                            .get(tab_index)
-                            .and_then(|tab| match tab.left_panel.as_ref() {
-                                Some(LeftPanelSnapshot { width, .. }) => Some(*width as f32),
-                                _ => None,
-                            });
-
-                    let right_panel_width: Option<f32> =
-                        saved_tabs
-                            .get(tab_index)
-                            .and_then(|tab| match tab.right_panel.as_ref() {
-                                Some(RightPanelSnapshot { width, .. }) => Some(*width as f32),
-                                _ => None,
-                            });
-
-                    let window_left_panel_open = window.left_panel_open.unwrap_or_else(|| {
-                        saved_tabs
-                            .get(tab_index)
-                            .and_then(|tab| tab.left_panel.as_ref())
-                            .is_some()
-                    });
-
                     WindowSnapshot {
                         tabs: saved_tabs,
                         active_tab_index: tab_index,
-                        team_uid: window.team_uid.and_then(|persisted_team_uid| {
-                            ServerId::try_from(persisted_team_uid).ok()
-                        }),
                         quake_mode: window.quake_mode,
                         bounds,
                         universal_search_width: window.universal_search_width,
-                        warp_ai_width: window.warp_ai_width,
-                        voltron_width: window.voltron_width,
-                        warp_drive_index_width: window.warp_drive_index_width,
-                        left_panel_open: window_left_panel_open,
-                        vertical_tabs_panel_open: window.vertical_tabs_panel_open.unwrap_or(false),
+
+                        vertical_tabs_panel_open: window.vertical_tabs_panel_open,
                         fullscreen_state: fullscreen_state_val,
-                        left_panel_width,
-                        right_panel_width,
-                        agent_management_filters: window
-                            .agent_management_filters
-                            .and_then(|s| serde_json::from_str(&s).ok()),
+
                         tab_groups: tab_groups_snapshots,
                     }
                 },
             )
             .collect();
 
-        let restored_blocks = get_all_restored_blocks(conn)?;
-
-        let running_mcp_servers = Vec::new();
-
-        Some(AppState {
+        let block_lists = Arc::new(get_all_restored_blocks(conn)?);
+        let app_state = AppState {
             windows: saved_windows,
             active_window_index,
-            block_lists: Arc::new(restored_blocks),
-            running_mcp_servers,
-        })
-    } else {
-        None
-    };
-
-    if matches!(data_scope, PersistedDataScope::TerminalOnly) {
+            block_lists,
+        };
         let command_history = schema::commands::dsl::commands
             .order(schema::commands::columns::id.desc())
             .load_iter::<model::Command, DefaultLoadingMode>(conn)?
             .filter_map(Result::ok)
             .map(PersistedCommand::from)
             .collect();
-        return Ok(PersistedData {
+        Ok(PersistedData {
             app_state,
             command_history,
             projects: get_all_projects(conn)?,
             ignored_suggestions: get_all_ignored_suggestions(conn)?,
-            ..Default::default()
-        });
-    }
-
-    Err(Error::QueryBuilderError(Box::new(
-        crate::server::CloudServicesUnavailable,
-    )))
+        })
+    })
 }
 
 impl From<StartedCommandMetadata> for model::NewCommand {
@@ -1941,11 +1115,6 @@ impl From<StartedCommandMetadata> for model::NewCommand {
                 id.try_into().ok()
             }),
             git_branch: metadata.git_branch,
-            cloud_workflow_id: metadata
-                .cloud_workflow_id
-                .map(|id| id.sqlite_uid_hash(ObjectIdType::Workflow)),
-            workflow_command: metadata.workflow_command,
-            is_agent_executed: Some(metadata.is_agent_executed),
         }
     }
 }

@@ -14,7 +14,7 @@ use crate::terminal::writeable_pty::pty_controller::EventLoopSender;
 use crate::terminal::writeable_pty::{
     PtyController, PtyControllerEvent, PtyIntent, PtyIntentEvent, TerminalSurface,
 };
-use crate::terminal::{ModelEventDispatcher, TerminalModel, TerminalView, view};
+use crate::terminal::{ModelEventDispatcher, TerminalModel};
 
 /// Wires up bi-directional communication between the PtyController and a terminal surface.
 /// Note that this interaction can't live in the surface itself because the surface must be
@@ -55,11 +55,6 @@ pub fn wire_up_pty_controller_with_surface<T: EventLoopSender, S: TerminalSurfac
                     controller.write_end_of_transmission_char(ctx);
                 });
             }
-            PtyIntent::Interrupt => {
-                controller.update(ctx, |controller, ctx| {
-                    controller.write_interrupt(ctx);
-                });
-            }
             PtyIntent::ShutdownPty => {
                 controller.update(ctx, |controller, ctx| {
                     controller.shutdown_pty(ctx);
@@ -69,11 +64,6 @@ pub fn wire_up_pty_controller_with_surface<T: EventLoopSender, S: TerminalSurfac
                 controller.update(ctx, |controller, ctx| {
                     // TODO: the underlying bytes should be wrapped in an Arc and copied out only when they need to be written to the PTY.
                     controller.write_bytes(bytes, ctx);
-                });
-            }
-            PtyIntent::WriteAgentInput { bytes, mode } => {
-                controller.update(ctx, |controller, ctx| {
-                    controller.write_agent_bytes(bytes, &mode, ctx);
                 });
             }
             PtyIntent::Resize(size_update) => {
@@ -92,17 +82,11 @@ pub fn wire_up_pty_controller_with_surface<T: EventLoopSender, S: TerminalSurfac
                 };
 
                 let outcome = controller.update(ctx, |controller, ctx| {
-                    controller.write_command(&event.command, shell_type, event.source.clone(), ctx)
+                    controller.write_command(&event.command, shell_type, ctx)
                 });
                 if !outcome.is_accepted() {
                     return;
                 }
-                model_clone
-                    .lock()
-                    .block_list_mut()
-                    .active_block_mut()
-                    .set_cloud_workflow_state(event.workflow_id);
-
                 if event.should_add_command_to_history {
                     update_command_history(
                         &event,
@@ -137,42 +121,6 @@ pub fn wire_up_pty_controller_with_surface<T: EventLoopSender, S: TerminalSurfac
     });
 }
 
-/// Wires up bi-directional communication between the RemoteServerController and the TerminalView.
-/// This handles the flow to render the remote server block and forward the user's choice to the controller.
-///
-/// Note that this interaction can't live in the TerminalView because the view must be manager-agnostic.
-///
-/// NOTE: we cannot simply use the strong references (the handle arguments to this wire_up fn)
-/// in the subscription callbacks because that will create a reference cycle. Instead,
-/// we should use weak handles and upgrade them lazily.
-pub fn wire_up_remote_server_controller_with_view<T: EventLoopSender>(
-    remote_server_controller: &ModelHandle<
-        super::remote_server_controller::RemoteServerController<T>,
-    >,
-    terminal_view: &ViewHandle<TerminalView>,
-    ctx: &mut AppContext,
-) {
-    let controller_weak = remote_server_controller.downgrade();
-    ctx.subscribe_to_view(terminal_view, move |_view, event, ctx| {
-        let Some(controller) = controller_weak.upgrade(ctx) else {
-            return;
-        };
-        match event {
-            view::Event::RemoteServerInstallRequested { session_id } => {
-                controller.update(ctx, |ctrl, ctx| {
-                    ctrl.handle_ssh_remote_server_install(*session_id, ctx);
-                });
-            }
-            view::Event::RemoteServerSkipRequested { session_id } => {
-                controller.update(ctx, |ctrl, ctx| {
-                    ctrl.handle_ssh_remote_server_skip(*session_id, ctx);
-                });
-            }
-            _ => {}
-        }
-    });
-}
-
 /// Creates a PtyController to broker writes to the PTY and registers it as a model.
 pub fn init_pty_controller_model<Sender: EventLoopSender>(
     event_loop_tx: Sender,
@@ -193,22 +141,6 @@ pub fn init_pty_controller_model<Sender: EventLoopSender>(
             sessions,
             executor_command_rx,
             model,
-            ctx,
-        )
-    })
-}
-
-/// Creates a [`RemoteServerController`] that orchestrates the SSH init flow.
-pub fn init_remote_server_controller<Sender: EventLoopSender>(
-    pty_controller: &ModelHandle<PtyController<Sender>>,
-    model_events: &ModelHandle<ModelEventDispatcher>,
-    ctx: &mut AppContext,
-) -> ModelHandle<super::remote_server_controller::RemoteServerController<Sender>> {
-    let pty_weak = pty_controller.downgrade();
-    ctx.add_model(|ctx| {
-        super::remote_server_controller::RemoteServerController::new(
-            pty_weak,
-            model_events.clone(),
             ctx,
         )
     })

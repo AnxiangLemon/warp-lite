@@ -6,16 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use instant::Instant;
-pub use remote_server::setup::RemoteServerSetupState;
 
 use super::history::HistoryEntry;
-use super::model::ansi::FinishUpdateValue;
 use super::model::block::BlockId;
 use super::model::lifecycle::LifecycleRecoveryRecord;
 use super::model::session::{SessionId, SessionInfo};
 use super::model::terminal_model::{BlockIndex, ExitReason};
-use crate::server::ids::SyncId;
-use crate::server::telemetry::ImageProtocol;
 use crate::terminal::ClipboardType;
 use crate::terminal::model::block::{BlockMetadata, SerializedBlock};
 use crate::terminal::model::completions::ShellCompletion;
@@ -82,8 +78,6 @@ pub enum Event {
     SSHControlMasterError,
     TerminalModeSwapped(TerminalMode),
     ExecutedInBandCommand(ExecutedExecutorCommandEvent),
-    /// See comment above [crate::terminal::ModelEvent::DetectedEndOfSshLogin].
-    DetectedEndOfSshLogin(SshLoginStatus),
     InitSubshell(InitSubshellEvent),
     /// Emitted when the user's RC file has been executed in a subshell.
     SourcedRcFileInSubshell(SourcedRcFileInSubshellEvent),
@@ -100,13 +94,6 @@ pub enum Event {
     /// the running program. The shell stores these characters, inserts them into its internal line
     /// buffer, and re-echoes them after Precmd.
     Typeahead,
-    /// Emitted when the agent is tagged in or out of the active block.
-    /// Users "Tag an agent in" when they ask the agent to take over a long running command
-    /// that was started outside of a conversation (and they tag the agent out when they take control back).
-    AgentTaggedInChanged {
-        block_id: BlockId,
-        is_tagged_in: bool,
-    },
     Handler(HandlerEvent),
     /// Carries non-UGC lifecycle diagnostics to the model dispatcher for telemetry.
     LifecycleRecovery(LifecycleRecoveryRecord),
@@ -125,16 +112,12 @@ pub enum Event {
         session_id: SessionId,
         error: String,
     },
-    /// Emitted when the assisted auto-update has completed and we're ready to
-    /// relaunch the app.
-    FinishUpdate(FinishUpdateValue),
     TextSelectionChanged,
     ShellSpawned(ShellType),
     SendCompletionsPrompt,
     ImageReceived {
         image_id: u32,
         image_data: Vec<u8>,
-        image_protocol: ImageProtocol,
     },
     BootstrapPrecmdDone,
     /// A pluggable notification triggered via OSC 9 or OSC 777 escape sequences.
@@ -165,14 +148,6 @@ pub struct SourcedRcFileInSubshellEvent {
 pub enum TerminalMode {
     AltScreen,
     BlockList,
-}
-
-#[derive(Clone, Debug)]
-pub enum SshLoginStatus {
-    /// We have some evidence login is complete but should check again.
-    RecheckBeforeWarpifying,
-    /// We have high confidence login is complete.
-    ReadyToWarpify,
 }
 
 #[derive(Clone, Debug)]
@@ -207,12 +182,6 @@ pub struct AfterBlockCompletedEvent {
     pub command_finished_to_precmd_delay: Option<Duration>,
     pub block_type: BlockType,
     pub num_secrets_obfuscated: usize,
-
-    /// If the completed block was a workflow, this is its id.
-    pub cloud_workflow_id: Option<SyncId>,
-
-    /// If the completed block had an env var object associated.
-    pub cloud_env_var_collection_id: Option<SyncId>,
 }
 
 #[derive(Clone, Debug)]
@@ -302,7 +271,6 @@ pub struct UserBlockCompleted {
     pub output_truncated_with_obfuscated_secrets: String,
 
     /// `true` if the block was run as a requested command or was part of a CLI subagent interaction.
-    pub was_part_of_agent_interaction: bool,
 
     /// Time that we started the command grid (i.e. immediately after the user
     /// hit enter).
@@ -427,9 +395,6 @@ impl Debug for Event {
             Event::SSH(remote_shell) => write!(f, "SSH(remote shell: {remote_shell}"),
             Event::SSHControlMasterError => write!(f, "SSH ControlMaster error"),
             Event::TerminalModeSwapped(_) => write!(f, "Terminal mode swapped"),
-            Event::DetectedEndOfSshLogin(check_type) => {
-                write!(f, "DetectedEndOfSshLogin: {check_type:?}")
-            }
             Event::ExecutedInBandCommand(event) => write!(
                 f,
                 "Executed in-band command with ID {} and exit code {}",
@@ -444,15 +409,6 @@ impl Debug for Event {
             Event::PromptUpdated => write!(f, "PromptUpdated"),
             Event::HonorPS1OutOfSync => write!(f, "HonorPS1OutOfSync"),
             Event::Typeahead => write!(f, "Typeahead"),
-            Event::AgentTaggedInChanged {
-                block_id,
-                is_tagged_in,
-            } => {
-                write!(
-                    f,
-                    "AgentTaggedInChanged(block_id: {block_id:?}, is_tagged_in: {is_tagged_in})"
-                )
-            }
             Event::Handler(handler_event) => write!(f, "Handler({handler_event:?}))"),
             Event::LifecycleRecovery(record) => write!(f, "LifecycleRecovery({record:?})"),
             Event::RemoteServerReady { session_id } => {
@@ -464,7 +420,6 @@ impl Debug for Event {
                     "RemoteServerFailed(session: {session_id:?}, error: {error})"
                 )
             }
-            Event::FinishUpdate(data) => write!(f, "FinishUpdate({})", data.update_id),
             Event::TextSelectionChanged => write!(f, "TextSelectionChanged"),
             Event::ShellSpawned(shell_type) => write!(f, "ShellSpawned({shell_type:?})"),
             Event::SendCompletionsPrompt => write!(f, "SendCompletionsPrompt"),

@@ -125,7 +125,7 @@ fn test_fingerprint_skips_contextual_chip_recompute_when_context_is_unchanged() 
                 .expect("expected working directory state");
             assert_eq!(state.update_status, ChipUpdateStatus::Cached);
             assert!(matches!(
-                state.last_computed_value.as_ref().and_then(|v| v.as_text()),
+                state.last_computed_value.as_ref().map(|v| v.as_text()),
                 Some("/tmp/project")
             ));
         });

@@ -169,7 +169,7 @@ struct FontFileStreamPtr(*mut IDWriteFontFileStream);
 
 unsafe impl Send for FontFileStreamPtr {}
 
-static mut FONT_FILE_KEY: atomic::AtomicUsize = AtomicUsize::new(0);
+static FONT_FILE_KEY: atomic::AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone)]
 struct FontFileLoaderWrapper(ComPtr<IDWriteFontFileLoader>);

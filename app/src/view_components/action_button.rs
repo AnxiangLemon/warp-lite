@@ -11,8 +11,8 @@ use warp_core::ui::theme::{AnsiColorIdentifier, Fill};
 use warpui::elements::{
     Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DEFAULT_UI_LINE_HEIGHT_RATIO, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
-    MouseStateHandle, OffsetPositioning, Padding, ParentAnchor, ParentElement as _,
-    ParentOffsetBounds, Radius, Stack, Text,
+    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _, ParentOffsetBounds,
+    Radius, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::keymap::Keystroke;
@@ -61,7 +61,6 @@ pub struct ActionButton {
     width: Option<f32>,
     /// Optional custom height that overrides the default height from ButtonSize.
     custom_height: Option<f32>,
-    callout: Option<Callout>,
     theme: Arc<dyn ActionButtonTheme>,
 
     /// If `true`, this button triggers a dropdown menu, so we add a chevron icon to the right.
@@ -152,12 +151,6 @@ pub enum TooltipAlignment {
     Right,
 }
 
-/// A special callout that may be attached to buttons, usually for announcing new features.
-pub enum Callout {
-    /// This button is for a beta feature.
-    Beta,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdjoinedSide {
     Left,
@@ -234,7 +227,6 @@ impl ActionButton {
             click_handler: None,
             cached_keystroke: None,
             mouse_state_handle: Default::default(),
-            callout: None,
             tooltip_positioning_provider: None,
             tooltip_alignment: TooltipAlignment::default(),
             disabled_theme: None,
@@ -327,12 +319,6 @@ impl ActionButton {
     pub fn set_has_menu(&mut self, has_menu: bool, ctx: &mut ViewContext<Self>) {
         self.has_menu = has_menu;
         ctx.notify();
-    }
-
-    #[allow(dead_code)]
-    pub fn with_callout(mut self, callout: Callout) -> Self {
-        self.callout = Some(callout);
-        self
     }
 
     pub fn on_click<F>(mut self, handler: F) -> Self
@@ -481,11 +467,6 @@ impl ActionButton {
         ctx.notify();
     }
 
-    pub fn set_callout(&mut self, callout: Option<Callout>, ctx: &mut ViewContext<Self>) {
-        self.callout = callout;
-        ctx.notify();
-    }
-
     /// Set up a new keybinding associated with this button. The caller is responsible for resetting
     /// any previous keybinding state.
     fn setup_keybinding(&mut self, source: KeystrokeSource, ctx: &mut ViewContext<Self>) {
@@ -515,40 +496,6 @@ impl ActionButton {
     /// Returns true if the button only displays an icon (no label, no keybinding).
     fn is_icon_only(&self) -> bool {
         self.icon.is_some() && self.label.is_empty() && self.cached_keystroke.is_none()
-    }
-
-    fn maybe_render_callout(
-        &self,
-        has_preceding_element: bool,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Option<Box<dyn Element>> {
-        match self.callout.as_ref()? {
-            Callout::Beta => {
-                // The beta callout should overall be the same height as an icon, so we set the font size accordingly.
-                let padding = self.size.callout_padding();
-                let overall_height = self.size.icon_size(appearance, app);
-
-                Some(
-                    Container::new(
-                        Text::new_inline(
-                            "Beta",
-                            appearance.ui_font_family(),
-                            overall_height - padding.top() - padding.bottom(),
-                        )
-                        .with_color(appearance.theme().background().into_solid())
-                        .finish(),
-                    )
-                    .with_padding(padding)
-                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(3.)))
-                    .with_background_color(
-                        appearance.theme().terminal_colors().bright.magenta.into(),
-                    )
-                    .with_margin_left(if has_preceding_element { 4. } else { 0. })
-                    .finish(),
-                )
-            }
-        }
     }
 
     fn maybe_render_tooltip(&self, appearance: &Appearance, app: &AppContext, stack: &mut Stack) {
@@ -813,12 +760,6 @@ impl View for ActionButton {
                 has_preceding_element = true;
             }
 
-            if let Some(callout) = self.maybe_render_callout(has_preceding_element, appearance, app)
-            {
-                row.add_child(callout);
-                has_preceding_element = true;
-            }
-
             // Render keybinding after label (default position) if not already rendered before
             if !self.keybinding_before_label && render_keybinding(&mut row, has_preceding_element) {
                 has_preceding_element = true;
@@ -1016,50 +957,6 @@ impl ActionButtonTheme for DangerPrimaryTheme {
     }
 }
 
-/// "DangerSecondary" buttons have no fill and a colorful border.
-///
-/// [Figma spec](https://www.figma.com/design/chk9pwt35jTJhf9KnHmZyE/Components?node-id=3628-14344&t=c27DwGHWevMlisVN-0)
-pub struct DangerSecondaryTheme;
-
-impl ActionButtonTheme for DangerSecondaryTheme {
-    fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
-        if hovered {
-            Some(
-                appearance
-                    .theme()
-                    .ansi_overlay_2(
-                        AnsiColorIdentifier::Red
-                            .to_ansi_color(&appearance.theme().terminal_colors().normal),
-                    )
-                    .into(),
-            )
-        } else {
-            None
-        }
-    }
-
-    fn text_color(
-        &self,
-        _hovered: bool,
-        _background: Option<Fill>,
-        appearance: &Appearance,
-    ) -> ColorU {
-        appearance.theme().ansi_fg_red()
-    }
-
-    fn border(&self, appearance: &Appearance) -> Option<ColorU> {
-        Some(appearance.theme().ansi_fg_red())
-    }
-
-    fn keyboard_shortcut_border(
-        &self,
-        _text_color: ColorU,
-        appearance: &Appearance,
-    ) -> Option<ColorU> {
-        Some(appearance.theme().ansi_fg_red())
-    }
-}
-
 /// "Disabled" buttons have a disabled fill and text color.
 ///
 /// [Figma spec](https://www.figma.com/design/chk9pwt35jTJhf9KnHmZyE/Components?node-id=3628-14344&t=c27DwGHWevMlisVN-0)
@@ -1108,60 +1005,6 @@ impl ActionButtonTheme for NakedTheme {
     }
 }
 
-/// Like [`NakedTheme`] but uses `sub_text_color` instead of `foreground` for
-/// text and icon color, matching the muted style of pane header buttons.
-pub struct PaneHeaderTheme;
-
-impl ActionButtonTheme for PaneHeaderTheme {
-    fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
-        NakedTheme.background(hovered, appearance)
-    }
-
-    fn text_color(
-        &self,
-        _hovered: bool,
-        _background: Option<Fill>,
-        appearance: &Appearance,
-    ) -> ColorU {
-        appearance
-            .theme()
-            .sub_text_color(appearance.theme().background())
-            .into_solid()
-    }
-}
-
-/// The "Danger Naked" button variant.
-///
-/// [Figma Spec](https://www.figma.com/design/chk9pwt35jTJhf9KnHmZyE/Components?node-id=3628-14344&t=MQvgxvZWjcapwzkK-11).
-pub struct DangerNakedTheme;
-
-impl ActionButtonTheme for DangerNakedTheme {
-    fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
-        if hovered {
-            Some(
-                appearance
-                    .theme()
-                    .ansi_overlay_1(
-                        AnsiColorIdentifier::Red
-                            .to_ansi_color(&appearance.theme().terminal_colors().normal),
-                    )
-                    .into(),
-            )
-        } else {
-            None
-        }
-    }
-
-    fn text_color(
-        &self,
-        _hovered: bool,
-        _background: Option<Fill>,
-        appearance: &Appearance,
-    ) -> ColorU {
-        appearance.theme().ansi_fg_red()
-    }
-}
-
 /// "Secondary" buttons have no fill and a border.
 ///
 /// [Figma spec](https://www.figma.com/design/chk9pwt35jTJhf9KnHmZyE/Components?node-id=3628-14344&t=L1sS5Nxu1zzpWPYp-0)
@@ -1191,33 +1034,6 @@ impl ActionButtonTheme for SecondaryTheme {
 
     fn keyboard_shortcut_background(&self, appearance: &Appearance) -> Option<ColorU> {
         Some(internal_colors::neutral_3(appearance.theme()))
-    }
-}
-
-/// Custom disabled theme for SecondaryTheme that preserves border.
-/// This avoids unwanted width changes when toggling between enabled/disabled states.
-pub struct DisabledSecondaryTheme;
-
-impl ActionButtonTheme for DisabledSecondaryTheme {
-    fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
-        DisabledTheme.background(hovered, appearance)
-    }
-
-    fn text_color(
-        &self,
-        hovered: bool,
-        background: Option<Fill>,
-        appearance: &Appearance,
-    ) -> ColorU {
-        DisabledTheme.text_color(hovered, background, appearance)
-    }
-
-    fn border(&self, appearance: &Appearance) -> Option<ColorU> {
-        Some(internal_colors::neutral_4(appearance.theme()))
-    }
-
-    fn keyboard_shortcut_background(&self, appearance: &Appearance) -> Option<ColorU> {
-        DisabledTheme.keyboard_shortcut_background(appearance)
     }
 }
 
@@ -1258,55 +1074,6 @@ impl ActionButtonTheme for PrimaryTheme {
         _appearance: &Appearance,
     ) -> Option<ColorU> {
         Some(coloru_with_opacity(text_color, 60))
-    }
-}
-
-/// Variant of PrimaryTheme that "solidifies" horizontal gradient accents by
-/// using the right side color of the gradient. This is useful for adjoined
-/// menu buttons that should visually match the gradient's right edge.
-pub struct PrimaryRightBiasedTheme;
-
-impl ActionButtonTheme for PrimaryRightBiasedTheme {
-    fn background(&self, hovered: bool, appearance: &Appearance) -> Option<Fill> {
-        let accent = appearance.theme().accent();
-        match accent {
-            Fill::HorizontalGradient(_) => {
-                if hovered {
-                    let hover_fill = internal_colors::accent_overlay_4(appearance.theme());
-                    Some(Fill::Solid(hover_fill.into_solid_bias_right_color()))
-                } else {
-                    Some(Fill::Solid(accent.into_solid_bias_right_color()))
-                }
-            }
-            _ => {
-                if hovered {
-                    Some(internal_colors::accent_overlay_4(appearance.theme()))
-                } else {
-                    Some(accent)
-                }
-            }
-        }
-    }
-
-    fn text_color(
-        &self,
-        hovered: bool,
-        background: Option<Fill>,
-        appearance: &Appearance,
-    ) -> ColorU {
-        PrimaryTheme.text_color(hovered, background, appearance)
-    }
-
-    fn adjoined_side_border(&self, appearance: &Appearance) -> Option<ColorU> {
-        PrimaryTheme.adjoined_side_border(appearance)
-    }
-
-    fn keyboard_shortcut_border(
-        &self,
-        text_color: ColorU,
-        appearance: &Appearance,
-    ) -> Option<ColorU> {
-        PrimaryTheme.keyboard_shortcut_border(text_color, appearance)
     }
 }
 
@@ -1515,21 +1282,6 @@ impl ButtonSize {
             ButtonSize::InputPrompt => -8.,
             ButtonSize::UDIButton => -8.,
             ButtonSize::UDIPromptChip | ButtonSize::AgentInputButton => -8.,
-        }
-    }
-
-    /// Padding on callout items.
-    fn callout_padding(&self) -> Padding {
-        match self {
-            ButtonSize::Default => Padding::uniform(2.),
-            ButtonSize::Small => Padding::uniform(2.),
-            ButtonSize::XSmall => Padding::uniform(2.),
-            ButtonSize::InlineActionHeader => Padding::uniform(2.),
-            ButtonSize::InputPrompt => Padding::default().with_vertical(1.).with_horizontal(2.),
-            ButtonSize::UDIButton => Padding::default().with_vertical(1.).with_horizontal(2.),
-            ButtonSize::UDIPromptChip | ButtonSize::AgentInputButton => {
-                Padding::default().with_vertical(1.).with_horizontal(2.)
-            }
         }
     }
 }

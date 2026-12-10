@@ -27,8 +27,6 @@ use crate::pane_group::pane::ActionOrigin;
 use crate::pane_group::{Direction, SplitPaneState, TabBarHoverIndex};
 use crate::settings::{PaneSettings, PaneSettingsChangedEvent};
 
-const HAS_SHARED_OBJECT_CONTEXT_KEY: &str = "PaneView_HasSharedObject";
-
 /// Max width applied to the pane header while the pane renders as a floating drag preview.
 /// During a pane drag the pane is laid out with unbounded constraints; `MainAxisSize::Min`
 /// avoids the infinite *vertical*-constraint panic, but the header's *width* would still be
@@ -233,15 +231,6 @@ impl<P: BackingView> PaneView<P> {
                 });
                 ctx.notify();
             }
-            PaneConfigurationEvent::ShareableObjectChanged(object) => {
-                let _ = (&object,);
-            }
-            PaneConfigurationEvent::ToggleSharingDialog(source) => {
-                let _ = (&source,);
-            }
-            PaneConfigurationEvent::OpenSharingQrCode(source) => {
-                let _ = (&source,);
-            }
             _ => {}
         }
     }
@@ -419,14 +408,6 @@ impl<P: BackingView> View for PaneView<P> {
             &self.pane_id.position_id(),
         )
         .finish()
-    }
-
-    fn keymap_context(&self, ctx: &AppContext) -> warpui::keymap::Context {
-        let mut keymap_context = Self::default_keymap_context();
-        if self.header.as_ref(ctx).is_sharing_dialog_enabled(ctx) {
-            keymap_context.set.insert(HAS_SHARED_OBJECT_CONTEXT_KEY);
-        }
-        keymap_context
     }
 
     fn child_view_ids(&self, app: &AppContext) -> Vec<EntityId> {

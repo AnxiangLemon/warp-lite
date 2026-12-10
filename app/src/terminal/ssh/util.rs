@@ -28,55 +28,6 @@ pub fn convert_script_to_one_line(script: &str) -> String {
     script
 }
 
-pub enum SshLoginState {
-    LastLogin,
-    NonSshOutput,
-    Authenticating,
-    PromptDetected,
-}
-
-/// Reads the contents of the output grid to determine SSH login state. Returns [SshLoginState::LastLogin] if
-/// "Last login:" is detected in the output. Returns [SshLoginState::NonSshOutput] if certain keywords
-/// known to be a part of ssh login prompts are found in the current last line of command output. The
-/// "password" and "Password" are for password authentication. "passphrase" is intended to cover authentication
-/// by public key. And "yes/no" relates to trust-on-first-use prompts for host-based authentication.
-pub fn check_ssh_login_state(block_output: &str) -> SshLoginState {
-    lazy_static! {
-        // Common final prompt characters followed by a space.
-        static ref PROMPT_REGEX: Regex = Regex::new(r"[$#%>❯│⟫»▶λ→] $").expect("invalid regex");
-    };
-
-    let mut last_line = None;
-
-    for line in block_output.lines() {
-        if line.starts_with("Last login:") {
-            return SshLoginState::LastLogin;
-        }
-        // With an iterator, there's no way to know if it's the last element so
-        // we overwrite last_line at each iteration.
-        last_line = Some(line);
-    }
-
-    last_line.map_or(SshLoginState::Authenticating, |line| {
-        if line.contains("password")
-            || line.contains("Password")
-            || line.contains("passphrase")
-            || line.contains("yes/no")
-            || line.contains("Please type")
-            || line.contains("'yes'")
-            || line.contains("Confirm user presence")
-            || line.starts_with("Enter ")
-            || line.starts_with("Allow ")
-        {
-            SshLoginState::Authenticating
-        } else if PROMPT_REGEX.is_match(line) {
-            SshLoginState::PromptDetected
-        } else {
-            SshLoginState::NonSshOutput
-        }
-    })
-}
-
 /// Represents the parsed components of an interactive SSH command.
 /// For some [`SshWarpifyCommand`]s, we do not support parsing
 /// a host or port In these cases, we can still parse to a valid

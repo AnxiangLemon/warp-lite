@@ -1,4 +1,3 @@
-use settings::Setting as _;
 use warp_core::ui::theme::Fill;
 use warpui::elements::{Align, Container, Empty, Flex, MouseStateHandle, ParentElement, Text};
 use warpui::fonts::Weight;
@@ -7,14 +6,9 @@ use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback};
 use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::ui_components::text::Span;
-use warpui::{
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
-use crate::lite_i18n::choose;
-use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedEvent};
 use crate::ui_components::dialog::{Dialog, dialog_styles};
 
 pub(super) fn init(app: &mut AppContext) {
@@ -29,14 +23,11 @@ pub(super) fn init(app: &mut AppContext) {
 /// Used to show a Warp-native modal dialog above a [`super::Workspace`]. The first button is [`ButtonVariant::Accent`].
 pub struct NativeModal {
     alert_dialog: Option<AlertDialogWithCallbacks<AppModalCallback>>,
-    dont_show_again: bool,
     modal_button_mouse_states: Vec<MouseStateHandle>,
-    dont_show_again_mouse_state: MouseStateHandle,
 }
 
 #[derive(Debug)]
 pub enum NativeModalAction {
-    ToggleDontShowAgain,
     /// Trigger a callback registered in [`NativeModal::alert_dialog`] and reset the modal.
     TriggerButtonCallback(usize),
     /// Triggers the last button in the list, as we assume the last button is "cancel".
@@ -50,33 +41,10 @@ pub enum NativeModalEvent {
 }
 
 impl NativeModal {
-    pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let general_settings = GeneralSettings::handle(ctx);
-        let dont_show_again = !true
-            && !*general_settings
-                .as_ref(ctx)
-                .show_warning_before_quitting
-                .value();
-        ctx.subscribe_to_model(&general_settings, Self::handle_general_settings_event);
+    pub fn new() -> Self {
         NativeModal {
             alert_dialog: None,
-            dont_show_again,
-            dont_show_again_mouse_state: Default::default(),
             modal_button_mouse_states: Default::default(),
-        }
-    }
-
-    fn handle_general_settings_event(
-        &mut self,
-        general_settings: ModelHandle<GeneralSettings>,
-        event: &GeneralSettingsChangedEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !true && let GeneralSettingsChangedEvent::ShowWarningBeforeQuitting { .. } = event {
-            self.dont_show_again = !general_settings.read(ctx, |settings, _| {
-                *settings.show_warning_before_quitting.value()
-            });
-            ctx.notify();
         }
     }
 
@@ -111,9 +79,6 @@ impl NativeModal {
         if let Some(mut dialog) = self.alert_dialog.take() {
             let button = dialog.button_data.remove(idx);
             (button.on_click)(ctx);
-            if !true && self.dont_show_again {
-                (dialog.on_disable)(ctx);
-            }
         }
         self.reset();
         ctx.emit(NativeModalEvent::Close);
@@ -148,19 +113,6 @@ impl View for NativeModal {
             height: Some(if compact { 34. } else { 40. }),
             ..Default::default()
         };
-
-        let dont_show_again_checkbox = appearance
-            .ui_builder()
-            .checkbox(self.dont_show_again_mouse_state.clone(), Some(14.))
-            .with_label(Span::new(
-                choose("Don't show again.", "不再提示。"),
-                Default::default(),
-            ))
-            .check(self.dont_show_again)
-            .build()
-            .with_cursor(Cursor::PointingHand)
-            .on_click(|ctx, _, _| ctx.dispatch_typed_action(NativeModalAction::ToggleDontShowAgain))
-            .finish();
 
         let mut dialog_column_contents = Vec::new();
 
@@ -259,7 +211,6 @@ impl TypedActionView for NativeModal {
             NativeModalAction::TriggerButtonCallback(idx) => {
                 self.trigger_button_callback(*idx, ctx);
             }
-            NativeModalAction::ToggleDontShowAgain => {}
             NativeModalAction::Close => {
                 if let Some(last_button_idx) = self.modal_button_mouse_states.len().checked_sub(1) {
                     self.trigger_button_callback(last_button_idx, ctx);

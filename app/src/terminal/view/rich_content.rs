@@ -1,23 +1,11 @@
 use warpui::prelude::ChildView;
 use warpui::{Element, EntityId, View, ViewContext, ViewHandle};
 
-use super::{InitStepBlock, InitStepKind};
-use crate::ai::blocklist::AIBlock;
-use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::block::PendingUserQueryBlock;
-use crate::ai::blocklist::telemetry_banner::TelemetryBanner;
-use crate::env_vars::env_var_collection_block::EnvVarCollectionBlock;
 use crate::terminal::TerminalView;
 use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::{RemovableBlocklistItem, RichContentItem};
 use crate::terminal::model::rich_content::RichContentType;
 use crate::terminal::model::terminal_model::BlockIndex;
-use crate::terminal::session_types::{AIAgentExchangeId, AIConversationId};
-use crate::terminal::view::ambient_agent::AmbientAgentEntryBlock;
-use crate::terminal::view::init_environment::InitEnvironmentBlock;
-use crate::terminal::view::ssh_remote_server_choice_view::SshRemoteServerChoiceView;
-use crate::terminal::view::ssh_remote_server_failed_banner::SshRemoteServerFailedBanner;
-use crate::terminal::view::ssh_tmux_deprecation_banner::SshTmuxDeprecationBanner;
 use crate::terminal::warpify::success_block::WarpifySuccessBlock;
 
 /// Specifies where to insert rich content in the blocklist.
@@ -39,25 +27,6 @@ pub enum RichContentInsertionPosition {
     PinToBottom,
 }
 
-/// Metadata for an AI block rich content.
-#[derive(Clone, Debug)]
-pub struct AIBlockMetadata {
-    /// The ID corresponding to the `AIAgentExchange` represented in this block.
-    pub exchange_id: AIAgentExchangeId,
-    /// The ID of the conversation to which this block belongs.
-    pub conversation_id: AIConversationId,
-    /// The ViewHandle for the AI block.
-    pub ai_block_handle: ViewHandle<AIBlock>,
-}
-
-/// Metadata for an agent view entry rich content.
-#[derive(Clone, Debug)]
-pub struct AgentViewEntryMetadata {
-    pub conversation_id: AIConversationId,
-    /// The origin when this block was created (not the current session origin).
-    pub origin: AgentViewEntryOrigin,
-}
-
 /// Wrapper type to hold rich content views and allow generating typed `ChildView` instances
 /// on-demand. The `ChildView`s are then passed to the `BlockListElement` to be used when
 /// displaying rich content.
@@ -65,27 +34,14 @@ pub struct RichContent {
     view_id: EntityId,
     element_builder: Box<dyn Fn() -> Box<dyn Element>>,
 
-    /// Optional rich content view-specific metadata to be passed to the `BlocklistElement` for
-    /// rendering.
+    /// Metadata used by the terminal view to update the associated content.
     metadata: Option<RichContentMetadata>,
-
-    /// The conversation ID of the active agent view when this rich content was created, if any.
-    /// This is used to determine visibility when switching between agent view conversations.
-    /// Rich content created within an agent view should only be visible when that conversation
-    /// is active.
-    agent_view_conversation_id: Option<AIConversationId>,
 }
 
 impl RichContent {
     /// Create a new `RichContent` using a ViewHandle. The RichContent type will continue to own
     /// the ViewHandle for its lifetime, ensuring that the underlying View remains active.
-    ///
-    /// `ai_conversation_id` should be the active agent view conversation ID if this content is
-    /// being created within an agent view, or `None` if created in terminal mode.
-    pub fn new<V: View>(
-        handle: ViewHandle<V>,
-        agent_view_conversation_id: Option<AIConversationId>,
-    ) -> Self {
+    pub fn new<V: View>(handle: ViewHandle<V>) -> Self {
         let view_id = handle.id();
         // By `move`ing the handle into the closure, the closure will own the handle and keep it
         // alive for the duration. This also allows us to generate any number of necessary
@@ -96,18 +52,12 @@ impl RichContent {
             view_id,
             element_builder,
             metadata: None,
-            agent_view_conversation_id,
         }
     }
 
     pub fn with_metadata(mut self, metadata: RichContentMetadata) -> Self {
         self.metadata = Some(metadata);
         self
-    }
-
-    /// Returns the conversation ID of the agent view this content was created in, if any.
-    pub fn agent_view_conversation_id(&self) -> Option<AIConversationId> {
-        self.agent_view_conversation_id
     }
 
     /// Build a new `ChildView` element for this rich content
@@ -124,95 +74,17 @@ impl RichContent {
         self.metadata.as_ref()
     }
 
-    pub fn is_usage_footer(&self) -> bool {
-        matches!(self.metadata, Some(RichContentMetadata::UsageFooter))
-    }
-
-    pub fn is_telemetry_banner(&self) -> bool {
-        matches!(
-            self.metadata,
-            Some(RichContentMetadata::TelemetryBanner { .. })
-        )
-    }
-
-    pub fn is_pending_user_query(&self) -> bool {
-        matches!(
-            self.metadata,
-            Some(RichContentMetadata::PendingUserQuery { .. })
-        )
-    }
-
-    pub fn is_init_step(&self) -> bool {
-        matches!(self.metadata, Some(RichContentMetadata::InitStep { .. }))
-    }
-
-    pub fn init_step_block_handle(&self) -> Option<&ViewHandle<InitStepBlock>> {
-        match &self.metadata {
-            Some(RichContentMetadata::InitStep { block_handle, .. }) => Some(block_handle),
-            _ => None,
-        }
-    }
-
-    pub fn ai_block_metadata(&self) -> Option<&AIBlockMetadata> {
-        match &self.metadata {
-            Some(RichContentMetadata::AIBlock(metadata)) => Some(metadata),
-            _ => None,
-        }
-    }
-
-    pub(super) fn to_block_list_element_render_params(
-        &self,
-    ) -> (EntityId, Box<dyn Element>, Option<RichContentMetadata>) {
-        (self.view_id(), self.element(), self.metadata.clone())
+    pub(super) fn to_block_list_element_render_params(&self) -> (EntityId, Box<dyn Element>) {
+        (self.view_id(), self.element())
     }
 }
 
-/// `RichContent` view-specific metadata required for rendering in the `BlocklistElement`.
+/// Metadata associated with content managed by the terminal view.
 #[derive(Clone, Debug)]
 pub enum RichContentMetadata {
-    AIBlock(AIBlockMetadata),
-    AIOnboardingBlock {
-        /// The ID corresponding to the `AIAgentExchange` represented in this block.
-        exchange_id: AIAgentExchangeId,
-    },
-    UsageFooter,
-    InitStep {
-        step_kind: InitStepKind,
-        block_handle: ViewHandle<InitStepBlock>,
-    },
-    InitEnvironment {
-        block_handle: ViewHandle<InitEnvironmentBlock>,
-    },
-    EnvVarCollectionBlock {
-        env_var_collection_block_handle: ViewHandle<EnvVarCollectionBlock>,
-    },
-    SshRemoteServerChoiceBlock {
-        handle: ViewHandle<SshRemoteServerChoiceView>,
-    },
-    SshRemoteServerFailedBanner {
-        handle: ViewHandle<SshRemoteServerFailedBanner>,
-    },
-    SshTmuxDeprecationBanner {
-        handle: ViewHandle<SshTmuxDeprecationBanner>,
-    },
     WarpifySuccessBlock {
         bootstrap_success_block_handle: ViewHandle<WarpifySuccessBlock>,
     },
-    TelemetryBanner {
-        telemetry_banner_handle: ViewHandle<TelemetryBanner>,
-    },
-    AgentViewEntry(AgentViewEntryMetadata),
-    AmbientAgentBlock {
-        block_handle: ViewHandle<AmbientAgentEntryBlock>,
-    },
-    InlineAgentViewHeader,
-    AgentViewZeroState,
-    TerminalViewZeroState,
-    PluginInstructionsBlock,
-    PendingUserQuery {
-        pending_user_query_block_handle: ViewHandle<PendingUserQueryBlock>,
-    },
-    HarnessSessionHeader,
 }
 
 impl TerminalView {
@@ -233,15 +105,7 @@ impl TerminalView {
         position: RichContentInsertionPosition,
         ctx: &mut ViewContext<Self>,
     ) {
-        let (agent_view_conversation_id, should_hide) = { (None, false) };
-        let is_agent_transcript_user_query = { false };
-        let item = RichContentItem::new_with_agent_transcript_user_query(
-            content_type,
-            handle.id(),
-            agent_view_conversation_id,
-            should_hide,
-            is_agent_transcript_user_query,
-        );
+        let item = RichContentItem::new(content_type, handle.id(), false);
 
         match position {
             RichContentInsertionPosition::Append {
@@ -276,13 +140,11 @@ impl TerminalView {
             }
         }
 
-        let mut rich_content = RichContent::new(handle, agent_view_conversation_id);
+        let mut rich_content = RichContent::new(handle);
         if let Some(metadata) = metadata {
             rich_content = rich_content.with_metadata(metadata);
         }
         self.rich_content_views.push(rich_content);
-
-        self.update_input_prompt_suggestions_banner_state(ctx);
 
         // Scroll to bottom
         self.update_scroll_position_locking(ScrollPositionUpdate::AfterRichBlockInserted, ctx);

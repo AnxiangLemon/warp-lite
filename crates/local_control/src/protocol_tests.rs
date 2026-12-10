@@ -26,11 +26,11 @@ fn strict_params_serialize_without_synthetic_discriminators() {
     let action = Action::with_params(
         ActionKind::TabCreate,
         TabCreateParams {
-            tab_type: Some(TabType::Agent),
+            tab_type: Some(TabType::Terminal),
         },
     )
     .expect("tab.create params serialize");
-    assert_eq!(action.params, serde_json::json!({ "tab_type": "agent" }));
+    assert_eq!(action.params, serde_json::json!({ "tab_type": "terminal" }));
     assert!(action.params.get("type").is_none());
     assert!(action.params.get("shell").is_none());
 
@@ -157,14 +157,25 @@ fn malformed_and_removed_action_names_are_not_deserialized() {
         "drive.object.insert",
         "drive.object.share_to_team",
         "drive.workflow.run",
+        "surface.warp_drive.open",
+        "surface.warp_drive.toggle",
+        "surface.ai_assistant.toggle",
+        "surface.code_review.open",
+        "surface.code_review.toggle",
+        "surface.project_explorer.open",
+        "surface.global_search.open",
+        "surface.conversation_list.open",
+        "surface.right_panel.toggle",
+        "surface.left_panel.toggle",
+        "surface.agent_management.open",
     ] {
         assert!(serde_json::from_value::<ActionKind>(serde_json::json!(action)).is_err());
     }
 }
 
 #[test]
-fn catalog_has_exactly_84_retained_actions() {
-    assert_eq!(ActionKind::ALL.len(), 84);
+fn catalog_has_exactly_73_retained_actions() {
+    assert_eq!(ActionKind::ALL.len(), 73);
 }
 
 #[test]
@@ -179,46 +190,13 @@ fn direct_surface_actions_have_stable_names() {
         "surface.keybindings.open"
     );
     assert_eq!(
-        ActionKind::SurfaceCodeReviewOpen.as_str(),
-        "surface.code_review.open"
-    );
-    assert_eq!(
-        ActionKind::SurfaceProjectExplorerOpen.as_str(),
-        "surface.project_explorer.open"
-    );
-    assert_eq!(
-        ActionKind::SurfaceGlobalSearchOpen.as_str(),
-        "surface.global_search.open"
-    );
-    assert_eq!(
-        ActionKind::SurfaceConversationListOpen.as_str(),
-        "surface.conversation_list.open"
-    );
-    assert_eq!(
         ActionKind::SurfaceVerticalTabsOpen.as_str(),
         "surface.vertical_tabs.open"
     );
-    assert_eq!(
-        ActionKind::SurfaceAgentManagementOpen.as_str(),
-        "surface.agent_management.open"
-    );
 }
 
 #[test]
-fn catalog_actions_share_uniform_authorization() {
-    for kind in ActionKind::ALL {
-        let metadata = kind.metadata();
-        assert_eq!(
-            metadata.implementation_status,
-            ActionImplementationStatus::Implemented,
-            "{} should be implemented",
-            metadata.name,
-        );
-    }
-}
-
-#[test]
-fn implemented_catalog_contains_all_retained_actions() {
+fn implemented_catalog_retains_all_actions() {
     let actions = ActionKind::implemented_metadata()
         .into_iter()
         .map(|metadata| metadata.kind)

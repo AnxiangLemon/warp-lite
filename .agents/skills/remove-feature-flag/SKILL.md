@@ -79,9 +79,9 @@ if FeatureFlag::YourFeatureName.is_enabled() {
 // new behavior (unconditionally enabled)
 ```
 
-Use ripgrep to find all occurrences. The shared `FeatureFlag` may be used from the headless TUI, so search `crates/warp_tui/` (and other non-`app/` crates), not just `app/` and `warp_core/`:
+Search the app and shared crates for every reference.
 ```bash
-rg "YourFeatureName" app/ warp_core/ crates/warp_tui/
+rg "YourFeatureName" app/ crates/
 ```
 
 ### 6. Remove keybinding predicates
@@ -120,13 +120,11 @@ After removing the flag:
 cargo clippy --workspace --all-targets --all-features --tests -- -D warnings
 
 # Run tests
-cargo nextest run --no-fail-fast --workspace --exclude command-signatures-v2
+cargo nextest run --no-fail-fast --workspace
 
 # Build the GUI app
 cargo run
 
-# Also validate the headless TUI if the flag was used there
-./script/run-tui
 ```
 
 ## Best Practices
@@ -140,11 +138,11 @@ cargo run
 ## Example Search Commands
 
 ```bash
-# Find all occurrences of the flag name (include the TUI and other non-app crates)
-rg "YourFeatureName" app/ warp_core/ crates/warp_tui/
+# Find all occurrences of the flag name
+rg "YourFeatureName" app/ crates/
 
 # Find feature flag checks
-rg "FeatureFlag::YourFeatureName" app/ crates/warp_tui/
+rg "FeatureFlag::YourFeatureName" app/ crates/
 
 # Find cfg attributes
 rg 'cfg\(feature = "your_feature_name"\)' app/

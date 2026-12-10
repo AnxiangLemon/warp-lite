@@ -1,32 +1,20 @@
 use std::path::Path;
 
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
 
 use super::*;
 
 #[test]
-fn lite_file_links_ignore_disabled_viewers_in_saved_preferences() {
-    let _flag = FeatureFlag::JupyterNotebookRendering.override_enabled(true);
+fn lite_file_links_use_configured_system_or_external_editor() {
     for path in ["README.md", "analysis.ipynb", "main.rs"] {
-        assert!(!renders_in_warp_notebook_viewer(path));
         assert_eq!(
-            resolve_file_target_with_editor_choice(
-                Path::new(path),
-                EditorChoice::Warp,
-                true,
-                EditorLayout::NewTab,
-                None,
-            ),
+            resolve_file_target_with_editor_choice(Path::new(path), EditorChoice::Warp,),
             FileTarget::SystemDefault,
         );
         assert_eq!(
             resolve_file_target_with_editor_choice(
                 Path::new(path),
                 EditorChoice::ExternalEditor(Editor::VSCode),
-                true,
-                EditorLayout::NewTab,
-                None,
             ),
             FileTarget::ExternalEditor(Editor::VSCode),
         );
@@ -53,26 +41,15 @@ fn test_open_code_panels_file_editor_default_is_warp() {
 
 #[test]
 fn test_resolve_file_target_binary_is_system_generic() {
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("image.png"),
-        EditorChoice::Warp,
-        true, /* prefer_markdown_viewer */
-        EditorLayout::SplitPane,
-        None,
-    );
+    let target = resolve_file_target_with_editor_choice(Path::new("image.png"), EditorChoice::Warp);
 
     assert_eq!(target, FileTarget::SystemGeneric);
 }
 
 #[test]
 fn test_resolve_file_target_binary_uses_env_editor() {
-    let target = resolve_file_target_with_editor_choice(
-        Path::new("image.png"),
-        EditorChoice::EnvEditor,
-        true, /* prefer_markdown_viewer */
-        EditorLayout::SplitPane,
-        None,
-    );
+    let target =
+        resolve_file_target_with_editor_choice(Path::new("image.png"), EditorChoice::EnvEditor);
     assert_eq!(target, FileTarget::EnvEditor);
 }
 
@@ -98,20 +75,13 @@ fn test_markdown_files() {
 
 #[test]
 fn test_code_files() {
-    let expected = if false {
-        OpenableFileType::Code
-    } else {
-        OpenableFileType::Text
-    };
+    let expected = OpenableFileType::Text;
     for path in ["main.rs", "app.js", "script.py", "config.json"] {
         assert_eq!(is_file_openable_in_warp(Path::new(path)), Some(expected));
         assert_eq!(
             resolve_file_target_with_editor_choice(
                 Path::new(path),
                 EditorChoice::ExternalEditor(Editor::VSCode),
-                false,
-                EditorLayout::NewTab,
-                None,
             ),
             FileTarget::ExternalEditor(Editor::VSCode),
         );
@@ -273,19 +243,4 @@ fn test_starts_with_shebang_missing_path() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("nope");
     assert!(!starts_with_shebang(&p));
-}
-
-#[test]
-fn lite_file_links_never_offer_open_in_warp() {
-    warpui::App::test((), |mut app| async move {
-        crate::test_util::settings::initialize_settings_for_tests(&mut app);
-        app.update(|ctx| {
-            for path in ["main.rs", "README.md", "notes.txt"] {
-                assert!(!crate::util::tooltips::should_show_open_in_warp_link(
-                    Path::new(path),
-                    ctx
-                ));
-            }
-        });
-    });
 }

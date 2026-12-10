@@ -1,3 +1,0 @@
-const MENU_WIDTH: f32 = 320.;
-
-const MENU_VERTICAL_PADDING: f32 = 4.;

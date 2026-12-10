@@ -387,11 +387,10 @@ pub struct Pty {
 impl Pty {
     pub fn new(
         options: PtyOptions,
-        is_crash_reporting_enabled: bool,
         event_loop_tx: mio_channel::Sender<writeable_pty::Message>,
     ) -> anyhow::Result<Self> {
         let size = options.size;
-        PtySpawner::spawn_pty_directly(options, event_loop_tx, is_crash_reporting_enabled).map(
+        PtySpawner::spawn_pty_directly(options, event_loop_tx).map(
             |(
                 PtySpawnResult {
                     pty_handle,

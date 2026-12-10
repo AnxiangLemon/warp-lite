@@ -95,7 +95,7 @@ impl ParamField {
                 .or_else(|| selected.clone())
                 .unwrap_or_default(),
             // Check the stored `selected` first: it is always kept up-to-date by the
-            // `RepoPickerEvent::Selected` subscription and by `on_new_repo_selected`.
+            // `RepoPickerEvent::Selected` subscription.
             // `picker.selected_value()` is a fallback for the initial default-value
             // case before any explicit selection has been made.
             ParamField::Repo { picker, selected } => selected
@@ -130,11 +130,6 @@ pub enum TabConfigParamsModalEvent {
     Submit {
         config: Box<TabConfig>,
         params: HashMap<String, String>,
-    },
-    /// The user clicked "Add new repo..." in a repo picker; the workspace should
-    /// open a folder picker and call [`TabConfigParamsModal::on_new_repo_selected`].
-    PickNewRepo {
-        param_index: usize,
     },
 }
 
@@ -257,7 +252,7 @@ impl TabConfigParamsModal {
                         background: picker_style.background,
                     };
                     let picker = ctx.add_typed_action_view(move |ctx| {
-                        RepoPicker::new_with_style(default_value, Some(style), ctx)
+                        RepoPicker::new_with_style(default_value, Some(style), false, ctx)
                     });
                     ctx.subscribe_to_view(&picker, move |me, _, event, ctx| match event {
                         RepoPickerEvent::Selected(value) => {
@@ -269,9 +264,7 @@ impl TabConfigParamsModal {
                             me.sync_branch_pickers_for_repo(PathBuf::from(value.as_str()), ctx);
                             me.reclaim_focus(ctx);
                         }
-                        RepoPickerEvent::RequestAddRepo => {
-                            ctx.emit(TabConfigParamsModalEvent::PickNewRepo { param_index: i });
-                        }
+                        RepoPickerEvent::RequestAddRepo => {}
                     });
                     ParamField::Repo {
                         picker,

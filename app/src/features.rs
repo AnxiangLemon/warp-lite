@@ -31,6 +31,5 @@ fn enabled_features() -> HashSet<FeatureFlag> {
         FeatureFlag::ResizeFix,
         FeatureFlag::Ligatures,
         FeatureFlag::RectSelection,
-        FeatureFlag::SkipFirebaseAnonymousUser,
     ])
 }

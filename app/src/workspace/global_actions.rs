@@ -7,8 +7,6 @@ use warpui::windowing::WindowManager;
 use warpui::{AppContext, SingletonEntity, TypedActionView};
 
 use crate::GlobalResourceHandlesProvider;
-use crate::ai::agent::AIAgentExchangeId;
-use crate::ai::agent::conversation::AIConversationId;
 use crate::app_state::get_app_state;
 use crate::persistence::ModelEvent;
 use crate::root_view::OpenPath;
@@ -17,62 +15,6 @@ use crate::terminal::general_settings::GeneralSettings;
 use crate::undo_close::UndoCloseStack;
 use crate::workspace::cross_window_tab_drag::CrossWindowTabDrag;
 use crate::workspace::{Workspace, WorkspaceAction};
-
-/// Specifies where a forked conversation should be opened.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ForkedConversationDestination {
-    /// Open the forked conversation in a new pane (split to the right).
-    #[default]
-    SplitPane,
-    /// Open the forked conversation in the current pane, replacing the current view.
-    CurrentPane,
-    /// Open the forked conversation in a new tab.
-    NewTab,
-}
-
-impl ForkedConversationDestination {
-    /// Fork destination from an Enter (`false`) / Cmd-or-Ctrl+Enter (`true`) trigger: Enter
-    /// opens a new split pane, Cmd/Ctrl+Enter opens a new tab. Shared by all fork-style commands.
-    pub fn for_fork_trigger(cmd_or_ctrl_enter: bool) -> Self {
-        if cmd_or_ctrl_enter {
-            Self::NewTab
-        } else {
-            Self::SplitPane
-        }
-    }
-
-    pub fn is_new_tab(&self) -> bool {
-        matches!(self, Self::NewTab)
-    }
-
-    pub fn is_split_pane(&self) -> bool {
-        matches!(self, Self::SplitPane)
-    }
-
-    pub fn is_current_pane(&self) -> bool {
-        matches!(self, Self::CurrentPane)
-    }
-}
-
-/// Specifies the exchange at which to fork an AI conversation.
-#[derive(Debug, Clone, Copy)]
-pub struct ForkFromExchange {
-    pub exchange_id: AIAgentExchangeId,
-    /// When true, the fork stops immediately after this exchange without extending
-    /// to the next user query boundary.
-    pub fork_from_exact_exchange: bool,
-}
-
-/// Parameters for forking an AI conversation.
-pub struct ForkAIConversationParams {
-    pub conversation_id: AIConversationId,
-    /// When Some, fork from the given response (or exchange if `fork_from_exact_exchange` is true).
-    pub fork_from_exchange: Option<ForkFromExchange>,
-    pub summarize_after_fork: bool,
-    pub summarization_prompt: Option<String>,
-    pub initial_prompt: Option<String>,
-    pub destination: ForkedConversationDestination,
-}
 
 /// DEPRECATED. Global actions are being phased out.
 /// Do not add any more global actions; use typed actions instead.
@@ -144,7 +86,7 @@ fn save_app(_: &(), ctx: &mut AppContext) {
     // Only compute the app state if we're definitely going to use it.
     let app_state = get_app_state(ctx);
     // Forced closes can bypass normal app termination; keep saved tabs when no windows remain.
-    if true && app_state.windows.is_empty() {
+    if app_state.windows.is_empty() {
         return;
     }
     let event = ModelEvent::Snapshot(app_state);

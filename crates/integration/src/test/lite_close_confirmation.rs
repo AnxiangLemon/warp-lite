@@ -218,7 +218,7 @@ pub fn test_lite_close_confirmation() -> Builder {
         .with_step(new_step_with_default_assertions("Create another terminal to verify a confirmed close affects one tab")
             .with_action(|app, window_id, _| {
                 let workspace = workspace_view(app, window_id);
-                app.dispatch_typed_action(window_id, &[workspace.id()], &WorkspaceAction::AddTerminalTab { hide_homepage: true });
+                app.dispatch_typed_action(window_id, &[workspace.id()], &WorkspaceAction::AddTerminalTab);
             })
             .add_named_assertion("The second tab is ready to be closed", assert_tab_count(2))
             .add_named_assertion("The second tab is focused", assert_focused_tab_index(1)))

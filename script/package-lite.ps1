@@ -159,8 +159,7 @@ try {
         @{ Source = 'app\assets\bundled\fonts\hack\LICENSE.md'; Name = 'HACK-FONT.md' }
         @{ Source = 'app\assets\bundled\fonts\roboto\LICENSE.txt'; Name = 'ROBOTO-FONT.txt' }
         @{ Source = 'app\assets\bundled\bootstrap\bash-preexec-LICENSE.md'; Name = 'BASH-PREEXEC.md' }
-        @{ Source = 'app\src\server\telemetry\LICENSE-RUDDER-SDK-RUST.txt'; Name = 'RUDDER-SDK-RUST.txt' }
-        @{ Source = 'app\src\code_review\GITHUB-DESKTOP-LICENSE'; Name = 'GITHUB-DESKTOP.txt' }
+        @{ Source = 'app\src\util\file\external_editor\LICENSE-GITHUB-DESKTOP'; Name = 'GITHUB-DESKTOP.txt' }
     )
     foreach ($license in $additionalLicenses) {
         $files += [pscustomobject]@{

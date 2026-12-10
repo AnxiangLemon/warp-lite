@@ -8,9 +8,7 @@ use warpui::{AppContext, SingletonEntity};
 
 use super::{Input, SubshellRenderState, should_render_prompt_using_editor_decorator_elements};
 use crate::appearance::Appearance;
-use crate::features::FeatureFlag;
 use crate::settings::{AppEditorSettings, InputModeSettings};
-use crate::terminal::block_list_settings::BlockListSettings;
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::input::common::{
     add_command_xray_overlay, add_input_suggestions_overlays, add_vim_status_to_stack,
@@ -22,9 +20,7 @@ use crate::terminal::view::TerminalAction;
 use crate::terminal::warpify::render::{render_subshell_flag, render_subshell_flag_pole};
 
 impl Input {
-    /// Renders the classic input. This is used when the user has 'Honor PS1' enabled in settings,
-    /// OR if `FeatureFlag::AgentView` is disabled and the user has 'Classic' input type selected
-    /// in settings.
+    /// Renders the input with the shell prompt.
     pub(super) fn render_classic_input(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
@@ -85,31 +81,15 @@ impl Input {
         let vim_state = self.editor.as_ref(app).vim_state(app);
         let app_editor_settings = AppEditorSettings::as_ref(app);
         let show_vim_status = vim_state.is_some() && *app_editor_settings.vim_status_bar.value();
-        let input_mode = *InputModeSettings::as_ref(app).input_mode.value();
-
         let is_compact_mode = matches!(
             TerminalSettings::as_ref(app).spacing_mode.value(),
             SpacingMode::Compact
         );
         let mut column = Flex::column();
 
-        if matches!(input_mode, InputMode::PinnedToBottom | InputMode::Waterfall)
-            && let Some(banner) =
-                self.render_input_banner(appearance, app, input_mode, is_compact_mode)
-        {
-            column.add_child(banner);
-        }
-
         column.add_children([prompt_top_padding_row.finish(), prompt_row.finish()]);
 
         column.add_child(self.render_input_box(show_vim_status, appearance, app));
-
-        if matches!(input_mode, InputMode::PinnedToTop)
-            && let Some(banner) =
-                self.render_input_banner(appearance, app, input_mode, is_compact_mode)
-        {
-            column.add_child(banner);
-        }
 
         let subshell_flag = self.get_subshell_flag_render_state(&model, is_compact_mode, app);
 
@@ -146,8 +126,7 @@ impl Input {
             );
         }
 
-        if !FeatureFlag::AgentView.is_enabled()
-            && let Some(vim_state) = vim_state.as_ref()
+        if let Some(vim_state) = vim_state.as_ref()
             && show_vim_status
         {
             add_vim_status_to_stack(
@@ -179,24 +158,13 @@ impl Input {
 
         let input_mode = *InputModeSettings::as_ref(app).input_mode.value();
 
-        // When AgentView is enabled, match terminal-mode input behavior and only render the
-        // divider adjacent to the status/message line when block dividers are enabled.
-        let show_block_dividers = *BlockListSettings::as_ref(app).show_block_dividers.value();
-        let should_render_divider = !FeatureFlag::AgentView.is_enabled() || show_block_dividers;
-
         let border = match input_mode {
-            InputMode::PinnedToBottom => Border::top(if should_render_divider {
-                get_input_box_top_border_width()
-            } else {
-                0.
-            })
-            .with_border_fill(theme.outline()),
-            InputMode::PinnedToTop => Border::bottom(if should_render_divider {
-                get_input_box_top_border_width()
-            } else {
-                0.
-            })
-            .with_border_fill(theme.outline()),
+            InputMode::PinnedToBottom => {
+                Border::top(get_input_box_top_border_width()).with_border_fill(theme.outline())
+            }
+            InputMode::PinnedToTop => {
+                Border::bottom(get_input_box_top_border_width()).with_border_fill(theme.outline())
+            }
             InputMode::Waterfall => Border::new(get_input_box_top_border_width())
                 .with_sides(true, false, true, false)
                 .with_border_fill(theme.outline()),

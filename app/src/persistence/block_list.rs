@@ -1,4 +1,4 @@
-//! SQLite persistence for terminal blocks and optional AI queries.
+//! SQLite persistence for terminal blocks.
 
 use std::collections::HashMap;
 
@@ -8,13 +8,12 @@ use diesel::sqlite::SqliteConnection;
 
 use super::model::Block;
 use super::{model, schema};
-use crate::ai::blocklist::SerializedBlockListItem;
 use crate::app_state::PaneUuid;
 use crate::terminal::model::block::SerializedBlock;
 
-const MAX_TERMINAL_BLOCKS_TO_PERSIST_PER_SESSION: i64 = if true { 1000 } else { 100 };
+const MAX_TERMINAL_BLOCKS_TO_PERSIST_PER_SESSION: i64 = 1000;
 
-type PersistedBlocks = HashMap<PaneUuid, Vec<SerializedBlockListItem>>;
+type PersistedBlocks = HashMap<PaneUuid, Vec<SerializedBlock>>;
 
 /// Returns the most recent [`MAX_TERMINAL_BLOCKS_TO_PERSIST_PER_SESSION`] block list items for each
 /// session, in chronological order.
@@ -40,10 +39,10 @@ pub(super) fn get_all_restored_blocks(
                 blocks.into_iter().map(Into::into).collect(),
             )
         })
-        .collect::<HashMap<_, Vec<SerializedBlockListItem>>>();
+        .collect::<HashMap<_, Vec<SerializedBlock>>>();
 
     for (_, blocks) in all_block_items_by_pane.iter_mut() {
-        blocks.sort_by_key(|item| item.start_ts());
+        blocks.sort_by_key(|block| block.start_ts);
         // Only keep most recent command blocks
         blocks.drain(
             0..blocks
@@ -115,9 +114,7 @@ fn create_block<'a>(
         stylized_command: &block.stylized_command,
         stylized_output: &block.stylized_output,
         pwd: block.pwd.as_ref(),
-        // This sqlite column still uses the legacy `git_branch` name, but it now stores the
-        // block's git head for backwards compatibility with existing persisted data.
-        git_branch: block.git_head.as_ref(),
+        git_head: block.git_head.as_ref(),
         git_branch_name: block.git_branch_name.as_ref(),
         virtual_env: block.virtual_env.as_ref(),
         conda_env: block.conda_env.as_ref(),
@@ -133,12 +130,7 @@ fn create_block<'a>(
         user: block.shell_host.as_ref().map(|host| host.user.as_str()),
         host: block.shell_host.as_ref().map(|host| host.hostname.as_str()),
         prompt_snapshot: block.prompt_snapshot.as_ref(),
-        ai_metadata: block.ai_metadata.as_ref(),
         is_local: Some(is_local),
-        agent_view_visibility: block
-            .agent_view_visibility
-            .as_ref()
-            .and_then(|v| serde_json::to_string(v).ok()),
     }
 }
 

@@ -1,11 +1,7 @@
 use serde::{Deserialize, Serialize};
-use settings::Setting as _;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::auth::AuthStateProvider;
 use crate::features::FeatureFlag;
-use crate::lite_i18n::choose;
-use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::tab_settings::TabSettings;
 
@@ -37,11 +33,11 @@ pub enum HeaderToolbarItemKind {
 impl HeaderToolbarItemKind {
     pub fn display_label(&self) -> &'static str {
         match self {
-            Self::TabsPanel => choose("Tabs Panel", "标签页面板"),
-            Self::ToolsPanel => choose("Tools Panel", "工具面板"),
-            Self::AgentManagement => choose("Agent Management", "Agent 管理"),
-            Self::CodeReview => choose("Code Review", "代码审阅"),
-            Self::NotificationsMailbox => choose("Notifications", "通知"),
+            Self::TabsPanel => "标签页面板",
+            Self::ToolsPanel => "工具面板",
+            Self::AgentManagement => "Agent 管理",
+            Self::CodeReview => "代码审阅",
+            Self::NotificationsMailbox => "通知",
         }
     }
 
@@ -55,52 +51,10 @@ impl HeaderToolbarItemKind {
         }
     }
 
-    /// Whether this item is supported on the current platform/configuration
-    /// (feature flags, compile-time features, AI enabled, auth state).
-    /// Does not check user show/hide preferences — use `is_available` for that.
     pub fn is_supported(&self, app: &AppContext) -> bool {
-        if true
-            && matches!(
-                self,
-                Self::ToolsPanel
-                    | Self::AgentManagement
-                    | Self::CodeReview
-                    | Self::NotificationsMailbox
-            )
-        {
-            return false;
-        }
-        match self {
-            Self::TabsPanel => {
-                FeatureFlag::VerticalTabs.is_enabled()
-                    && *TabSettings::as_ref(app).use_vertical_tabs
-            }
-            Self::ToolsPanel => true,
-            Self::AgentManagement => {
-                let is_web_anonymous_user = AuthStateProvider::as_ref(app)
-                    .get()
-                    .is_user_web_anonymous_user()
-                    .unwrap_or_default();
-                AISettings::as_ref(app).is_any_ai_enabled(app)
-                    && FeatureFlag::AgentManagementView.is_enabled()
-                    && !is_web_anonymous_user
-            }
-            Self::CodeReview => true,
-            Self::NotificationsMailbox => FeatureFlag::HOANotifications.is_enabled(),
-        }
-    }
-
-    /// Whether this item should be shown in the toolbar.
-    /// Checks both `is_supported` and user show/hide preferences.
-    pub fn is_available(&self, app: &AppContext) -> bool {
-        if !self.is_supported(app) {
-            return false;
-        }
-        match self {
-            Self::CodeReview => *TabSettings::as_ref(app).show_code_review_button.value(),
-            Self::NotificationsMailbox => *AISettings::as_ref(app).show_agent_notifications,
-            _ => true,
-        }
+        *self == Self::TabsPanel
+            && FeatureFlag::VerticalTabs.is_enabled()
+            && *TabSettings::as_ref(app).use_vertical_tabs
     }
 
     /// Whether this item opens a side panel (as opposed to replacing the content

@@ -1,7 +1,7 @@
 //! Exports helper test-only methods for use in unit and integration tests.
 use itertools::Itertools;
 
-use super::block_list::BlockListMatch;
+use super::block_list::BlockGridMatch;
 use super::{BlockListFindRun, TerminalFindModel};
 use crate::terminal::model::terminal_model::BlockIndex;
 
@@ -17,7 +17,7 @@ impl TerminalFindModel {
             .as_ref()
             .map(|run| {
                 run.matches()
-                    .filter(|find_match| !find_match.is_filtered())
+                    .filter(|find_match| !find_match.is_filtered)
                     .collect_vec()
                     .len()
             })
@@ -26,20 +26,13 @@ impl TerminalFindModel {
 }
 
 impl BlockListFindRun {
-    pub fn matches_for_block(&self, index: BlockIndex) -> impl Iterator<Item = &BlockListMatch> {
+    pub fn matches_for_block(&self, index: BlockIndex) -> impl Iterator<Item = &BlockGridMatch> {
         self.matches()
             .filter(move |find_match| find_match.matches_block(index))
     }
 
     pub fn focused_match_block_index(&self) -> Option<BlockIndex> {
-        self.focused_match_index().and_then(|index| {
-            self.matches().nth(index).and_then(|m| {
-                if let BlockListMatch::CommandBlock(block_match) = m {
-                    Some(block_match.block_index)
-                } else {
-                    None
-                }
-            })
-        })
+        let index = self.focused_match_index()?;
+        self.matches().nth(index).map(|matched| matched.block_index)
     }
 }

@@ -8,7 +8,6 @@ use anyhow::Result;
 use chrono::Local;
 use log::LevelFilter;
 use warp_core::channel::ChannelState;
-use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -183,12 +182,6 @@ pub async fn rotate_log_files() {
 
     if let Err(err) = rotate_files(&config.logfile_name, max_rotation).await {
         report_error!(err.context("Failed to rotate log files"));
-    }
-
-    if FeatureFlag::SendTelemetryToFile.is_enabled()
-        && let Err(err) = rotate_files(&ChannelState::telemetry_file_name(), max_rotation).await
-    {
-        report_error!(err.context("Failed to rotate telemetry files"));
     }
 }
 
@@ -658,12 +651,7 @@ fn init_internal(
         base_logger.target(env_logger::Target::Pipe(target));
         base_logger.format(format_for_file_output);
     } else {
-        // Agent mode eval outputs are written to stdout but redirected to a file, so we don't want terminal styling.
-        if cfg!(feature = "agent_mode_evals") {
-            base_logger.write_style(env_logger::WriteStyle::Never);
-        } else {
-            base_logger.write_style(env_logger::WriteStyle::Always);
-        }
+        base_logger.write_style(env_logger::WriteStyle::Always);
         base_logger.format(format_for_terminal_output);
     }
 

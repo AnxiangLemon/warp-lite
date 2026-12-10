@@ -189,13 +189,6 @@ impl ChipAvailability {
     pub fn is_enabled(&self) -> bool {
         matches!(self, Self::Enabled)
     }
-
-    pub fn tooltip_override_text(&self) -> Option<String> {
-        match self {
-            Self::Disabled(reason) => Some(reason.tooltip_text()),
-            Self::Enabled | Self::Hidden => None,
-        }
-    }
 }
 
 /// An input that contributes to a chip's fingerprint hash. When all fingerprint inputs match
@@ -205,7 +198,6 @@ pub enum ChipFingerprintInput {
     SessionId,
     SessionIsLocal,
     WorkingDirectory,
-    GitBranch,
     PythonVirtualenv,
     CondaEnvironment,
     NodeVersion,
@@ -333,8 +325,6 @@ pub struct GeneratorContext<'a> {
 /// Environment information for a terminal session.
 #[derive(Debug, Clone, Default)]
 pub struct Environment {
-    /// The Git branch that's checked out.
-    git_branch: Option<String>,
     /// The name of the active Python virtual environment.
     python_virtualenv: Option<String>,
     /// The Anaconda environment name.
@@ -366,15 +356,10 @@ pub enum RefreshConfig {
 pub struct ContextChip {
     title: String,
     generator: PromptGenerator,
-    on_click_generator: Option<PromptGenerator>,
     /// TODO: this likely needs to move to a config state.
     icon_path: Option<&'static str>,
     refresh_config: RefreshConfig,
     runtime_policy: ChipRuntimePolicy,
-    /// When `true`, a shell command that succeeds with empty output produces `Some("")` instead of `None`.
-    /// Useful for chips like `GitDiffStats` where empty output can still mean
-    /// a valid and clean working tree rather than "not applicable".
-    allow_empty_value: bool,
 }
 
 impl ContextChip {
@@ -403,45 +388,33 @@ impl ContextChip {
             generator: PromptGenerator::Contextual {
                 from_context_fn: generator,
             },
-            on_click_generator: None,
             icon_path: None,
             refresh_config,
             runtime_policy,
-            allow_empty_value: false,
         }
     }
 
     pub fn shell_builtin(
         title: impl Into<String>,
         generator: ShellCommandGenerator,
-        on_click_generator: Option<ShellCommandGenerator>,
         refresh_config: RefreshConfig,
     ) -> Self {
         let runtime_policy = ChipRuntimePolicy::for_shell_generator(&generator);
-        Self::shell_builtin_with_runtime_policy(
-            title,
-            generator,
-            on_click_generator,
-            refresh_config,
-            runtime_policy,
-        )
+        Self::shell_builtin_with_runtime_policy(title, generator, refresh_config, runtime_policy)
     }
 
     pub fn shell_builtin_with_runtime_policy(
         title: impl Into<String>,
         generator: ShellCommandGenerator,
-        on_click_generator: Option<ShellCommandGenerator>,
         refresh_config: RefreshConfig,
         runtime_policy: ChipRuntimePolicy,
     ) -> Self {
         Self {
             title: title.into(),
             generator: PromptGenerator::ShellCommand(generator),
-            on_click_generator: on_click_generator.map(PromptGenerator::ShellCommand),
             icon_path: None,
             refresh_config,
             runtime_policy,
-            allow_empty_value: false,
         }
     }
 
@@ -450,11 +423,9 @@ impl ContextChip {
         Self {
             title,
             generator: PromptGenerator::ShellCommand(shell_command_generator),
-            on_click_generator: None,
             icon_path: None,
             refresh_config: Default::default(),
             runtime_policy,
-            allow_empty_value: false,
         }
     }
 
@@ -464,10 +435,6 @@ impl ContextChip {
 
     pub fn generator(&self) -> &PromptGenerator {
         &self.generator
-    }
-
-    pub fn on_click_generator(&self) -> Option<&PromptGenerator> {
-        self.on_click_generator.as_ref()
     }
 
     pub fn refresh_config(&self) -> &RefreshConfig {
@@ -485,15 +452,6 @@ impl ContextChip {
     pub fn icon_path(&self) -> Option<&'static str> {
         self.icon_path
     }
-
-    pub fn allow_empty_value(&self) -> bool {
-        self.allow_empty_value
-    }
-
-    pub fn with_allow_empty_value(mut self) -> Self {
-        self.allow_empty_value = true;
-        self
-    }
 }
 
 impl Environment {
@@ -504,7 +462,6 @@ impl Environment {
         node_version: Option<String>,
     ) -> Self {
         Self {
-            git_branch: None,
             python_virtualenv,
             conda_environment,
             node_version,
@@ -514,15 +471,10 @@ impl Environment {
     /// Snapshot the environment from a block.
     pub fn from_block(block: &Block) -> Self {
         Self {
-            git_branch: block.git_branch().cloned(),
             python_virtualenv: block.virtual_env_short_name(),
             conda_environment: block.conda_env().cloned(),
             node_version: block.node_version().cloned(),
         }
-    }
-
-    pub fn git_branch(&self) -> Option<&String> {
-        self.git_branch.as_ref()
     }
 
     pub fn python_virtualenv(&self) -> Option<&String> {

@@ -1,15 +1,9 @@
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
-use settings::Setting as _;
-use warpui::{
-    Entity, GetSingletonModelHandle, ModelContext, ModelHandle, SingletonEntity, UpdateModel,
-};
+use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 pub use super::ContextChipKind;
-use crate::settings::{
-    AISettings, AISettingsChangedEvent, InputSettings, InputSettingsChangedEvent,
-    WarpPromptSeparator,
-};
+use crate::settings::{InputSettings, InputSettingsChangedEvent, WarpPromptSeparator};
 use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
 
 #[cfg(test)]
@@ -55,10 +49,6 @@ impl PromptChip {
     fn new(chip: ContextChipKind, config: ChipConfig) -> Self {
         Self { chip, config }
     }
-
-    pub fn chip(&self) -> &ContextChipKind {
-        &self.chip
-    }
 }
 
 /// Deserialize prompt chips, silently dropping any with unrecognized chip kinds.
@@ -91,10 +81,6 @@ pub struct PromptConfiguration {
     #[serde(default, deserialize_with = "deserialize_prompt_chips")]
     #[schemars(description = "Ordered list of chips to display in the prompt.")]
     chips: Vec<PromptChip>,
-    #[serde(default)]
-    #[schemars(description = "Whether git diff stats have been separated into their own chip.")]
-    did_separate_git_diff_stats: bool,
-
     #[schemars(description = "Whether the prompt is displayed on the same line as the input.")]
     same_line_prompt_enabled: bool,
     /// The separator to use as a trailing character at the end of Warp prompt, if any.
@@ -163,8 +149,6 @@ impl Prompt {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let session_settings = SessionSettings::handle(ctx);
         ctx.subscribe_to_model(&session_settings, Self::handle_session_settings_change);
-        let ai_settings = AISettings::handle(ctx);
-        ctx.subscribe_to_model(&ai_settings, Self::handle_ai_settings_change);
         let input_settings = InputSettings::handle(ctx);
         ctx.subscribe_to_model(&input_settings, Self::handle_input_settings_change);
 
@@ -174,63 +158,13 @@ impl Prompt {
         }
     }
 
-    pub fn update<I>(
-        &mut self,
-        chips: I,
-        same_line_prompt_enabled: bool,
-        separator: WarpPromptSeparator,
-        ctx: &mut ModelContext<Self>,
-    ) -> anyhow::Result<()>
-    where
-        I: IntoIterator<Item = ContextChipKind>,
-    {
-        let config = PromptConfiguration::from_chips(chips, same_line_prompt_enabled, separator);
-        // Eagerly set the new config - it will be re-updated when the settings change propagates.
-        self.config = config.clone();
-        SessionSettings::handle(ctx).update(ctx, |session_settings, ctx| {
-            session_settings.honor_ps1.set_value(false, ctx)?;
-            session_settings
-                .saved_prompt
-                .set_value(PromptSelection::CustomChipSelection(config), ctx)?;
-            Ok(())
-        })
-    }
-
-    /// Reset to the default Warp prompt.
-    pub fn reset<C: UpdateModel + GetSingletonModelHandle>(
-        &mut self,
-        ctx: &mut C,
-    ) -> anyhow::Result<()> {
-        // Note that because settings are being updated, `handle_session_settings_change` will be called
-        // and will set the new prompt value
-        let session_settings = SessionSettings::handle(ctx);
-        session_settings.update(ctx, |session_settings, ctx| {
-            session_settings
-                .saved_prompt
-                .set_value(PromptSelection::Default, ctx)?;
-            session_settings.honor_ps1.set_value(false, ctx)?;
-            Ok(())
-        })
-    }
-
     /// Builds the [`PromptConfiguration`] from current user settings.
     fn from_user_settings(ctx: &mut ModelContext<Self>) -> PromptConfiguration {
         let session_settings = SessionSettings::handle(ctx);
         let settings = session_settings.as_ref(ctx);
         match settings.saved_prompt.clone() {
-            PromptSelection::Default => {
-                let suppress_pr = settings.github_pr_chip_default_validation.is_suppressed();
-                PromptConfiguration::default_prompt_with_pr_chip_suppressed(suppress_pr)
-            }
-            PromptSelection::CustomChipSelection(config) => config.normalize_custom_prompt_config(),
-        }
-    }
-
-    /// Mock an empty prompt.
-    #[cfg(test)]
-    pub fn mock() -> Self {
-        Self {
-            config: Default::default(),
+            PromptSelection::Default => PromptConfiguration::default_prompt(),
+            PromptSelection::CustomChipSelection(config) => config,
         }
     }
 
@@ -268,11 +202,7 @@ impl Prompt {
         event: &SessionSettingsChangedEvent,
         ctx: &mut ModelContext<Self>,
     ) {
-        if matches!(
-            event,
-            SessionSettingsChangedEvent::SavedPrompt { .. }
-                | SessionSettingsChangedEvent::GithubPrChipDefaultValidation { .. }
-        ) {
+        if matches!(event, SessionSettingsChangedEvent::SavedPrompt { .. }) {
             log::debug!("Loading new prompt configuration");
             self.config = Self::from_user_settings(ctx);
             ctx.emit(PromptEvent::Changed);
@@ -290,27 +220,6 @@ impl Prompt {
             ctx.emit(PromptEvent::Changed);
         }
     }
-
-    /// Updates the in-memory prompt configuration to reflect an AI settings change.
-    fn handle_ai_settings_change(
-        &mut self,
-        _: ModelHandle<AISettings>,
-        event: &AISettingsChangedEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let AISettingsChangedEvent::IsAnyAIEnabled { .. } = event {
-            log::debug!("Loading new prompt configuration");
-            self.config = Self::from_user_settings(ctx);
-            ctx.emit(PromptEvent::Changed);
-        }
-    }
-
-    /// Updates the in-memory prompt configuration to reflect an AI input model change.
-    fn handle_ai_input_model_change(&mut self, ctx: &mut ModelContext<Self>) {
-        log::debug!("Loading new prompt configuration due to AI input model change");
-        self.config = Self::from_user_settings(ctx);
-        ctx.emit(PromptEvent::Changed);
-    }
 }
 
 impl Entity for Prompt {
@@ -323,27 +232,15 @@ impl PromptConfiguration {
     /// The default Warp prompt, synthesized from legacy prompt settings.
     /// The order of chips is important and would affect a lot of users if rearranged.
     pub fn default_prompt() -> Self {
-        Self::default_prompt_with_pr_chip_suppressed(false)
-    }
-
-    pub fn default_prompt_with_pr_chip_suppressed(suppress_pr_chip: bool) -> Self {
-        use crate::features::FeatureFlag;
-
-        let mut chips = vec![
+        let chips = [
             ContextChipKind::CondaEnvironment,
             ContextChipKind::VirtualEnvironment,
             ContextChipKind::Ssh,
             ContextChipKind::Subshell,
             ContextChipKind::NodeVersion,
             ContextChipKind::WorkingDirectory,
-            ContextChipKind::ShellGitBranch,
-            ContextChipKind::GitDiffStats,
             ContextChipKind::KubernetesContext,
         ];
-        if FeatureFlag::GithubPrPromptChip.is_enabled() && !suppress_pr_chip {
-            chips.push(ContextChipKind::GithubPullRequest);
-        }
-
         Self::from_chips(chips, false, WarpPromptSeparator::None)
     }
 
@@ -355,10 +252,8 @@ impl PromptConfiguration {
         Self {
             chips: chips
                 .into_iter()
-                .filter(ContextChipKind::is_available_in_terminal_build)
                 .map(|chip| PromptChip::new(chip, Default::default()))
                 .collect(),
-            did_separate_git_diff_stats: true,
             same_line_prompt_enabled,
             separator,
         }
@@ -368,40 +263,7 @@ impl PromptConfiguration {
         self.chips
             .iter()
             .map(|chip| chip.chip.clone())
-            .filter(ContextChipKind::is_available_in_terminal_build)
             .collect_vec()
-    }
-
-    /// Normalizes custom prompt configs after deserialization.
-    ///
-    /// `ShellGitBranch` originally rendered both the branch selector and git diff stats.
-    /// To preserve the previous behavior, we insert `GitDiffStats` immediately after `ShellGitBranch`.
-    ///
-    /// This is gated by `did_separate_git_diff_stats` so we do not re-insert `GitDiffStats` after a
-    /// user intentionally removes it and saves their custom prompt.
-    fn normalize_custom_prompt_config(mut self) -> Self {
-        self.chips
-            .retain(|chip| chip.chip.is_available_in_terminal_build());
-        if !true && !self.did_separate_git_diff_stats {
-            let already_has_git_diff_stats = self
-                .chips
-                .iter()
-                .any(|chip| chip.chip == ContextChipKind::GitDiffStats);
-            if !already_has_git_diff_stats {
-                let shell_git_branch_index = self
-                    .chips
-                    .iter()
-                    .position(|chip| chip.chip == ContextChipKind::ShellGitBranch);
-                if let Some(index) = shell_git_branch_index {
-                    self.chips.insert(
-                        index + 1,
-                        PromptChip::new(ContextChipKind::GitDiffStats, Default::default()),
-                    );
-                }
-            }
-            self.did_separate_git_diff_stats = true;
-        }
-        self
     }
 
     pub fn same_line_prompt_enabled(&self) -> bool {

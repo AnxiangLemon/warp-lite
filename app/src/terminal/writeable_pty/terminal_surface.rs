@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 
-use ::ai::pty::PtyWriteMode as AIAgentPtyWriteMode;
 use async_channel::Sender;
 #[cfg(unix)]
 use warpui::AppContext;
@@ -22,13 +21,8 @@ use crate::terminal::{ShellLaunchData, SizeUpdate};
 /// resizing, command execution, and native shell completions.
 pub enum PtyIntent {
     CtrlD,
-    Interrupt,
     ShutdownPty,
     WriteBytes(Cow<'static, [u8]>),
-    WriteAgentInput {
-        bytes: Cow<'static, [u8]>,
-        mode: AIAgentPtyWriteMode,
-    },
     Resize(SizeUpdate),
     ExecuteCommand(ExecuteCommandEvent),
     RunNativeShellCompletions {

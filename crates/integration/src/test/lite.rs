@@ -37,9 +37,6 @@ pub use stability::{
     test_lite_multiterminal_background_stability, test_lite_multiterminal_stability,
 };
 use warp::appearance::Appearance;
-use warp::integration_testing::assertions::{
-    assert_lite_runtime_services_are_absent, assert_logged_out,
-};
 use warp::integration_testing::command_palette::{close_command_palette, open_command_palette};
 use warp::integration_testing::command_search::{
     assert_command_search_has_results, assert_command_search_is_open,
@@ -49,9 +46,7 @@ use warp::integration_testing::context_chips::{
     DisplayChip, DisplayChipAction, DisplayChipKind, DisplayChipMenu, DisplayChipMenuAction,
 };
 use warp::integration_testing::pane_group::{assert_focused_pane_index, assert_num_panes_in_tab};
-use warp::integration_testing::persistence::{
-    PersistenceScope, database_file_path_for_current_scope, database_file_path_for_scope,
-};
+use warp::integration_testing::persistence::database_file_path;
 use warp::integration_testing::step::new_step_with_default_assertions;
 use warp::integration_testing::tab::assert_tab_title;
 use warp::integration_testing::terminal::util::{ExactLine, ExpectedExitStatus};
@@ -64,15 +59,12 @@ use warp::integration_testing::terminal::{
 use warp::integration_testing::view_getters::{
     pane_group_view, single_terminal_view_for_tab, workspace_view,
 };
-use warp::integration_testing::workspace::{
-    AddTabWithShellSource, assert_focused_tab_index, assert_tab_count,
-};
-use warp::settings::{AISettings, DebugSettings, RESTORE_SESSION, ThemeSettings};
+use warp::integration_testing::workspace::{assert_focused_tab_index, assert_tab_count};
+use warp::settings::{DebugSettings, RESTORE_SESSION, ThemeSettings};
 use warp::settings_view::{FeaturesPageAction, SettingsAction, SettingsSection, SettingsView};
 use warp::terminal::available_shells::AvailableShells;
 use warp::themes::theme::ThemeKind;
 use warp::themes::theme_chooser::ThemeChooserMode;
-use warp::workspace::header_toolbar_item::HeaderToolbarItemKind;
 use warp::workspace::tab_settings::{TabSettings, VerticalTabsDisplayGranularity};
 use warp::workspace::{ActiveSession, WorkspaceAction};
 use warpui_core::assets::asset_cache::{AssetCache, AssetSource, AssetState};
@@ -83,7 +75,6 @@ use warpui_core::platform::LineStyle;
 use warpui_core::text_layout::{DEFAULT_TOP_BOTTOM_RATIO, StyleAndFont, TextStyle};
 use warpui_core::{SingletonEntity as _, async_assert, async_assert_eq};
 
-use super::TEST_ONLY_ASSETS;
 use crate::Builder;
 
 const TAB_TITLE: &str = "Lite project";
@@ -130,13 +121,13 @@ fn lite_builder() -> Builder {
 
 fn prepare_directory(utils: &mut TestSetupUtils) -> PathBuf {
     let state_dir = warp_core::paths::state_dir();
-    let database_path = database_file_path_for_scope(&PersistenceScope::App);
+    let database_path = database_file_path();
     assert_test_namespace(&state_dir);
     assert_test_namespace(&database_path);
     assert_eq!(database_path.parent(), Some(state_dir.as_path()));
     assert_eq!(
         database_path.file_name(),
-        Some(std::ffi::OsStr::new("warp.sqlite"))
+        Some(std::ffi::OsStr::new("terminal.sqlite3"))
     );
     utils.set_env(STATE_DIR_ENV, Some(state_dir));
     utils.set_env(DATABASE_ENV, Some(database_path));
@@ -193,7 +184,10 @@ fn test_database_path() -> PathBuf {
     );
     assert_test_namespace(&path);
     assert_eq!(path.parent(), Some(test_state_dir().as_path()));
-    assert_eq!(path.file_name(), Some(std::ffi::OsStr::new("warp.sqlite")));
+    assert_eq!(
+        path.file_name(),
+        Some(std::ffi::OsStr::new("terminal.sqlite3"))
+    );
     path
 }
 
@@ -370,21 +364,18 @@ pub fn test_lite_chinese_settings() -> Builder {
                     },
                 ),
         )
-        .with_step(assert_logged_out())
-        .with_step(assert_lite_runtime_services_are_absent())
         .with_step(
             new_step_with_default_assertions(
                 "Verify the local terminal before opening Lite settings",
             )
             .add_named_assertion(
-                "The terminal runs locally with AI and debug overlays disabled",
+                "The terminal runs locally with debug overlays disabled",
                 |app, window_id| {
                     single_terminal_view_for_tab(app, window_id, 0).read(app, |view, ctx| {
                         async_assert!(
                             view.active_session_is_local(ctx) == Some(true)
-                                && !AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
                                 && !DebugSettings::as_ref(ctx).should_show_memory_stats(),
-                            "Lite should have a local terminal without AI or debug overlays"
+                            "Lite should have a local terminal without debug overlays"
                         )
                     })
                 },
@@ -441,6 +432,22 @@ pub fn test_lite_chinese_settings() -> Builder {
             ),
         );
 
+    builder = builder.with_step(
+        new_step_with_default_assertions("Open settings from the title bar")
+            .with_click_on_saved_position("workspace-settings-button")
+            .add_named_assertion("The settings tab is selected", |app, window_id| {
+                workspace_view(app, window_id).read(app, |workspace, ctx| {
+                    let snapshot = workspace.snapshot(window_id, false, ctx);
+                    async_assert!(
+                        snapshot.tabs.len() == 2
+                            && workspace.active_tab_index() == 1
+                            && snapshot.tabs[1].custom_title.as_deref() == Some("设置"),
+                        "The title bar button must open and select settings"
+                    )
+                })
+            }),
+    );
+
     for (section, screenshot) in [
         (SettingsSection::Features, "lite-settings-terminal.png"),
         (SettingsSection::Appearance, "lite-settings-appearance.png"),
@@ -486,16 +493,6 @@ pub fn test_lite_chinese_settings() -> Builder {
                         return AssertionOutcome::failure("Opening settings repeatedly must reuse the same tab".to_owned());
                     }
                     async_assert!(snapshot.tabs[1].group_id.is_none() && snapshot.tabs[1].custom_title.as_deref() == Some("设置"), "Settings must be an ungrouped final tab")
-                })
-            })
-            .add_named_assertion("The unavailable project and code tool panels stay hidden", |app, window_id| {
-                workspace_view(app, window_id).read(app, |workspace, ctx| {
-                    async_assert!(
-                        !workspace.is_left_panel_open(ctx)
-                            && !HeaderToolbarItemKind::ToolsPanel.is_available(ctx)
-                            && !HeaderToolbarItemKind::CodeReview.is_available(ctx),
-                        "Lite settings must not reopen project, global search, or code tool panels"
-                    )
                 })
             });
         if section == SettingsSection::About {
@@ -623,9 +620,7 @@ pub fn test_lite_chinese_settings() -> Builder {
                 app.dispatch_typed_action(
                     window_id,
                     &[workspace.id()],
-                    &WorkspaceAction::AddTerminalTab {
-                        hide_homepage: true,
-                    },
+                    &WorkspaceAction::AddTerminalTab,
                 );
             })
             .add_named_assertion(
@@ -658,7 +653,6 @@ pub fn test_lite_terminal_management() -> Builder {
                 .expect("should create a second project directory");
         })
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
-        .with_step(assert_lite_runtime_services_are_absent())
         .with_step(
             new_step_with_default_assertions("Migrate the old horizontal layout into a visible sidebar")
                 .add_named_assertion("The old preference now opens the vertical tab sidebar", |app, window_id| {
@@ -715,9 +709,7 @@ pub fn test_lite_terminal_management() -> Builder {
                     app.dispatch_typed_action(
                         window_id,
                         &[workspace.id()],
-                        &WorkspaceAction::AddTerminalTab {
-                            hide_homepage: true,
-                        },
+                        &WorkspaceAction::AddTerminalTab,
                     );
                 })
                 .add_named_assertion("Two tabs are visible", assert_tab_count(2))
@@ -884,7 +876,6 @@ pub fn test_lite_terminal_management() -> Builder {
                 )
                 .add_named_assertion("The terminal input owns focus", assert_input_is_focused()),
         )
-        .with_step(assert_lite_runtime_services_are_absent())
 }
 
 pub fn test_lite_terminal_smoke() -> Builder {
@@ -909,7 +900,7 @@ pub fn test_lite_terminal_smoke() -> Builder {
                 .with_action(|app, window_id, _| {
                     let workspace = workspace_view(app, window_id);
                     workspace.update(app, |workspace, ctx| {
-                        workspace.add_terminal_tab(true, ctx);
+                        workspace.add_terminal_tab(ctx);
                     });
                     app.dispatch_typed_action(
                         window_id,
@@ -919,12 +910,11 @@ pub fn test_lite_terminal_smoke() -> Builder {
                 })
                 .add_named_assertion("The original terminal remains available", assert_tab_count(1)),
         )
-        .with_step(assert_logged_out())
         .with_step(
             new_step_with_default_assertions("Create a second local terminal tab")
                 .with_action(|app, window_id, _| {
                     workspace_view(app, window_id).update(app, |workspace, ctx| {
-                        workspace.add_terminal_tab(true, ctx);
+                        workspace.add_terminal_tab(ctx);
                     });
                 })
                 .add_named_assertion("Two terminal tabs are open", |app, window_id| {
@@ -1039,14 +1029,6 @@ pub fn test_lite_terminal_smoke() -> Builder {
                 .with_action(|app, _, _| {
                     app.dispatch_global_action("workspace:save_app", ());
                 })
-                .add_named_assertion("Lite keeps AI disabled", |app, _| {
-                    AISettings::handle(app).read(app, |settings, ctx| {
-                        async_assert!(
-                            !settings.is_any_ai_enabled(ctx),
-                            "Lite should keep AI disabled"
-                        )
-                    })
-                })
                 .add_named_assertion("Project tab keeps the directory containing spaces", |app, window_id| {
                     let expected = PathBuf::from(std::env::var_os(DIRECTORY_ENV).expect("test directory should be set"));
                     single_terminal_view_for_tab(app, window_id, 1).read(app, |view, _| {
@@ -1059,7 +1041,7 @@ pub fn test_lite_terminal_smoke() -> Builder {
                 })
                 .add_named_assertion("Read-only history uses the same absolute database as the writer", |_, _| {
                     let expected = test_database_path();
-                    let actual = database_file_path_for_current_scope();
+                    let actual = database_file_path();
                     async_assert!(
                         actual.is_absolute() && actual == expected,
                         "Expected the primary test database {expected:?}, got {actual:?}"
@@ -1179,64 +1161,6 @@ pub fn test_lite_terminal_smoke() -> Builder {
     }
 }
 
-pub fn test_lite_restore_named_tabs() -> Builder {
-    lite_builder()
-        .with_setup(|utils| {
-            let directory = prepare_directory(utils);
-            let database_path = test_database_path();
-            warp::integration_testing::create_file_from_assets(
-                TEST_ONLY_ASSETS,
-                "three_tabs.sqlite",
-                &database_path,
-            );
-            let mut conn = SqliteConnection::establish(database_path.to_str().expect("database path should be UTF-8"))
-                .expect("should open the test fixture database");
-            sql_query("UPDATE tabs SET custom_title = ?")
-                .bind::<Text, _>(TAB_TITLE)
-                .execute(&mut conn)
-                .expect("should give restored tabs a custom name");
-            sql_query("UPDATE terminal_panes SET cwd = ?")
-                .bind::<Text, _>(directory.to_string_lossy().into_owned())
-                .execute(&mut conn)
-                .expect("should give restored terminals a directory containing spaces");
-        })
-        .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
-        .with_step(wait_until_bootstrapped_single_pane_for_tab(1))
-        .with_step(wait_until_bootstrapped_single_pane_for_tab(2))
-        .with_step(
-            new_step_with_default_assertions("Restore named terminal tabs from a saved fixture")
-                .add_named_assertion("All three tabs restore their names and project directories", |app, window_id| {
-                    let expected = PathBuf::from(std::env::var_os(DIRECTORY_ENV).expect("test directory should be set"));
-                    let tab_count = workspace_view(app, window_id).read(app, |workspace, _| workspace.tab_count());
-                    if tab_count != 3 {
-                        return AssertionOutcome::failure(format!("Expected three restored tabs, got {tab_count}"));
-                    }
-                    for tab_index in 0..3 {
-                        let title = pane_group_view(app, window_id, tab_index).read(app, |pane_group, ctx| pane_group.display_title(ctx));
-                        let directory = single_terminal_view_for_tab(app, window_id, tab_index).read(app, |view, _| view.pwd());
-                        if title != TAB_TITLE || !directory.as_deref().is_some_and(|pwd| same_directory(pwd, &expected)) {
-                            return AssertionOutcome::failure(format!(
-                                "Restored tab {tab_index}: expected title {TAB_TITLE:?} and directory {expected:?}, got {title:?} and {directory:?}"
-                            ));
-                        }
-                    }
-                    let evidence = serde_json::json!({
-                        "check": "restore named tabs and cwd from a SQLite fixture",
-                        "fixture": "three_tabs.sqlite",
-                        "tab_count": tab_count,
-                        "title": TAB_TITLE,
-                        "directory": expected,
-                        "process_restart_tested": false,
-                    });
-                    let evidence_path = test_state_dir().join("lite-restore-evidence.json");
-                    std::fs::write(&evidence_path, serde_json::to_vec_pretty(&evidence).expect("evidence should serialize"))
-                        .expect("should preserve fixture restoration evidence");
-                    println!("Lite restoration evidence: {}", evidence_path.display());
-                    AssertionOutcome::Success
-                }),
-        )
-}
-
 pub fn test_lite_restore_saved_tabs() -> Builder {
     let builder = lite_builder()
         .with_setup(|utils| {
@@ -1288,7 +1212,6 @@ pub fn test_lite_restore_saved_tabs() -> Builder {
         })
         .with_step(wait_until_bootstrapped_single_pane_for_tab(0))
         .with_step(wait_until_bootstrapped_single_pane_for_tab(1))
-        .with_step(assert_logged_out())
         .with_step(
             new_step_with_default_assertions("Restore the saved directory group when present")
                 .add_named_assertion("The directory group and left sidebar survive restart", |app, window_id| {
@@ -1311,7 +1234,7 @@ pub fn test_lite_restore_saved_tabs() -> Builder {
             new_step_with_default_assertions("Restore the previous process's saved project terminal")
                 .add_named_assertion("Read-only history uses the same absolute database as the writer", |_, _| {
                     let expected = test_database_path();
-                    let actual = database_file_path_for_current_scope();
+                    let actual = database_file_path();
                     async_assert!(
                         actual.is_absolute() && actual == expected,
                         "Expected the primary test database {expected:?}, got {actual:?}"
@@ -1391,7 +1314,7 @@ pub fn test_lite_wsl_directory_search() -> Builder {
             .with_action(|app, window_id, _| {
                 let shell = app.read(|ctx| AvailableShells::as_ref(ctx).get_available_shells().find(|shell| shell.is_wsl()).cloned().unwrap());
                 let workspace = workspace_view(app, window_id);
-                app.dispatch_typed_action(window_id, &[workspace.id()], &WorkspaceAction::AddTabWithShell { shell, source: AddTabWithShellSource::ShellSelectorMenu });
+                app.dispatch_typed_action(window_id, &[workspace.id()], &WorkspaceAction::AddTabWithShell { shell });
             }))
         .with_step(wait_until_bootstrapped_single_pane_for_tab(1)
             .add_named_assertion("WSL uses the isolated test home", |app, window_id| {

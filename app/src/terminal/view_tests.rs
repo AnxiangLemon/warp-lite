@@ -1,43 +1,6 @@
-use warpui::App;
 use warpui::notification::UserNotification;
 
 use super::*;
-use crate::editor::CrdtOperation;
-use crate::terminal::TerminalModel;
-use crate::terminal::model::ansi::{BootstrappedValue, InitShellValue};
-use crate::test_util::add_window_with_terminal;
-
-fn input_operations_for_buffer_content(app: &mut App, content: &str) -> Vec<CrdtOperation> {
-    let terminal = add_window_with_terminal(app, None);
-    terminal.update(app, |view, ctx| {
-        view.input().update(ctx, |input, ctx| {
-            input.replace_buffer_content(content, ctx);
-        });
-    });
-    terminal.read(app, |view, ctx| {
-        view.input()
-            .as_ref(ctx)
-            .latest_buffer_operations()
-            .cloned()
-            .collect()
-    })
-}
-
-/// Bootstraps the terminal model with one completed block and one active long-running block.
-fn bootstrap_with_long_running_block(view: &mut TerminalView) {
-    let mut model = view.model.lock();
-    model.init_shell(InitShellValue {
-        session_id: 0.into(),
-        shell: "zsh".to_owned(),
-        ..Default::default()
-    });
-    model.bootstrapped(BootstrappedValue {
-        shell: "zsh".to_owned(),
-        ..Default::default()
-    });
-    model.simulate_block("ls", "file.txt");
-    model.simulate_long_running_block("long-command", "output");
-}
 
 #[test]
 fn command_first_word_and_suffix_preserves_leading_whitespace() {
@@ -55,59 +18,7 @@ fn command_first_word_and_suffix_handles_alias_without_args() {
     );
 }
 
-fn assert_block_has_find_match(find_model: &TerminalFindModel, block_index: BlockIndex) {
-    assert!(
-        find_model
-            .block_list_find_run()
-            .is_some_and(|run| run.matches_for_block(block_index).next().is_some())
-    );
-}
-
-impl TerminalView {
-    fn is_top_of_active_block_in_viewport(
-        &self,
-        model: &TerminalModel,
-        input_mode: InputMode,
-        app: &AppContext,
-    ) -> bool {
-        let active_block_index = model.block_list().active_block_index();
-        let viewport = self.viewport_state(model.block_list(), input_mode, app);
-        viewport.is_block_in_view(active_block_index, BlockVisibilityMode::TopOfBlockVisible)
-    }
-
-    fn scroll_top_in_lines(
-        &self,
-        model: &TerminalModel,
-        input_mode: InputMode,
-        app: &AppContext,
-    ) -> Lines {
-        let viewport = self.viewport_state(model.block_list(), input_mode, app);
-        viewport.scroll_top_in_lines()
-    }
-
-    fn is_vertically_scrollable(&self, app: &AppContext) -> bool {
-        let total_block_heights = self
-            .model
-            .lock()
-            .block_list()
-            .block_heights()
-            .summary()
-            .height;
-        let visible_rows = self.content_element_height_lines(app);
-        heights_approx_gt(total_block_heights, visible_rows)
-    }
-}
-
-fn read_from_clipboard(ctx: &mut ViewContext<TerminalView>) -> String {
-    TerminalView::read_from_clipboard(Some(ShellFamily::Posix), ctx)
-}
-
 const BODY_PREFIX: &str = "Latest output: ";
-
-// #[test]
-// fn test_navigate_blocks_inverted_blocklist() {
-//     run_navigation_test(InputMode::PinnedToTop);
-// }
 
 #[test]
 fn test_create_notification_shorter_than_max() {
@@ -199,52 +110,13 @@ fn test_create_notification_char_boundaries_respected() {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
-fn copy_forwards_etx_to_pty_on_linux_alt_screen_without_warp_selection() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let terminal = add_window_with_terminal(&mut app, None);
-        let pty_writes: Rc<RefCell<Vec<Vec<u8>>>> = Rc::new(RefCell::new(Vec::new()));
-        let writes = pty_writes.clone();
-        app.update(|ctx| {
-            ctx.subscribe_to_view(&terminal, move |_, event, _| {
-                if let Event::WriteBytesToPty { bytes } = event {
-                    writes.borrow_mut().push(bytes.to_vec());
-                }
-            });
-        });
-
-        terminal.update(&mut app, |view, ctx| {
-            // Enter the alt screen (a fullscreen TUI is in control) and add no
-            // Warp-visible selection of any kind.
-            {
-                let mut model = view.model.lock();
-                model.set_mode(ansi::Mode::SwapScreen {
-                    save_cursor_and_clear_screen: true,
-                });
-                assert!(model.is_alt_screen_active());
-            }
-            assert_eq!("", &read_from_clipboard(ctx));
-
-            // No CLI-subagent / error-screen / grid / input-editor / block
-            // selection exists, so `copy()` reaches the new fallback. The clipboard
-            // is written synchronously, but `WriteBytesToPty` events are dispatched
-            // after the update closure returns, so the PTY-write assertion is made
-            // outside the closure (mirroring `ctrl_c_after_stop_takeover_cancels_conversation`).
-            view.handle_action(&TerminalAction::Copy, ctx);
-
-            assert_eq!(
-                read_from_clipboard(ctx),
-                "",
-                "Copy must not write anything to the clipboard when Warp has no selection"
-            );
-        });
-
-        assert_eq!(
-            *pty_writes.borrow(),
-            vec![vec![C0::ETX]],
-            "Copy on Linux alt screen with no Warp selection must forward exactly one ETX byte to the PTY"
-        );
-    })
+fn shell_exit_command_detection() {
+    assert!(is_shell_exit_command("exit"));
+    assert!(is_shell_exit_command("  Exit 1 "));
+    assert!(is_shell_exit_command("logout"));
+    assert!(is_shell_exit_command("exit $LASTEXITCODE"));
+    assert!(!is_shell_exit_command("npm run dev"));
+    assert!(!is_shell_exit_command("exit-tool --help"));
+    assert!(!is_shell_exit_command("exit && echo done"));
+    assert!(!is_shell_exit_command(""));
 }

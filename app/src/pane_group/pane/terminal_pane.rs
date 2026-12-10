@@ -8,13 +8,10 @@ use warpui::{
 };
 
 use super::{
-    DetachType, PaneConfiguration, PaneContent, PaneId, PaneStackEvent, PaneView, ShareableLink,
-    ShareableLinkError, TerminalPaneId,
+    DetachType, PaneConfiguration, PaneContent, PaneId, PaneStackEvent, PaneView, TerminalPaneId,
 };
 use crate::app_state::{LeafContents, TerminalPaneSnapshot};
-use crate::code::buffer_location::LocalOrRemotePath;
-use crate::pane_group::Event::OpenConversationHistory;
-use crate::pane_group::{self, CodeSource, Direction, PaneGroup};
+use crate::pane_group::{self, Direction, PaneGroup};
 use crate::persistence::{BlockCompleted, ModelEvent};
 use crate::session_management::SessionNavigationData;
 use crate::terminal::general_settings::GeneralSettings;
@@ -130,7 +127,6 @@ impl TerminalPane {
             view.last_focus_ts(),
             view.is_read_only(),
             window_id,
-            view.model.lock().shared_session_status().clone(),
         )
     }
 
@@ -217,13 +213,7 @@ impl PaneContent for TerminalPane {
             uuid: self.uuid.clone(),
             cwd: view.pwd_if_local(app),
             is_active: view.is_active_session(app),
-            is_read_only: view.model.lock().is_read_only(),
             shell_launch_data: view.shell_launch_data_if_local(app),
-            input_config: Some(view.input_config(app.as_ref())),
-            llm_model_override: None,
-            active_profile_id: None,
-            conversation_ids_to_restore: Vec::new(),
-            active_conversation_id: None,
         })
     }
 
@@ -234,14 +224,6 @@ impl PaneContent for TerminalPane {
     fn focus(&self, ctx: &mut ViewContext<PaneGroup>) {
         self.terminal_view(ctx)
             .update(ctx, |view, ctx| view.redetermine_global_focus(ctx));
-    }
-
-    fn shareable_link(
-        &self,
-        ctx: &mut ViewContext<PaneGroup>,
-    ) -> Result<ShareableLink, ShareableLinkError> {
-        let _ = ctx;
-        Ok(ShareableLink::Base)
     }
 
     fn pane_configuration(&self) -> ModelHandle<PaneConfiguration> {
@@ -302,9 +284,7 @@ fn handle_terminal_view_event(
     if group.pane_contents.contains_key(&pane_id) {
         match event {
             Event::Escape => ctx.emit(pane_group::Event::Escape),
-            Event::ExecuteCommand(event) => {
-                ctx.emit(pane_group::Event::ExecuteCommand(event.clone()));
-            }
+            Event::ExecuteCommand(_) => {}
             Event::Exited => {
                 // If the shell process exited before it successfully bootstrapped,
                 // keep the pane open.  There might be useful information visible
@@ -399,17 +379,6 @@ fn handle_terminal_view_event(
             Event::OpenSettings(section) => {
                 ctx.emit(pane_group::Event::OpenSettings(*section));
             }
-            Event::OpenAutoReloadModal { purchased_credits } => {
-                ctx.emit(pane_group::Event::OpenAutoReloadModal {
-                    purchased_credits: *purchased_credits,
-                });
-            }
-            Event::OpenPluginInstructionsPane(agent, kind) => {
-                ctx.emit(pane_group::Event::OpenPluginInstructionsPane(*agent, *kind));
-            }
-            Event::AskAIAssistant(ask_type) => {
-                ctx.emit(pane_group::Event::AskAIAssistant(ask_type.to_owned()))
-            }
             Event::SyncInput(sync_event) => {
                 if SyncedInputState::as_ref(ctx)
                     .should_sync_this_pane_group(ctx.view_id(), ctx.window_id())
@@ -423,111 +392,15 @@ fn handle_terminal_view_event(
             Event::TerminalViewStateChanged => {
                 ctx.emit(pane_group::Event::TerminalViewStateChanged);
             }
-            Event::OnboardingTutorialCompleted => {
-                ctx.emit(pane_group::Event::OnboardingTutorialCompleted);
-            }
-            Event::OpenWorkflowModalWithCommand(command) => {
-                ctx.emit(pane_group::Event::OpenWorkflowModalWithCommand(
-                    command.clone(),
-                ));
-            }
-            Event::OpenWorkflowModalWithCloudWorkflow(workflow_id) => {
-                ctx.emit(pane_group::Event::OpenCloudWorkflowForEdit(*workflow_id));
-            }
-            Event::OpenWorkflowModalWithTemporary(workflow) => {
-                ctx.emit(pane_group::Event::OpenWorkflowModalWithTemporary(
-                    workflow.clone(),
-                ));
-            }
-            Event::OpenPromptEditor => {
-                ctx.emit(pane_group::Event::OpenPromptEditor);
-            }
-            Event::OpenAgentToolbarEditor => {
-                ctx.emit(pane_group::Event::OpenAgentToolbarEditor);
-            }
-            Event::OpenCLIAgentToolbarEditor => {
-                ctx.emit(pane_group::Event::OpenCLIAgentToolbarEditor);
-            }
-            Event::OpenFileInWarp { path, session } => {
-                ctx.emit(pane_group::Event::OpenFileInWarp {
-                    path: LocalOrRemotePath::Local(path.clone()),
-                    session: session.clone(),
-                });
-            }
-            Event::PreviewCodeInWarp { source } => {
-                ctx.emit(pane_group::Event::PreviewCodeInWarp {
-                    source: source.clone(),
-                });
-            }
-            Event::OpenCodeInWarp { source, layout } => {
-                ctx.emit(pane_group::Event::OpenCodeInWarp {
-                    source: source.clone(),
-                    layout: *layout,
-                    line_col: if let CodeSource::Link { range_start, .. } = source {
-                        *range_start
-                    } else {
-                        None
-                    },
-                });
-            }
-            Event::OpenCodeDiff { view } => {
-                ctx.emit(pane_group::Event::OpenCodeDiff { view: view.clone() });
-            }
-            Event::OpenCodeReviewPane(arg) => {
-                ctx.emit(pane_group::Event::OpenCodeReviewPane(arg.clone()));
-            }
-            Event::OpenCodeReviewPaneAndScrollToComment {
-                open_code_review,
-                comment,
-                diff_mode,
-            } => {
-                ctx.emit(pane_group::Event::OpenCodeReviewPaneAndScrollToComment {
-                    open_code_review: open_code_review.clone(),
-                    comment: comment.clone(),
-                    diff_mode: diff_mode.clone(),
-                });
-            }
-            Event::ImportAllCodeReviewComments {
-                open_code_review,
-                comments,
-                diff_mode,
-            } => {
-                ctx.emit(pane_group::Event::ImportAllCodeReviewComments {
-                    open_code_review: open_code_review.clone(),
-                    comments: comments.clone(),
-                    diff_mode: diff_mode.clone(),
-                });
-            }
-            Event::ToggleCodeReviewPane(arg) => {
-                ctx.emit(pane_group::Event::ToggleCodeReviewPane(arg.clone()));
-            }
             // When the host's manual share stops, also stop the share on
             // any local children whose share was auto-created via
             // `inherit_share_for_local_child`. Skipped on wasm because the
             // transitive-share tracker is only populated on non-wasm
             // dispatch paths.
-            Event::StopSharingCurrentSession { .. } => {}
             Event::FocusSession => {
                 group.focus_pane(terminal_pane_id.into(), true, ctx);
                 ctx.emit(pane_group::Event::FocusPaneGroup);
             }
-            Event::OpenWarpDriveObjectInPane(uid) => {
-                ctx.emit(pane_group::Event::OpenWarpDriveObjectInPane(uid.clone()));
-            }
-            Event::OpenSuggestedAgentModeWorkflowModal { workflow_and_id } => {
-                ctx.emit(pane_group::Event::OpenSuggestedAgentModeWorkflowModal {
-                    workflow_and_id: workflow_and_id.clone(),
-                });
-            }
-            Event::OpenSuggestedRuleDialog { rule_and_id } => {
-                ctx.emit(pane_group::Event::OpenSuggestedRuleModal {
-                    rule_and_id: rule_and_id.clone(),
-                });
-            }
-            Event::OpenAIFactCollection { sync_id } => {
-                ctx.emit(pane_group::Event::OpenAIFactCollection { sync_id: *sync_id });
-            }
-            Event::AnonymousUserSignup => ctx.emit(pane_group::Event::AnonymousUserSignup),
             Event::OpenFileWithTarget {
                 path,
                 target,
@@ -571,9 +444,6 @@ fn handle_terminal_view_event(
                     local_pane_id: terminal_pane_id,
                 });
             }
-            Event::OpenConversationHistory => {
-                ctx.emit(OpenConversationHistory);
-            }
             Event::FileUploadFinished(exit_code) => {
                 ctx.emit(pane_group::Event::FileUploadFinished {
                     local_pane_id: terminal_pane_id,
@@ -603,93 +473,11 @@ fn handle_terminal_view_event(
                     upload_id: *upload_id,
                 })
             }
-            Event::SignupAnonymousUser { entrypoint } => {
-                ctx.emit(pane_group::Event::SignupAnonymousUser {
-                    entrypoint: *entrypoint,
-                });
-            }
             Event::OpenThemeChooser => {
                 ctx.emit(pane_group::Event::OpenThemeChooser);
             }
             Event::OpenFilesPalette { source } => {
                 ctx.emit(pane_group::Event::OpenFilesPalette { source: *source })
-            }
-            Event::OpenAddRulePane => {
-                ctx.emit(crate::pane_group::Event::OpenAddRulePane);
-            }
-            Event::OpenRulesPane => {
-                ctx.emit(crate::pane_group::Event::OpenAIFactCollection { sync_id: None });
-            }
-            Event::OpenAddPromptPane { initial_content } => {
-                ctx.emit(crate::pane_group::Event::OpenAddPromptPane {
-                    initial_content: initial_content.clone(),
-                });
-            }
-            Event::OpenEnvironmentManagementPane => {
-                ctx.emit(crate::pane_group::Event::OpenEnvironmentManagementPane);
-            }
-            Event::FileRenamed { old_path, new_path } => {
-                ctx.emit(pane_group::Event::FileRenamed {
-                    old_path: old_path.clone(),
-                    new_path: new_path.clone(),
-                });
-            }
-            Event::FileDeleted { path } => {
-                ctx.emit(pane_group::Event::FileDeleted { path: path.clone() });
-            }
-            Event::ToggleLeftPanel {
-                target_view,
-                force_open,
-            } => {
-                ctx.emit(pane_group::Event::ToggleLeftPanel {
-                    target_view: *target_view,
-                    force_open: *force_open,
-                });
-            }
-            Event::OpenAgentProfileEditor { profile_id } => {
-                ctx.emit(pane_group::Event::OpenAgentProfileEditor {
-                    profile_id: profile_id.clone(),
-                });
-            }
-            Event::InsertCodeReviewComments {
-                repo_path,
-                comments,
-                diff_mode,
-                open_code_review,
-            } => {
-                ctx.emit(pane_group::Event::InsertCodeReviewComments {
-                    repo_path: repo_path.clone(),
-                    comments: comments.to_owned(),
-                    diff_mode: diff_mode.to_owned(),
-                    open_code_review: open_code_review.clone(),
-                });
-            }
-            Event::ShowCloudAgentCapacityModal { variant } => {
-                ctx.emit(pane_group::Event::ShowCloudAgentCapacityModal { variant: *variant });
-            }
-            Event::RevealChildAgent { conversation_id } => {
-                let _ = (&conversation_id,);
-            }
-            Event::SwapPaneToConversation { conversation_id } => {
-                let _ = (&conversation_id,);
-            }
-            Event::EnsureSharedSessionViewerChildPane {
-                conversation_id,
-                session_id,
-            } => {
-                let _ = (&conversation_id, &session_id);
-            }
-            Event::OpenChildAgentInNewTab { conversation_id } => {
-                let _ = (&conversation_id,);
-            }
-            Event::StopAgentConversation { conversation_id } => {
-                let _ = (&conversation_id,);
-            }
-            Event::KillAgentConversation { conversation_id } => {
-                let _ = (&conversation_id,);
-            }
-            Event::StartAgentConversation(request) => {
-                let _ = (&request,);
             }
             _ => {}
         }

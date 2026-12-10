@@ -34,12 +34,17 @@ pub fn render_shell_process_terminated_banner(
             InlineBannerStyle::LowPriority,
             appearance,
             InlineBannerContent {
-                title: "Shell process exited".to_string(),
+                title: "Shell 进程已退出".to_string(),
                 header_icon: Some(InlineBannerIcon {
                     asset_path: "bundled/svg/info.svg",
                     aspect_ratio: 1.,
                     ..Default::default()
                 }),
+                content: Some(vec![Text::new(
+                    "标签页已保留，可以在处理完后关闭它或新建会话。",
+                    appearance.ui_font_family(),
+                    appearance.ui_font_size(),
+                )]),
                 ..Default::default()
             },
         )

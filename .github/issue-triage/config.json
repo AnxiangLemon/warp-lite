@@ -1,9 +1,0 @@
-{
-  "labels": {
-    "bug": { "color": "d73a4a", "description": "Something is not working." },
-    "enhancement": { "color": "a2eeef", "description": "Feature or improvement request." },
-    "documentation": { "color": "0075ca", "description": "Documentation changes." },
-    "duplicate": { "color": "cfd3d7", "description": "Already reported in this repository." },
-    "needs-info": { "color": "fbca04", "description": "More details are needed to reproduce or assess." }
-  }
-}

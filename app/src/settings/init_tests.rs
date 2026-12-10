@@ -2,8 +2,8 @@ use instant::Duration;
 use settings::{PrivatePreferences, PublicPreferences, Setting, SettingsManager};
 use settings_value::SettingsValue;
 use warp_core::features::FeatureFlag;
+use warp_core::settings::SupportedPlatforms;
 use warp_core::settings::macros::define_settings_group;
-use warp_core::settings::{SupportedPlatforms, SyncToCloud};
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::SingletonEntity;
 use warpui_extras::user_preferences;
@@ -21,7 +21,6 @@ define_settings_group!(MigrationTestSettings, settings: [
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "migration_test.public_setting",
@@ -30,7 +29,6 @@ define_settings_group!(MigrationTestSettings, settings: [
         type: String,
         default: String::new(),
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "migration_test.public_string_setting",
@@ -39,7 +37,6 @@ define_settings_group!(MigrationTestSettings, settings: [
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -378,8 +375,8 @@ fn test_migration_with_multiple_setting_types() {
 
 mod notifications_migration {
     use settings::{PrivatePreferences, PublicPreferences, SettingsManager};
+    use warp_core::settings::SupportedPlatforms;
     use warp_core::settings::macros::define_settings_group;
-    use warp_core::settings::{SupportedPlatforms, SyncToCloud};
     use warpui_extras::user_preferences;
 
     use crate::terminal::session_settings::NotificationsSettings;
@@ -389,7 +386,6 @@ mod notifications_migration {
             type: NotificationsSettings,
             default: NotificationsSettings::default(),
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Never,
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "migration_test.notifications",
@@ -447,7 +443,6 @@ fn test_notifications_from_file_value_rejects_serde_format_duration() {
         "is_long_running_enabled": true,
         "long_running_threshold": {"secs": 60, "nanos": 0},
         "is_password_prompt_enabled": true,
-        "is_agent_task_completed_enabled": true,
         "is_needs_attention_enabled": true,
         "play_notification_sound": true,
     });
@@ -550,18 +545,16 @@ fn lite_settings_keep_terminal_preferences_without_agent_cloud_or_voice_models()
             },
         );
         app.read(|ctx| {
-            assert!(*crate::terminal::general_settings::GeneralSettings::as_ref(ctx).restore_session);
+            assert!(
+                *crate::terminal::general_settings::GeneralSettings::as_ref(ctx).restore_session
+            );
             assert!(ctx.has_singleton_model::<crate::settings::ThemeSettings>());
-            assert!(ctx.has_singleton_model::<crate::terminal::session_settings::SessionSettings>());
+            assert!(
+                ctx.has_singleton_model::<crate::terminal::session_settings::SessionSettings>()
+            );
             assert!(ctx.has_singleton_model::<crate::workspace::tab_settings::TabSettings>());
-            assert!(ctx.has_singleton_model::<crate::settings::AISettings>());
-            assert!(!ctx.has_singleton_model::<crate::ai::cloud_agent_settings::CloudAgentSettings>());
-            assert!(!ctx.has_singleton_model::<crate::settings::TuiVoiceSettings>());
-            assert!(!ctx.has_singleton_model::<crate::settings::TuiAutoupdateSettings>());
-            assert!(!ctx.has_singleton_model::<crate::settings::TuiThemeSettings>());
-            assert!(!ctx.has_singleton_model::<crate::settings::TuiZeroStateSettings>());
-            assert!(!ctx.has_singleton_model::<crate::terminal::shared_session::settings::SharedSessionSettings>());
-            assert!(!ctx.has_singleton_model::<crate::settings::SharedObjectLimitBannerSettings>());
+            assert!(ctx.has_singleton_model::<crate::settings::DefaultSessionSettings>());
+            assert!(ctx.has_singleton_model::<crate::settings::PrivacySettings>());
         });
     });
 }

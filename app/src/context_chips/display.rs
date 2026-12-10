@@ -1,20 +1,18 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use warp_core::features::FeatureFlag;
 use warpui::elements::{
     ChildView, Clipped, Container, CrossAxisAlignment, Element, Flex, MainAxisAlignment,
     MainAxisSize, ParentElement, Wrap,
 };
 use warpui::{
-    AppContext, Entity, EntityId, FocusContext, ModelHandle, SingletonEntity, TypedActionView,
-    View, ViewContext, ViewHandle,
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 
+use super::ChipResult;
+use super::current_prompt::CurrentPrompt;
 use super::display_chip::{DisplayChip, DisplayChipConfig, PromptDisplayChipEvent};
-use super::prompt_type::PromptType;
-use super::{ChipResult, ContextChipKind, git_line_changes_from_chips};
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
+use super::prompt_snapshot::PromptSnapshot;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChipAction, PromptChipShellCommand};
 use crate::settings::InputSettings;
@@ -46,55 +44,28 @@ impl RowBuilder {
 
 /// A view for displaying the prompt.
 pub struct PromptDisplay {
-    prompt: ModelHandle<PromptType>,
+    prompt: ModelHandle<CurrentPrompt>,
     display_chips: Vec<ViewHandle<DisplayChip>>,
-    terminal_view_id: EntityId,
     menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
     session_context: Option<SessionContext>,
-    current_repo_path: Option<PathBuf>,
     model_events: ModelHandle<ModelEventDispatcher>,
 
     /// Whether the pane this prompt belongs to is currently focused.
     pane_is_focused: bool,
-
-    /// Whether this terminal is viewing a shared session.
-    is_shared_session_viewer: bool,
-}
-
-const PROMPT_CHIP_DISPLAY_ID: &str = "PromptChipDisplay";
-
-#[derive(Debug, Clone)]
-pub enum PromptDisplayAction {
-    SelectGitBranch { value: String },
 }
 
 pub enum PromptDisplayEvent {
     OpenFile(String),
-    OpenTextFileInCodeEditor(String),
-    ToggleMenu {
-        open: bool,
-    },
-    OpenCodeReview,
-    OpenConversationHistory,
-    OpenCommandPaletteFiles,
-    RunAgentQuery(String),
+    ToggleMenu { open: bool },
     TryExecuteCommand(PromptChipShellCommand),
-    OpenAIDocument {
-        document_id: AIDocumentId,
-        document_version: AIDocumentVersion,
-    },
 }
 
 impl PromptDisplay {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        prompt: ModelHandle<PromptType>,
-        terminal_view_id: EntityId,
+        prompt: ModelHandle<CurrentPrompt>,
         menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
         session_context: Option<SessionContext>,
-        current_repo_path: Option<PathBuf>,
         model_events: ModelHandle<ModelEventDispatcher>,
-        is_shared_session_viewer: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         ctx.observe(&prompt, |me, _, ctx| me.handle_prompt_change(ctx));
@@ -102,13 +73,10 @@ impl PromptDisplay {
         Self {
             prompt,
             display_chips: vec![],
-            terminal_view_id,
             menu_positioning_provider,
             session_context,
-            current_repo_path,
             model_events,
             pane_is_focused: true,
-            is_shared_session_viewer,
         }
     }
 
@@ -129,7 +97,6 @@ impl PromptDisplay {
                 existing_chip.read(ctx, |chip, _| {
                     chip.value() != chip_result.value.as_ref()
                         || chip.chip_kind() != &chip_result.kind
-                        || chip.on_click_values() != chip_result.on_click_values.as_slice()
                 })
             })
     }
@@ -147,42 +114,27 @@ impl PromptDisplay {
 
     /// Collects the current chips from the prompt model, filtering out chips with no value.
     fn collect_chips(&self, ctx: &AppContext) -> Vec<ChipResult> {
-        self.prompt
-            .as_ref(ctx)
-            .chips(ctx)
-            .into_iter()
+        PromptSnapshot::from_current_prompt(self.prompt.as_ref(ctx), ctx)
+            .chips()
+            .iter()
             .filter(|chip| chip.value.is_some())
+            .cloned()
             .collect()
     }
 
     fn reset_chips(&mut self, new_chips: &[ChipResult], ctx: &mut ViewContext<Self>) {
-        let git_line_changes_info = git_line_changes_from_chips(new_chips);
-
         self.display_chips.clear();
-        let mut display_chips = new_chips.iter().peekable();
-        while let Some(chip_result) = display_chips.next() {
-            let next_chip_kind = display_chips
-                .peek()
-                .map(|chip_result| chip_result.kind.clone());
-
-            let is_shared_session_viewer = self.is_shared_session_viewer;
-
+        for chip_result in new_chips {
             let view_handle = ctx.add_typed_action_view(|ctx| {
-                let mut chip = DisplayChip::new(
-                    ctx,
+                DisplayChip::new(
                     chip_result.clone(),
-                    next_chip_kind,
                     DisplayChipConfig {
-                        terminal_view_id: self.terminal_view_id,
                         menu_positioning_provider: self.menu_positioning_provider.clone(),
                         session_context: self.session_context.clone(),
-                        current_repo_path: self.current_repo_path.clone(),
                         model_events: self.model_events.clone(),
-                        is_shared_session_viewer,
                     },
-                );
-                chip.maybe_set_git_line_changes_info(git_line_changes_info.clone());
-                chip
+                    ctx,
+                )
             });
 
             ctx.subscribe_to_view(&view_handle, move |_, _, event, ctx| match event {
@@ -190,42 +142,12 @@ impl PromptDisplay {
                     ctx.emit(PromptDisplayEvent::OpenFile(value.clone()));
                     ctx.notify();
                 }
-                PromptDisplayChipEvent::OpenTextFileInCodeEditor(value) => {
-                    ctx.emit(PromptDisplayEvent::OpenTextFileInCodeEditor(value.clone()));
-                    ctx.notify();
-                }
                 PromptDisplayChipEvent::ToggleMenu { open } => {
                     ctx.emit(PromptDisplayEvent::ToggleMenu { open: *open });
                     ctx.notify();
                 }
-                PromptDisplayChipEvent::OpenCodeReview => {
-                    ctx.emit(PromptDisplayEvent::OpenCodeReview);
-                    ctx.notify();
-                }
-                PromptDisplayChipEvent::OpenConversationHistory => {
-                    ctx.emit(PromptDisplayEvent::OpenConversationHistory);
-                    ctx.notify();
-                }
-                PromptDisplayChipEvent::OpenCommandPaletteFiles => {
-                    ctx.emit(PromptDisplayEvent::OpenCommandPaletteFiles);
-                    ctx.notify();
-                }
-                PromptDisplayChipEvent::RunAgentQuery(query) => {
-                    ctx.emit(PromptDisplayEvent::RunAgentQuery(query.clone()));
-                    ctx.notify();
-                }
                 PromptDisplayChipEvent::TryExecuteCommand(cmd) => {
                     ctx.emit(PromptDisplayEvent::TryExecuteCommand(cmd.clone()));
-                    ctx.notify();
-                }
-                PromptDisplayChipEvent::OpenAIDocument {
-                    document_id,
-                    document_version,
-                } => {
-                    ctx.emit(PromptDisplayEvent::OpenAIDocument {
-                        document_id: *document_id,
-                        document_version: *document_version,
-                    });
                     ctx.notify();
                 }
             });
@@ -259,36 +181,9 @@ impl PromptDisplay {
         }
     }
 
-    /// Update whether this terminal is viewing a shared session
-    pub fn update_shared_session_viewer_status(
-        &mut self,
-        is_viewer: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if self.is_shared_session_viewer != is_viewer {
-            self.is_shared_session_viewer = is_viewer;
-
-            // Re-render chips to show/hide the shared session viewer-specific chips
-            let new_chips = self.collect_chips(ctx);
-            self.reset_chips(&new_chips, ctx);
-            ctx.notify();
-        }
-    }
-
     /// The current prompt text.
     pub fn text(&self, ctx: &AppContext) -> String {
         self.prompt.as_ref(ctx).prompt_as_string(ctx)
-    }
-
-    #[cfg(feature = "integration_tests")]
-    pub fn git_branch(&self, ctx: &AppContext) -> Option<String> {
-        self.prompt.read(ctx, |prompt, ctx| {
-            prompt
-                .chips(ctx)
-                .iter()
-                .find(|chip_result| matches!(chip_result.kind, ContextChipKind::ShellGitBranch))
-                .and_then(|chip_result| chip_result.value.as_ref().map(|v| v.to_string()))
-        })
     }
 
     pub fn close_all_chip_menus(&mut self, ctx: &mut ViewContext<Self>) {
@@ -299,36 +194,10 @@ impl PromptDisplay {
         }
         ctx.notify();
     }
-
-    /// Update the current repository path and rebuild chips.
-    pub fn update_repo_path(&mut self, repo_path: Option<PathBuf>, ctx: &mut ViewContext<Self>) {
-        self.current_repo_path = repo_path;
-        let new_chips = self.collect_chips(ctx);
-        if self.check_if_chip_values_have_changed(&new_chips, ctx) {
-            self.reset_chips(&new_chips, ctx);
-        }
-        ctx.notify();
-    }
 }
 
 impl Entity for PromptDisplay {
     type Event = PromptDisplayEvent;
-}
-
-impl TypedActionView for PromptDisplay {
-    type Action = PromptDisplayAction;
-
-    fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        match action {
-            PromptDisplayAction::SelectGitBranch { value } => {
-                ctx.emit(PromptDisplayEvent::TryExecuteCommand(
-                    PromptChipShellCommand::GitCheckout {
-                        branch_name: value.clone(),
-                    },
-                ));
-            }
-        }
-    }
 }
 
 impl View for PromptDisplay {
@@ -350,9 +219,8 @@ impl View for PromptDisplay {
     }
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
-        let should_render_udi_chips = InputSettings::as_ref(app)
-            .is_universal_developer_input_enabled(app)
-            || FeatureFlag::AgentView.is_enabled();
+        let should_render_udi_chips =
+            InputSettings::as_ref(app).is_universal_developer_input_enabled(app);
         let mut row = if should_render_udi_chips {
             RowBuilder::Wrap(
                 Wrap::row()
@@ -370,16 +238,9 @@ impl View for PromptDisplay {
             )
         };
 
-        self.display_chips.iter().for_each(|display_chip| {
-            let chip = display_chip.as_ref(app);
-            // AgentPlanAndTodoList is only shown in the agent input footer
-            if matches!(chip.chip_kind(), ContextChipKind::AgentPlanAndTodoList) {
-                return;
-            }
-            if chip.should_render(app) {
-                row.add_child(ChildView::new(display_chip).finish());
-            }
-        });
+        for display_chip in &self.display_chips {
+            row.add_child(ChildView::new(display_chip).finish());
+        }
 
         // This is a hack to apply horizontal clipping without vertical clipping (for padding).
         Container::new(

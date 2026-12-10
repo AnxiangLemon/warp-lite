@@ -99,6 +99,7 @@ impl AppCallbackDispatcher {
             init_fn(ctx, async move { app_clone }.boxed_local());
 
             // Validate all of the registered bindings now that the app is initialized.
+            #[cfg(debug_assertions)]
             ctx.validate_bindings();
         });
     }

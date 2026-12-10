@@ -9,12 +9,8 @@ use warpui::units::IntoPixels;
 use warpui::{AppContext, Element, SingletonEntity};
 
 use crate::appearance::Appearance;
-use crate::context_chips::display_chip::{
-    GitLineChanges, UdiChipConfig, chip_container, render_git_diff_stats_content, render_udi_chip,
-    udi_font_size,
-};
+use crate::context_chips::display_chip::{UdiChipConfig, render_udi_chip};
 use crate::context_chips::prompt_snapshot::PromptSnapshot;
-use crate::context_chips::{ChipValue, ContextChipKind};
 use crate::search::command_palette::navigation::search::SessionHighlightIndices;
 use crate::search::result_renderer::ItemHighlightState;
 use crate::session_management::{CommandContext, SessionNavigationData};
@@ -130,8 +126,8 @@ fn render_current_session_pill(
     Shrinkable::new(
         // We need different flex values when different hint texts are present, otherwise the actual command won't take up enough room.
         match command_context {
-            CommandContext::LastRunCommand { .. } | CommandContext::LastRunAIBlock { .. } => 0.5,
-            CommandContext::RunningCommand { .. } | CommandContext::RunningAIBlock { .. } => 0.35,
+            CommandContext::LastRunCommand { .. } => 0.5,
+            CommandContext::RunningCommand { .. } => 0.35,
             CommandContext::None => 1.,
         },
         Align::new(
@@ -153,35 +149,7 @@ fn render_prompt_udi(snapshot: &PromptSnapshot, appearance: &Appearance) -> Box<
         let Some(value) = chip_result.value() else {
             continue;
         };
-        // GitDiffStats are rendered differently than other chips, so we handle them separately.
-        // This ensures that the rendered chip matches the live input chip.
-        if matches!(chip_result.kind(), ContextChipKind::GitDiffStats) {
-            let line_changes = match value {
-                ChipValue::GitDiffStats(g) => g.clone(),
-                ChipValue::Text(raw) => {
-                    let Some(parsed) = GitLineChanges::parse_from_git_output(raw) else {
-                        continue;
-                    };
-                    parsed
-                }
-                ChipValue::GitBranchStatus(_) => continue,
-            };
-            let font_size = udi_font_size(appearance);
-            let content = render_git_diff_stats_content(
-                &line_changes,
-                font_size,
-                appearance.monospace_font_family(),
-                font_size,
-                appearance,
-            );
-            chip_row.add_child(chip_container(content, Some(Border::all(0.)), appearance).finish());
-            continue;
-        }
-
-        let color = chip_result
-            .kind()
-            .default_styles(appearance, false)
-            .value_color;
+        let color = chip_result.kind().default_styles(appearance).value_color;
         let value_text = value.to_string();
         let config = if let Some(icon) = chip_result.kind().udi_icon() {
             UdiChipConfig::new_with_icon(icon, color, value_text)
@@ -360,18 +328,6 @@ impl CommandRenderInfo {
                     Some(mins) => format!("Completed {mins} minutes ago"),
                     None => "No timestamp found".to_string(),
                 },
-            },
-            CommandContext::RunningAIBlock { prompt } => CommandRenderInfo {
-                command_text: Some(prompt),
-                hint_text: "Running...".to_string(),
-                row_spacing: styles::NAVIGATION_PALETTE_COMMAND_ROW_SPACING,
-                hint_margin: styles::NAVIGATION_PALETTE_COMMAND_HINT_MARGIN,
-            },
-            CommandContext::LastRunAIBlock { prompt } => CommandRenderInfo {
-                command_text: Some(prompt),
-                hint_text: "Completed".to_string(),
-                row_spacing: styles::NAVIGATION_PALETTE_COMMAND_ROW_SPACING,
-                hint_margin: styles::NAVIGATION_PALETTE_COMMAND_HINT_MARGIN,
             },
             CommandContext::None => CommandRenderInfo {
                 command_text: Some(String::new()),

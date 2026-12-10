@@ -1,18 +1,10 @@
-//! Unit tests for the `ai_queries` persistence layer in [`super`].
-//!
-//! Covers the FIFO eviction cap for AI queries and the empty-input filter
-//! that drives the persistence skip in `handle_ai_history_event`.
-
 use diesel::sqlite::SqliteConnection;
 use diesel::{Connection, ExpressionMethods, QueryDsl, RunQueryDsl};
-use diesel_migrations::MigrationHarness;
 
-/// Builds an in-memory SQLite database with all migrations applied.
 fn test_connection() -> SqliteConnection {
     let mut conn =
         SqliteConnection::establish(":memory:").expect("in-memory sqlite connection should open");
-    conn.run_pending_migrations(::persistence::MIGRATIONS)
-        .expect("migrations should run");
+    ::persistence::initialize_schema(&mut conn).expect("schema should initialize");
     conn
 }
 

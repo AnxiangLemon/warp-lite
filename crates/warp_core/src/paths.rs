@@ -86,14 +86,6 @@ pub fn warp_home_config_dir() -> Option<PathBuf> {
     dirs::home_dir().map(|home_dir| home_dir.join(warp_home_config_dir_name()))
 }
 
-pub fn warp_home_skills_dir() -> Option<PathBuf> {
-    warp_home_config_dir().map(|warp_config_dir| warp_config_dir.join("skills"))
-}
-
-pub fn warp_home_mcp_config_file_path() -> Option<PathBuf> {
-    warp_home_config_dir().map(|warp_config_dir| warp_config_dir.join(".mcp.json"))
-}
-
 /// Returns the macOS config directory name for the current channel and data
 /// profile.
 ///
@@ -218,19 +210,6 @@ pub fn gui_config_local_dir() -> Option<PathBuf> {
     }
 }
 
-/// Resolves the GUI's global file-based MCP configuration from any frontend.
-///
-/// As with [`gui_config_local_dir`], macOS development data profiles fail
-/// closed because the matching GUI source profile is ambiguous.
-pub fn gui_mcp_config_file_path() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    if ChannelState::data_profile().is_some() {
-        return None;
-    }
-
-    warp_home_mcp_config_file_path()
-}
-
 /// Returns the macOS config directory name for the TUI front-end (`warp-tui`)
 /// for the current channel.
 ///
@@ -263,14 +242,6 @@ pub fn tui_config_local_dir() -> PathBuf {
     }
 }
 
-/// Returns the path to the TUI front-end's global MCP configuration file.
-///
-/// This is intentionally distinct from [`warp_home_mcp_config_file_path`] so
-/// the GUI and TUI can run different MCP configurations and versions without
-/// reading or modifying each other's files.
-pub fn tui_mcp_config_file_path() -> PathBuf {
-    tui_config_local_dir().join(".mcp.json")
-}
 /// Returns the base directory for general config files. Useful for accessing the config files for
 /// other programs.
 pub fn base_config_dir() -> PathBuf {
@@ -284,7 +255,7 @@ pub fn base_config_dir() -> PathBuf {
 ///
 /// This is the appropriate home for files like our sqlite database, which
 /// contains durable but non-critical and non-portable data like what windows
-/// the user had open and cached state of known Warp Drive objects.
+/// the user had open.
 pub fn state_dir() -> PathBuf {
     if let Some(root) = portable_root() {
         return root.join("state");
@@ -323,19 +294,6 @@ pub fn secure_state_dir() -> Option<PathBuf> {
     }
 
     None
-}
-
-/// Returns the path to the directory where non-portable application state
-/// data for the TUI front-end (`warp-tui`) should be stored.
-///
-/// This is intentionally distinct from the GUI's state directory (see
-/// [`state_dir`] / [`secure_state_dir`]) so the two front-ends never share a
-/// SQLite database: they can be on different versions with different
-/// persistence schemas, and whichever binary is newer would otherwise migrate
-/// the shared database out from under the older one. Like other on-disk
-/// names, the `tui` directory name must not be changed once established.
-pub fn tui_state_dir() -> PathBuf {
-    secure_state_dir().unwrap_or_else(state_dir).join("tui")
 }
 
 /// Returns the path to the directory containing the user's custom themes.

@@ -1,8 +1,4 @@
-//! Generalized drag/drop chip configurator.
-//!
-//! This module extracts the reusable chip arrangement logic from the prompt
-//! `EditorModal` so that it can be shared between the terminal prompt editor
-//! and the agent input footer editor.
+//! Drag-and-drop configuration for the window toolbar.
 pub(crate) mod modal_shell;
 
 pub(crate) use modal_shell::{
@@ -22,85 +18,19 @@ use warpui::platform::Cursor;
 use warpui::ui_components::components::UiComponent;
 use warpui::{Action, View, ViewContext};
 
-use crate::ai::blocklist::agent_view::toolbar_item::AgentToolbarItemKind;
 use crate::appearance::Appearance;
 use crate::context_chips::display_chip::{chip_container, udi_font_size};
-use crate::context_chips::renderer::{ChipDragState, Renderer as ContextChipRenderer};
-use crate::context_chips::{ContextChipKind, spacing};
+use crate::context_chips::spacing;
 use crate::ui_components::icons;
 
-const USED_CHIPS_POSITION_ID: &str = "chip_cfg_used";
 const LEFT_CHIPS_POSITION_ID: &str = "chip_cfg_left";
 const RIGHT_CHIPS_POSITION_ID: &str = "chip_cfg_right";
 const UNUSED_CHIPS_POSITION_ID: &str = "chip_cfg_unused";
 
-/// An item that can be placed in the configurator — either a context chip or
-/// an interactive control button.
-pub enum ConfigurableItem {
-    ContextChip(Box<ContextChipRenderer>),
-    Control(ControlItemRenderer),
-}
-
-impl ConfigurableItem {
-    pub fn chip_kind(&self) -> Option<&ContextChipKind> {
-        match self {
-            Self::ContextChip(r) => Some(r.chip_kind()),
-            Self::Control(_) => None,
-        }
-    }
-
-    pub fn is_removable(&self) -> bool {
-        match self {
-            Self::ContextChip(_) => true,
-            Self::Control(r) => r.removable,
-        }
-    }
-
-    pub fn draggable_state(&self) -> DraggableState {
-        match self {
-            Self::ContextChip(r) => r.draggable_state(),
-            Self::Control(r) => r.draggable_state.clone(),
-        }
-    }
-
-    pub fn render_unused(
-        &self,
-        drag_state: ChipDragState,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        match self {
-            Self::ContextChip(r) => r.render_unused(drag_state, appearance),
-            Self::Control(r) => r.render_internal(drag_state, None, appearance),
-        }
-    }
-
-    pub fn render_used<A: Action + Clone>(
-        &self,
-        drag_state: ChipDragState,
-        on_remove_action: A,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        match self {
-            Self::ContextChip(r) => r.render_used(drag_state, on_remove_action, appearance),
-            Self::Control(r) => {
-                let remove_button = if r.removable {
-                    Some(r.render_remove_button(on_remove_action, appearance))
-                } else {
-                    None
-                };
-                r.render_internal(drag_state, remove_button, appearance)
-            }
-        }
-    }
-}
-
-/// Lightweight renderer for non-chip control items (model selector, NLD toggle,
-/// voice input, image attach, file explorer, view changes, compose, etc.)
-/// inside the configurator.
+/// Renderer for header toolbar controls.
 pub struct ControlItemRenderer {
-    kind: Option<AgentToolbarItemKind>,
-    custom_label: Option<String>,
-    custom_icon: Option<crate::ui_components::icons::Icon>,
+    label: String,
+    icon: crate::ui_components::icons::Icon,
     /// An opaque string identifier for round-tripping items through the configurator.
     /// Used by the header toolbar editor to recover the `HeaderToolbarItemKind`.
     identifier: Option<String>,
@@ -111,24 +41,34 @@ pub struct ControlItemRenderer {
 }
 
 impl ControlItemRenderer {
-    pub fn new(kind: AgentToolbarItemKind) -> Self {
-        Self {
-            kind: Some(kind),
-            custom_label: None,
-            custom_icon: None,
-            identifier: None,
-            removable: true,
-            draggable_state: Default::default(),
-            tooltip_state_handle: Default::default(),
-            remove_button_state_handle: Default::default(),
-        }
+    fn is_removable(&self) -> bool {
+        self.removable
+    }
+
+    fn draggable_state(&self) -> DraggableState {
+        self.draggable_state.clone()
+    }
+
+    fn render_unused(&self, is_dragging: bool, appearance: &Appearance) -> Box<dyn Element> {
+        self.render_internal(is_dragging, None, appearance)
+    }
+
+    fn render_used<A: Action + Clone>(
+        &self,
+        is_dragging: bool,
+        on_remove_action: A,
+        appearance: &Appearance,
+    ) -> Box<dyn Element> {
+        let remove_button = self
+            .removable
+            .then(|| self.render_remove_button(on_remove_action, appearance));
+        self.render_internal(is_dragging, remove_button, appearance)
     }
 
     pub fn new_with_label_and_icon(label: String, icon: crate::ui_components::icons::Icon) -> Self {
         Self {
-            kind: None,
-            custom_label: Some(label),
-            custom_icon: Some(icon),
+            label,
+            icon,
             identifier: None,
             removable: true,
             draggable_state: Default::default(),
@@ -174,34 +114,19 @@ impl ControlItemRenderer {
     }
 
     pub(crate) fn display_label(&self) -> &str {
-        if let Some(label) = &self.custom_label {
-            label
-        } else if let Some(kind) = &self.kind {
-            kind.display_label()
-        } else {
-            "Unknown"
-        }
-    }
-
-    fn display_icon(&self) -> Option<crate::ui_components::icons::Icon> {
-        if let Some(icon) = self.custom_icon {
-            Some(icon)
-        } else {
-            self.kind.as_ref().and_then(|k| k.icon())
-        }
+        &self.label
     }
 
     fn render_internal(
         &self,
-        drag_state: ChipDragState,
+        is_dragging: bool,
         remove_button: Option<Box<dyn Element>>,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         let font_size = udi_font_size(appearance);
         let label = self.display_label().to_string();
-        let icon = self.display_icon();
-        let is_dragging = matches!(drag_state, ChipDragState::Draggable { is_dragging: true });
-        let mut hoverable = Hoverable::new(self.tooltip_state_handle.clone(), move |mouse_state| {
+        let icon = self.icon;
+        let hoverable = Hoverable::new(self.tooltip_state_handle.clone(), move |mouse_state| {
             let show_hover = mouse_state.is_hovered() && !is_dragging;
             let background = if show_hover {
                 appearance.theme().surface_2()
@@ -213,18 +138,16 @@ impl ControlItemRenderer {
 
             let mut content = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
 
-            if let Some(icon) = icon {
-                content.add_child(
-                    Container::new(
-                        ConstrainedBox::new(icon.to_warpui_icon(Fill::Solid(color)).finish())
-                            .with_height(font_size)
-                            .with_width(font_size)
-                            .finish(),
-                    )
-                    .with_margin_right(spacing::UDI_CHIP_ICON_GAP)
-                    .finish(),
-                );
-            }
+            content.add_child(
+                Container::new(
+                    ConstrainedBox::new(icon.to_warpui_icon(Fill::Solid(color)).finish())
+                        .with_height(font_size)
+                        .with_width(font_size)
+                        .finish(),
+                )
+                .with_margin_right(spacing::UDI_CHIP_ICON_GAP)
+                .finish(),
+            );
             let text = Text::new_inline(label.clone(), appearance.ui_font_family(), font_size)
                 .with_color(color)
                 .with_line_height_ratio(appearance.line_height_ratio())
@@ -262,17 +185,12 @@ impl ControlItemRenderer {
             stack.finish()
         });
 
-        if matches!(drag_state, ChipDragState::Draggable { .. }) {
-            hoverable = hoverable.with_cursor(Cursor::OpenHand);
-        }
-
-        hoverable.finish()
+        hoverable.with_cursor(Cursor::OpenHand).finish()
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChipLocation {
-    Used { index: usize },
     Left { index: usize },
     Right { index: usize },
     Unused { index: usize },
@@ -281,18 +199,14 @@ pub enum ChipLocation {
 impl ChipLocation {
     pub fn index(&self) -> usize {
         match self {
-            Self::Used { index }
-            | Self::Left { index }
-            | Self::Right { index }
-            | Self::Unused { index } => *index,
+            Self::Left { index } | Self::Right { index } | Self::Unused { index } => *index,
         }
     }
 
     pub fn in_same_area_as(&self, other: &Self) -> bool {
         matches!(
             (self, other),
-            (Self::Used { .. }, Self::Used { .. })
-                | (Self::Left { .. }, Self::Left { .. })
+            (Self::Left { .. }, Self::Left { .. })
                 | (Self::Right { .. }, Self::Right { .. })
                 | (Self::Unused { .. }, Self::Unused { .. })
         )
@@ -313,53 +227,16 @@ pub enum ChipConfiguratorAction {
     RemoveFromUsed { location: ChipLocation },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChipConfiguratorLayout {
-    SingleZone,
-    LeftRightZones,
-}
-
+#[derive(Default)]
 pub struct ChipConfigurator {
-    layout: ChipConfiguratorLayout,
-
-    pub used_chips: Vec<ConfigurableItem>,
-    pub left_chips: Vec<ConfigurableItem>,
-    pub right_chips: Vec<ConfigurableItem>,
-    pub unused_chips: Vec<ConfigurableItem>,
+    pub left_chips: Vec<ControlItemRenderer>,
+    pub right_chips: Vec<ControlItemRenderer>,
+    pub unused_chips: Vec<ControlItemRenderer>,
     pub current_dragging_state: Option<CurrentDraggingState>,
 }
 
 impl ChipConfigurator {
-    pub fn new(layout: ChipConfiguratorLayout) -> Self {
-        Self {
-            layout,
-            used_chips: vec![],
-            left_chips: vec![],
-            right_chips: vec![],
-            unused_chips: vec![],
-            current_dragging_state: None,
-        }
-    }
-
-    /// Initialize for `SingleZone` layout with pre-built context chip renderers.
-    pub fn open_single_zone_with_renderers(
-        &mut self,
-        used_chips: Vec<ContextChipRenderer>,
-        unused_chips: Vec<ContextChipRenderer>,
-    ) {
-        self.reset();
-        self.used_chips = used_chips
-            .into_iter()
-            .map(|r| ConfigurableItem::ContextChip(Box::new(r)))
-            .collect();
-        self.unused_chips = unused_chips
-            .into_iter()
-            .map(|r| ConfigurableItem::ContextChip(Box::new(r)))
-            .collect();
-    }
-
     pub fn reset(&mut self) {
-        self.used_chips.clear();
         self.left_chips.clear();
         self.right_chips.clear();
         self.unused_chips.clear();
@@ -410,18 +287,16 @@ impl ChipConfigurator {
         chips[index].is_removable()
     }
 
-    fn chips_for_location(&self, location: ChipLocation) -> &Vec<ConfigurableItem> {
+    fn chips_for_location(&self, location: ChipLocation) -> &[ControlItemRenderer] {
         match location {
-            ChipLocation::Used { .. } => &self.used_chips,
             ChipLocation::Left { .. } => &self.left_chips,
             ChipLocation::Right { .. } => &self.right_chips,
             ChipLocation::Unused { .. } => &self.unused_chips,
         }
     }
 
-    fn chips_for_location_mut(&mut self, location: ChipLocation) -> &mut Vec<ConfigurableItem> {
+    fn chips_for_location_mut(&mut self, location: ChipLocation) -> &mut Vec<ControlItemRenderer> {
         match location {
-            ChipLocation::Used { .. } => &mut self.used_chips,
             ChipLocation::Left { .. } => &mut self.left_chips,
             ChipLocation::Right { .. } => &mut self.right_chips,
             ChipLocation::Unused { .. } => &mut self.unused_chips,
@@ -451,7 +326,6 @@ impl ChipConfigurator {
 
     fn chip_save_position_id(location: ChipLocation) -> String {
         let area = match location {
-            ChipLocation::Used { .. } => "u",
             ChipLocation::Left { .. } => "l",
             ChipLocation::Right { .. } => "r",
             ChipLocation::Unused { .. } => "n",
@@ -461,7 +335,6 @@ impl ChipConfigurator {
 
     fn drop_target_position_id(location: ChipLocation) -> &'static str {
         match location {
-            ChipLocation::Used { .. } => USED_CHIPS_POSITION_ID,
             ChipLocation::Left { .. } => LEFT_CHIPS_POSITION_ID,
             ChipLocation::Right { .. } => RIGHT_CHIPS_POSITION_ID,
             ChipLocation::Unused { .. } => UNUSED_CHIPS_POSITION_ID,
@@ -560,21 +433,6 @@ impl ChipConfigurator {
         None
     }
 
-    fn find_in_used<V: View>(
-        &self,
-        location: ChipLocation,
-        dragged_position: RectF,
-        ctx: &mut ViewContext<V>,
-    ) -> Option<ChipLocation> {
-        self.find_new_location_in_zone(
-            location,
-            dragged_position,
-            self.used_chips.len(),
-            &|i| ChipLocation::Used { index: i },
-            ctx,
-        )
-    }
-
     fn find_in_left<V: View>(
         &self,
         location: ChipLocation,
@@ -633,29 +491,19 @@ impl ChipConfigurator {
         // the boundary between two zones could match in the wrong zone first,
         // and the cross-zone suppression guard would then block the move
         // entirely — preventing the within-zone reorder from ever running.
-        let new_location = match self.layout {
-            ChipConfiguratorLayout::SingleZone => match location {
-                ChipLocation::Unused { .. } => self
-                    .find_in_unused(location, dragged_position, ctx)
-                    .or_else(|| self.find_in_used(location, dragged_position, ctx)),
-                _ => self
-                    .find_in_used(location, dragged_position, ctx)
-                    .or_else(|| self.find_in_unused(location, dragged_position, ctx)),
-            },
-            ChipConfiguratorLayout::LeftRightZones => match location {
-                ChipLocation::Right { .. } => self
-                    .find_in_right(location, dragged_position, ctx)
-                    .or_else(|| self.find_in_left(location, dragged_position, ctx))
-                    .or_else(|| self.find_in_unused(location, dragged_position, ctx)),
-                ChipLocation::Unused { .. } => self
-                    .find_in_unused(location, dragged_position, ctx)
-                    .or_else(|| self.find_in_left(location, dragged_position, ctx))
-                    .or_else(|| self.find_in_right(location, dragged_position, ctx)),
-                _ => self
-                    .find_in_left(location, dragged_position, ctx)
-                    .or_else(|| self.find_in_right(location, dragged_position, ctx))
-                    .or_else(|| self.find_in_unused(location, dragged_position, ctx)),
-            },
+        let new_location = match location {
+            ChipLocation::Right { .. } => self
+                .find_in_right(location, dragged_position, ctx)
+                .or_else(|| self.find_in_left(location, dragged_position, ctx))
+                .or_else(|| self.find_in_unused(location, dragged_position, ctx)),
+            ChipLocation::Unused { .. } => self
+                .find_in_unused(location, dragged_position, ctx)
+                .or_else(|| self.find_in_left(location, dragged_position, ctx))
+                .or_else(|| self.find_in_right(location, dragged_position, ctx)),
+            _ => self
+                .find_in_left(location, dragged_position, ctx)
+                .or_else(|| self.find_in_right(location, dragged_position, ctx))
+                .or_else(|| self.find_in_unused(location, dragged_position, ctx)),
         };
 
         if let Some(new_location) = new_location {
@@ -717,7 +565,7 @@ impl ChipConfigurator {
         &self,
         location: ChipLocation,
         chip: Box<dyn Element>,
-        item: &ConfigurableItem,
+        item: &ControlItemRenderer,
         on_click_action: A,
         wrap_chip_action: fn(ChipConfiguratorAction) -> A,
     ) -> Box<dyn Element> {
@@ -758,7 +606,7 @@ impl ChipConfigurator {
     #[allow(clippy::too_many_arguments)]
     pub fn render_wrappable_chips<'a, A: Action + Clone + 'static>(
         &self,
-        chips: impl Iterator<Item = &'a ConfigurableItem>,
+        chips: impl Iterator<Item = &'a ControlItemRenderer>,
         location_fn: impl Fn(usize) -> ChipLocation,
         is_used: bool,
         on_click_action: A,
@@ -766,16 +614,14 @@ impl ChipConfigurator {
         wrap_chip_action: fn(ChipConfiguratorAction) -> A,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let drag_state = ChipDragState::Draggable {
-            is_dragging: self.current_dragging_state.is_some(),
-        };
+        let is_dragging = self.current_dragging_state.is_some();
         Wrap::row()
             .with_children(chips.enumerate().map(|(index, item)| {
                 let location = location_fn(index);
                 let rendered_chip = if is_used {
-                    item.render_used(drag_state, on_remove_action_fn(index), appearance)
+                    item.render_used(is_dragging, on_remove_action_fn(index), appearance)
                 } else {
-                    item.render_unused(drag_state, appearance)
+                    item.render_unused(is_dragging, appearance)
                 };
                 Container::new(self.render_draggable_chip(
                     location,
@@ -816,7 +662,7 @@ impl ChipConfigurator {
     #[allow(clippy::too_many_arguments)]
     pub fn render_drop_zone<A: Action + Clone + 'static>(
         &self,
-        chips: &[ConfigurableItem],
+        chips: &[ControlItemRenderer],
         location_fn: impl Fn(usize) -> ChipLocation,
         remove_location_fn: impl Fn(usize) -> ChipLocation,
         position_id: &str,
@@ -824,9 +670,7 @@ impl ChipConfigurator {
         wrap_chip_action: fn(ChipConfiguratorAction) -> A,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let drag_state = ChipDragState::Draggable {
-            is_dragging: self.current_dragging_state.is_some(),
-        };
+        let is_dragging = self.current_dragging_state.is_some();
 
         let inner = if chips.is_empty() {
             Empty::new().finish()
@@ -836,7 +680,7 @@ impl ChipConfigurator {
                     let location = location_fn(index);
                     let remove_loc = remove_location_fn(index);
                     let rendered = item.render_used(
-                        drag_state,
+                        is_dragging,
                         wrap_chip_action(ChipConfiguratorAction::RemoveFromUsed {
                             location: remove_loc,
                         }),
@@ -877,23 +721,6 @@ impl ChipConfigurator {
             position_id,
         )
         .finish()
-    }
-
-    pub fn render_used_drop_zone<A: Action + Clone + 'static>(
-        &self,
-        on_click_action: A,
-        wrap_chip_action: fn(ChipConfiguratorAction) -> A,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        self.render_drop_zone(
-            &self.used_chips,
-            |i| ChipLocation::Used { index: i },
-            |i| ChipLocation::Used { index: i },
-            USED_CHIPS_POSITION_ID,
-            on_click_action,
-            wrap_chip_action,
-            appearance,
-        )
     }
 
     pub fn render_left_drop_zone<A: Action + Clone + 'static>(

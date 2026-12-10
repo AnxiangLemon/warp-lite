@@ -28,6 +28,7 @@ pub fn is_crash_recovery_process_running() -> bool {
 pub enum Event {
     /// User has acknowledged the fact that the application crashed and
     /// recovered from the crash.
+    #[cfg(target_os = "linux")]
     UserAcknowledgedCrash,
     /// The crash recovery process was successfully torn down.
     CrashRecoveryProcessTornDown,
@@ -163,30 +164,40 @@ pub struct CrashRecovery {
     /// If the user should be notified that we recovered from a crash, this
     /// stores the recovery mechanism that was used to successfully recover
     /// from the crash.
+    #[cfg(target_os = "linux")]
     should_notify_user_about_crash: Option<RecoveryMechanism>,
 }
 
 impl CrashRecovery {
-    pub fn new(launch_mode: &crate::LaunchMode, user_preferences: &dyn UserPreferences) -> Self {
+    pub fn new(
+        args: &warp_cli::AppArgs,
+        spawn_recovery: bool,
+        user_preferences: &dyn UserPreferences,
+    ) -> Self {
+        #[cfg(target_os = "linux")]
         let mut should_notify_user_about_crash = None;
 
-        let args = launch_mode.args();
-        if let Some(recovery_mechanism) = args.as_ref().crash_recovery_mechanism {
+        if let Some(recovery_mechanism) = args.crash_recovery_mechanism {
             // If we're a crash recovery process, wait for the parent to crash
             // before letting execution continue.
-            wait_for_parent_crash(args.as_ref());
+            wait_for_parent_crash(args);
 
             // If we get to this point, the parent crashed. Handle the crash and then continue
             // execution, allowing another crash recovery process to start if necessary.
-            should_notify_user_about_crash =
-                handle_parent_crash(recovery_mechanism, user_preferences)
-                    .then_some(recovery_mechanism);
+            #[cfg(target_os = "linux")]
+            {
+                should_notify_user_about_crash =
+                    handle_parent_crash(recovery_mechanism, user_preferences)
+                        .then_some(recovery_mechanism);
+            }
+            #[cfg(not(target_os = "linux"))]
+            handle_parent_crash(recovery_mechanism, user_preferences);
         }
 
         // If we want automated recovery from a crash in this process, spawn a
         // a child recovery process that uses the given crash recovery
         // mechanism.
-        if launch_mode.crash_recovery_enabled()
+        if spawn_recovery
             && let Some(recovery_mechanism) = choose_crash_recovery_mechanism(user_preferences)
         {
             let child_process = match spawn_recovery_process(recovery_mechanism) {
@@ -198,6 +209,7 @@ impl CrashRecovery {
                     );
                     return Self {
                         child_process: Default::default(),
+                        #[cfg(target_os = "linux")]
                         should_notify_user_about_crash,
                     };
                 }
@@ -206,36 +218,24 @@ impl CrashRecovery {
             *IS_CRASH_RECOVERY_PROCESS_RUNNING.write() = true;
             return Self {
                 child_process: RefCell::new(Some(CrashRecoveryProcess::new(child_process))),
+                #[cfg(target_os = "linux")]
                 should_notify_user_about_crash,
             };
         }
 
         Self {
             child_process: Default::default(),
+            #[cfg(target_os = "linux")]
             should_notify_user_about_crash: None,
         }
     }
 
-    #[cfg(test)]
-    pub fn register_for_test(app: &mut warpui::App) {
-        use warp_core::user_preferences::GetUserPreferences as _;
-
-        app.update(|ctx| {
-            ctx.add_singleton_model(|ctx| {
-                let user_preferences = ctx.private_user_preferences();
-                let launch_mode = crate::LaunchMode::App {
-                    args: warp_cli::AppArgs::default(),
-                    api_key: None,
-                };
-                crate::crash_recovery::CrashRecovery::new(&launch_mode, user_preferences)
-            })
-        });
-    }
-
+    #[cfg(target_os = "linux")]
     pub fn should_notify_user_about_crash(&self) -> Option<RecoveryMechanism> {
         self.should_notify_user_about_crash
     }
 
+    #[cfg(target_os = "linux")]
     pub fn handle_user_acknowledged_crash(&mut self, ctx: &mut ModelContext<Self>) {
         self.should_notify_user_about_crash = None;
         ctx.emit(Event::UserAcknowledgedCrash);

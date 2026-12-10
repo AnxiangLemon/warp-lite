@@ -1,11 +1,8 @@
-use std::collections::HashMap;
-
 use itertools::Itertools;
 use warpui::App;
 
-use super::{BlockListFindRun, BlockListMatch};
+use super::{BlockGridMatch, BlockListFindRun};
 use crate::terminal::block_filter::BlockFilterQuery;
-use crate::terminal::find::BlockGridMatch;
 use crate::terminal::find::model::FindOptions;
 use crate::terminal::find::model::block_list::run_find_on_block_list;
 use crate::terminal::model::index::Point;
@@ -14,7 +11,7 @@ use crate::terminal::{GridType, TerminalModel};
 use crate::view_components::find::FindDirection;
 
 impl BlockListFindRun {
-    fn all_matches(&self) -> &[BlockListMatch] {
+    fn all_matches(&self) -> &[BlockGridMatch] {
         &self.matches[..]
     }
 }
@@ -26,7 +23,7 @@ fn test_run_find_on_block_list() {
         mock_terminal_model.simulate_block("foobar", "foo\r\nbar\r\n");
         mock_terminal_model.simulate_block("barbaz", "bar baz\r\n");
 
-        let run = app.update(|ctx| {
+        let run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("bar".to_owned().into()),
@@ -35,9 +32,7 @@ fn test_run_find_on_block_list() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 
@@ -46,30 +41,30 @@ fn test_run_find_on_block_list() {
         assert_eq!(
             run.matches().collect_vec(),
             vec![
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
 
@@ -84,7 +79,7 @@ fn test_run_find_on_block_list_pin_to_top() {
         mock_terminal_model.simulate_block("foobar", "foo\r\nbar\r\n");
         mock_terminal_model.simulate_block("barbaz", "bar baz\r\n");
 
-        let run = app.update(|ctx| {
+        let run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("bar".to_owned().into()),
@@ -93,9 +88,7 @@ fn test_run_find_on_block_list_pin_to_top() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentFirst,
-                ctx,
             )
         });
 
@@ -104,30 +97,30 @@ fn test_run_find_on_block_list_pin_to_top() {
         assert_eq!(
             run.matches().collect_vec(),
             vec![
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
     });
@@ -140,7 +133,7 @@ fn test_run_find_on_block_list_case_sensitive() {
         mock_terminal_model.simulate_block("foobar", "foo\r\nbar\r\n");
         mock_terminal_model.simulate_block("Barbaz", "Bar baz\r\n");
 
-        let run = app.update(|ctx| {
+        let run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("Bar".to_owned().into()),
@@ -149,9 +142,7 @@ fn test_run_find_on_block_list_case_sensitive() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 
@@ -160,18 +151,18 @@ fn test_run_find_on_block_list_case_sensitive() {
         assert_eq!(
             run.matches().collect_vec(),
             vec![
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
         assert_eq!(run.focused_match_index(), Some(0));
@@ -185,7 +176,7 @@ fn test_run_find_on_block_list_regex_enabled() {
         mock_terminal_model.simulate_block("foobar", "foo\r\nbar\r\n");
         mock_terminal_model.simulate_block("barbaz", "bar baz\r\n");
 
-        let run = app.update(|ctx| {
+        let run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("ba[rz]".to_owned().into()),
@@ -194,9 +185,7 @@ fn test_run_find_on_block_list_regex_enabled() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 
@@ -205,42 +194,42 @@ fn test_run_find_on_block_list_regex_enabled() {
         assert_eq!(
             run.matches().collect_vec(),
             vec![
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 4 }..=Point { row: 0, col: 6 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
         assert_eq!(run.focused_match_index(), Some(0));
@@ -258,7 +247,7 @@ fn test_run_find_on_block_list_with_filtered_block() {
         mock_terminal_model
             .update_filter_on_block(2.into(), BlockFilterQuery::new_for_test("bat".to_owned()));
 
-        let run = app.update(|ctx| {
+        let run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("bar".to_owned().into()),
@@ -267,9 +256,7 @@ fn test_run_find_on_block_list_with_filtered_block() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 
@@ -280,30 +267,30 @@ fn test_run_find_on_block_list_with_filtered_block() {
         assert_eq!(
             run.matches().collect_vec(),
             vec![
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
-                &BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                &BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
 
@@ -311,42 +298,42 @@ fn test_run_find_on_block_list_with_filtered_block() {
         assert_eq!(
             run.all_matches(),
             &[
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 2, col: 0 }..=Point { row: 2, col: 2 },
                     block_index: 2.into(),
                     is_filtered: true,
-                }),
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: true,
-                }),
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                     block_index: 2.into(),
                     is_filtered: false,
-                }),
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                BlockGridMatch {
                     grid_type: GridType::Output,
                     range: Point { row: 1, col: 0 }..=Point { row: 1, col: 2 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
-                BlockListMatch::CommandBlock(BlockGridMatch {
+                },
+                BlockGridMatch {
                     grid_type: GridType::PromptAndCommand,
                     range: Point { row: 0, col: 3 }..=Point { row: 0, col: 5 },
                     block_index: 1.into(),
                     is_filtered: false,
-                }),
+                },
             ]
         );
     });
@@ -370,7 +357,7 @@ fn test_rerun_on_block_preserves_focused_match_in_active_block() {
 
         let last_block_index: BlockIndex = 2.into();
 
-        let mut run = app.update(|ctx| {
+        let mut run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("bar".to_owned().into()),
@@ -379,9 +366,7 @@ fn test_rerun_on_block_preserves_focused_match_in_active_block() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 
@@ -393,12 +378,12 @@ fn test_rerun_on_block_preserves_focused_match_in_active_block() {
         let focused_before = run.focused_match().cloned();
         assert_eq!(
             focused_before,
-            Some(BlockListMatch::CommandBlock(BlockGridMatch {
+            Some(BlockGridMatch {
                 grid_type: GridType::PromptAndCommand,
                 range: Point { row: 0, col: 0 }..=Point { row: 0, col: 2 },
                 block_index: last_block_index,
                 is_filtered: false,
-            }))
+            })
         );
 
         // Simulate more streaming output that introduces new output matches before the
@@ -431,7 +416,7 @@ fn test_rerun_on_block_preserves_focused_match_in_older_block() {
         let last_block_index: BlockIndex = 2.into();
         let older_block_index: BlockIndex = 1.into();
 
-        let mut run = app.update(|ctx| {
+        let mut run = app.update(|_| {
             run_find_on_block_list(
                 FindOptions {
                     query: Some("bar".to_owned().into()),
@@ -440,9 +425,7 @@ fn test_rerun_on_block_preserves_focused_match_in_older_block() {
                     ..Default::default()
                 },
                 mock_terminal_model.block_list(),
-                &HashMap::new(),
                 BlockSortDirection::MostRecentLast,
-                ctx,
             )
         });
 

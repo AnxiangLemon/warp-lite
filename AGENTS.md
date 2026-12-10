@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository independently maintains Warp Lite, a local GUI terminal. Do not restore upstream
+This repository independently maintains Warp Lite, a local GUI terminal for Windows. Do not restore upstream
 services, automation, or private infrastructure as part of routine development.
 
 ## Build and Run
@@ -27,29 +27,26 @@ cargo clippy -p warp_completer --all-targets --tests -- -D warnings
 ```
 
 All must pass. Prefer nextest when installed; otherwise run targeted `cargo test` commands. See
-`docs/development.md` for offline service, Lite, persistence and real GUI test commands.
+`docs/development.md` for Windows build, persistence and real GUI test commands.
 
 - `python script/verify-local-sources.py` checks local source integrity and zero Git dependencies.
 - `./script/verify-lite-dependencies.ps1` rejects removed services, TLS and model dependencies in Lite.
-- Platform claims must match actual build/run evidence; see `docs/independence.md`.
+- Record actual Windows build and run results. See `docs/development.md` for commands.
 
 ## Architecture
 
-`app/` is the GUI frontend; `crates/warpui` and `crates/warpui_core` provide the shared Entity/model
-core and GPU UI. Terminal sessions, shell integration, persistence and settings share types with
-legacy modules. Preserve those contracts when removing code. The standalone `warp_tui` and
-`serve-wasm` packages are removed; shared cell-grid elements may still be used by tests.
+`app/` is the GUI frontend. `crates/warpui` and `crates/warpui_core` provide the shared
+Entity/model core and GPU UI. Preserve the shared contracts for terminal sessions, shell
+integration, persistence and settings.
 
 Git-source dependencies are local path packages under `vendor/upstream`, excluded from workspace
 membership. `vendor/sources.json` records origin commits, licenses, local changes and file hashes.
 Update the ledger after intentionally modifying vendor source, and keep copyright/license notices.
 Ordinary registry dependencies remain pinned in `Cargo.lock`.
 
-Internal channel binaries, private channel configuration, upstream release/deployment scripts,
-WASM/TUI packaging and bundled agent skills are removed. Generate third-party notices with
+Generate third-party notices with
 `python script/generate-third-party-licenses.py resources/THIRD_PARTY_LICENSES.txt` before packaging.
-Code that cannot compile into Lite (non-Lite feature branches, wasm-only paths) has been deleted
-rather than gated; do not reintroduce `cfg(feature = ...)` paths for removed upstream features.
+The terminal session database is `terminal.sqlite3`. Keep generated data outside tracked files.
 
 ### Development Guidelines
 
@@ -104,7 +101,7 @@ for itself.
   early at a narrower column, so comments span as few lines as possible.
 
 **Terminal Model Locking**:
-- Be extremely careful when calling `model.lock()` on the terminal model (`TerminalModel`). Acquiring multiple locks on the same model from different call sites can cause a deadlock, resulting in a UI freeze (beach ball on macOS).
+- Be extremely careful when calling `model.lock()` on the terminal model (`TerminalModel`). Acquiring multiple locks on the same model from different call sites can cause a deadlock and freeze the UI.
 - Before adding a new `model.lock()` call, verify that no caller in the current call stack already holds the lock.
 - Prefer passing already-locked model references down the call stack rather than acquiring new locks.
 - If you must lock the model, keep the lock scope as short as possible and avoid calling other functions that might also attempt to lock.
@@ -141,12 +138,8 @@ for itself.
 
 **Database**:
 - Uses Diesel ORM with SQLite
-- Migrations in `crates/persistence/migrations/`
+- Fresh database schema in `crates/persistence/schema.sql`
 - Schema defined in `crates/persistence/src/schema.rs`
-
-**GraphQL**:
-- Schema and client code generation from `crates/warp_graphql_schema/api/schema.graphql`
-- TypeScript types generated for frontend integration
 
 ### Feature Flags
 

@@ -9,7 +9,6 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::ai::persisted_workspace::{PersistedWorkspace, PersistedWorkspaceEvent};
 use crate::appearance::Appearance;
 use crate::tab_configs::PickerStyle;
 use crate::view_components::{DropdownItem, FilterableDropdown};
@@ -19,7 +18,7 @@ const DEFAULT_DROPDOWN_WIDTH: f32 = 380.;
 /// Label for the sticky "Add new repo..." footer at the bottom of the picker.
 const ADD_NEW_REPO_LABEL: &str = "+ Add new repo...";
 
-/// A filterable dropdown listing known repos (from `PersistedWorkspace`), with a
+/// A filterable dropdown listing locally selected repositories, with a
 /// sticky "+ Add new repo..." footer that is always visible even when scrolling.
 ///
 /// Emits:
@@ -29,6 +28,7 @@ pub struct RepoPicker {
     dropdown: ViewHandle<FilterableDropdown<RepoPickerAction>>,
     /// The currently selected repo path (updated by `handle_action`).
     selected: Option<String>,
+    repo_paths: Vec<String>,
     /// Mouse state for the sticky "Add new repo..." footer row.
     add_repo_mouse_state: MouseStateHandle,
 }
@@ -45,28 +45,17 @@ pub enum RepoPickerEvent {
 }
 
 impl RepoPicker {
-    /// Creates a new picker pre-populated with all known projects.
-    ///
-    /// `default_value` is pre-selected if it appears in the project list (or is
-    /// added as an extra entry if it doesn't).
+    /// Creates a picker with an optional preselected repository.
     pub fn new(default_value: Option<String>, ctx: &mut ViewContext<Self>) -> Self {
-        Self::new_with_style(default_value, None, ctx)
+        Self::new_with_style(default_value, None, true, ctx)
     }
 
     pub fn new_with_style(
         default_value: Option<String>,
         style: Option<PickerStyle>,
+        can_add_repo: bool,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        // Subscribe to PersistedWorkspace so the list refreshes when the user
-        // adds a repo via the folder picker.
-        ctx.subscribe_to_model(&PersistedWorkspace::handle(ctx), |me, _, event, ctx| {
-            if let PersistedWorkspaceEvent::WorkspaceAdded { path } = event {
-                let path_str = path.to_string_lossy().to_string();
-                me.refresh_items(Some(&path_str), ctx);
-            }
-        });
-
         let width = style.as_ref().map_or(DEFAULT_DROPDOWN_WIDTH, |s| s.width);
         let bg = style.and_then(|s| s.background);
         let dropdown = ctx.add_typed_action_view(|ctx| {
@@ -85,69 +74,67 @@ impl RepoPicker {
         let mut picker = Self {
             dropdown,
             selected: None,
+            repo_paths: Vec::new(),
             add_repo_mouse_state: Default::default(),
         };
 
-        // Attach the sticky footer. It stays visible while scrolling because it is
-        // rendered below the scrollable items but inside the Menu's Dismiss
-        // (via FilterableDropdown::set_footer → Menu::set_pinned_footer_builder).
-        // Being inside the Dismiss means clicks on it do not trigger the dismiss
-        // handler, so the standard on_click / LeftMouseUp path works correctly.
-        let mouse_state = picker.add_repo_mouse_state.clone();
-        picker.dropdown.update(ctx, |dropdown, ctx| {
-            dropdown.set_footer(
-                move |app| {
-                    let appearance = Appearance::as_ref(app);
-                    let theme = appearance.theme();
-                    let is_hovered = mouse_state.lock().unwrap().is_hovered();
-                    let bg = if is_hovered {
-                        theme.accent_button_color()
-                    } else {
-                        theme.surface_2()
-                    };
-                    let font_family = appearance.ui_font_family();
-                    let font_size = appearance.ui_font_size();
-                    let text_color = theme.main_text_color(bg);
-                    let border_fill = theme.outline();
-                    let mouse_state_clone = mouse_state.clone();
-                    Hoverable::new(mouse_state_clone, move |_| {
-                        Container::new(
-                            Text::new_inline(ADD_NEW_REPO_LABEL, font_family, font_size)
-                                .with_color(text_color.into())
-                                .finish(),
-                        )
-                        .with_horizontal_padding(8.)
-                        .with_vertical_padding(6.)
-                        .with_background(bg)
-                        .with_border(Border::top(1.).with_border_fill(border_fill))
+        if can_add_repo {
+            // Attach the sticky footer. It stays visible while scrolling because it is
+            // rendered below the scrollable items but inside the Menu's Dismiss
+            // (via FilterableDropdown::set_footer → Menu::set_pinned_footer_builder).
+            // Being inside the Dismiss means clicks on it do not trigger the dismiss
+            // handler, so the standard on_click / LeftMouseUp path works correctly.
+            let mouse_state = picker.add_repo_mouse_state.clone();
+            picker.dropdown.update(ctx, |dropdown, ctx| {
+                dropdown.set_footer(
+                    move |app| {
+                        let appearance = Appearance::as_ref(app);
+                        let theme = appearance.theme();
+                        let is_hovered = mouse_state.lock().unwrap().is_hovered();
+                        let bg = if is_hovered {
+                            theme.accent_button_color()
+                        } else {
+                            theme.surface_2()
+                        };
+                        let font_family = appearance.ui_font_family();
+                        let font_size = appearance.ui_font_size();
+                        let text_color = theme.main_text_color(bg);
+                        let border_fill = theme.outline();
+                        let mouse_state_clone = mouse_state.clone();
+                        Hoverable::new(mouse_state_clone, move |_| {
+                            Container::new(
+                                Text::new_inline(ADD_NEW_REPO_LABEL, font_family, font_size)
+                                    .with_color(text_color.into())
+                                    .finish(),
+                            )
+                            .with_horizontal_padding(8.)
+                            .with_vertical_padding(6.)
+                            .with_background(bg)
+                            .with_border(Border::top(1.).with_border_fill(border_fill))
+                            .finish()
+                        })
+                        .on_click(|ctx, _, _| {
+                            ctx.dispatch_typed_action(RepoPickerAction::AddNewRepo);
+                        })
+                        .with_cursor(Cursor::PointingHand)
                         .finish()
-                    })
-                    .on_click(|ctx, _, _| {
-                        ctx.dispatch_typed_action(RepoPickerAction::AddNewRepo);
-                    })
-                    .with_cursor(Cursor::PointingHand)
-                    .finish()
-                },
-                ctx,
-            );
-        });
+                    },
+                    ctx,
+                );
+            });
+        }
 
         picker.refresh_items(default_value.as_deref(), ctx);
         picker
     }
 
-    /// Refreshes the dropdown list from `PersistedWorkspace` and optionally
-    /// pre-selects a specific path.
+    /// Adds a local path to the dropdown and selects it.
     pub fn refresh_and_select(&mut self, path: PathBuf, ctx: &mut ViewContext<Self>) {
         let path_str = path.to_string_lossy().to_string();
         self.refresh_items(Some(&path_str), ctx);
     }
 
     fn refresh_items(&mut self, select_path: Option<&str>, ctx: &mut ViewContext<Self>) {
-        // workspaces() already returns entries sorted by most-recently-touched.
-        // "+ Add new repo..." is a sticky footer (not a list item) so it is
-        // not included here.
-        //
         // Each item's `display_text` is the full user-friendly form
         // (`~`-prefixed). The dropdown clips it at render width via
         // `ClipConfig::start()`, so distinct paths with shared trailing
@@ -155,15 +142,19 @@ impl RepoPicker {
         // The action carries the *raw* absolute path so consumers reading
         // `RepoPickerEvent::Selected` keep getting a real filesystem path.
         let home = dirs::home_dir().map(|p| p.display().to_string());
-        let items: Vec<DropdownItem<RepoPickerAction>> = PersistedWorkspace::as_ref(ctx)
-            .workspaces()
-            .filter(|ws| ws.path.exists())
-            .map(|ws| {
-                let path_str = ws.path.to_string_lossy().into_owned();
-                let display = user_friendly_path(&path_str, home.as_deref()).into_owned();
+        if let Some(path) = select_path
+            && !self.repo_paths.iter().any(|repo| repo == path)
+        {
+            self.repo_paths.push(path.to_owned());
+        }
+        let items = self
+            .repo_paths
+            .iter()
+            .map(|path_str| {
+                let display = user_friendly_path(path_str, home.as_deref()).into_owned();
                 DropdownItem::new(display, RepoPickerAction::Select(path_str.clone()))
                     .with_clip_config(ClipConfig::start())
-                    .with_tooltip(path_str)
+                    .with_tooltip(path_str.clone())
             })
             .collect();
 

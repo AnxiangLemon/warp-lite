@@ -5,15 +5,10 @@ use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_channel::Sender;
 use base64::Engine;
 use hex::FromHexError;
 use itertools::{Either, Itertools};
 use serde::Serialize;
-use session_sharing_protocol::common::{
-    AICommandMetadata, OrderedTerminalEventType, ParticipantId,
-};
-use session_sharing_protocol::sharer::SessionSourceType;
 use string_offset::CharOffset;
 use warp_core::command::ExitCode;
 use warp_core::features::FeatureFlag;
@@ -27,13 +22,10 @@ use warpui::r#async::executor::Background;
 use warpui::image_cache::ImageType;
 
 use super::super::{AltScreen, BlockList};
-use super::ansi::{BootstrappedValue, FinishUpdateValue, InputBufferValue, Mode, PendingHook};
-use super::block::{
-    AgentInteractionMetadata, Block, BlockId, BlockMetadata, BlockSize, BlockState,
-    BlocklistEnvVarMetadata, SerializedBlock,
-};
+use super::ansi::{BootstrappedValue, InputBufferValue, Mode, PendingHook};
+use super::block::{Block, BlockId, BlockMetadata, BlockSize, BlockState, SerializedBlock};
 use super::blockgrid::BlockGrid;
-use super::blocks::{ActiveBlockCompletion, BlockFilter};
+use super::blocks::ActiveBlockCompletion;
 use super::grid::grid_handler::{
     ContainsPoint, FragmentBoundary, GridHandler, Link, PossiblePath, TermMode,
 };
@@ -51,13 +43,12 @@ use super::secrets::{RespectObfuscatedSecrets, SecretAndHandle};
 use super::selection::ScrollDelta;
 use super::session::{InBandCommandOutputReceiver, SessionId};
 use super::{Secret, SecretHandle};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::terminal::available_shells::AvailableShell;
 use crate::terminal::block_filter::BlockFilterQuery;
 use crate::terminal::block_list_element::GridType;
 use crate::terminal::event::{
     BootstrappedEvent, Event, ExecutedExecutorCommandEvent, InitSubshellEvent,
-    SourcedRcFileInSubshellEvent, SshLoginStatus, TerminalMode,
+    SourcedRcFileInSubshellEvent, TerminalMode,
 };
 use crate::terminal::event_listener::ChannelEventListener;
 pub use crate::terminal::history::HistoryEntry;
@@ -67,7 +58,6 @@ use crate::terminal::model::ansi::{
     InitSubshellValue, PreInteractiveSSHSessionValue, PrecmdValue, PreexecValue, PromptMetadata,
     SSHValue, SourcedRcFileForWarpValue,
 };
-use crate::terminal::model::block::SerializedBlockListItem;
 use crate::terminal::model::bootstrap::BootstrapStage;
 use crate::terminal::model::completions::{
     ShellCompletion, ShellCompletionUpdate, ShellData as CompletionsShellData,
@@ -78,28 +68,14 @@ use crate::terminal::model::index::VisibleRow;
 use crate::terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
 use crate::terminal::model::secrets::ObfuscateSecrets;
 use crate::terminal::model::session::SessionInfo;
-use crate::terminal::shared_session::{SharedSessionSource, SharedSessionStatus};
-use crate::terminal::shell::{ShellName, ShellType};
-use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
+use crate::terminal::shell::ShellType;
+use crate::terminal::ssh::util::InteractiveSshCommand;
 use crate::terminal::{
-    BlockPadding, ShellHost, ShellLaunchData, ShellLaunchState, SizeUpdate, SizeUpdateReason,
-    color, ssh,
+    BlockPadding, ShellHost, ShellLaunchData, ShellLaunchState, SizeUpdate, color, ssh,
 };
 
 /// Max size of the window title stack.
 const TITLE_STACK_MAX_DEPTH: usize = 4096;
-
-/// The status of a conversation transcript viewer.
-/// This tracks both the loading state and the type of conversation being viewed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ConversationTranscriptViewerStatus {
-    /// Loading conversation data from the server.
-    Loading,
-    /// Viewing a local conversation (not from ambient agent).
-    ViewingLocalConversation,
-    /// Viewing an ambient agent conversation with the associated task ID.
-    ViewingAmbientConversation(AmbientAgentTaskId),
-}
 
 /// A type that is either within the AltScreen or a specific part of the BlockList
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,7 +382,6 @@ pub struct TerminalModel {
     /// This is only `Some()` in between receiving the SourcedRcFile DCS and the next InitShell
     /// DCS, where it is consumed into `self.pending_session_info`.
     did_receive_rc_file_dcs: Option<bool>,
-    env_var_collection_name: Option<String>,
 
     /// Whether or not the underlying shell process has terminated.
     handled_exit: bool,
@@ -417,43 +392,7 @@ pub struct TerminalModel {
     /// Whether or not to respect secrets that are obfuscated, respecting the Safe Mode/Secret Redaction setting.
     obfuscate_secrets: ObfuscateSecrets,
 
-    shared_session_status: SharedSessionStatus,
-
-    /// `SessionSourceType` paired with `source_task_id`, or `None` when
-    /// this is not a shared session.
-    shared_session_source: Option<SharedSessionSource>,
-
-    /// Whether this terminal model was created as a cloud mode dummy session
-    /// (no local shell process, deferred shared-session viewer backing).
-    is_dummy_cloud_mode_session: bool,
-
-    /// If Some, this terminal is displaying a read-only conversation transcript.
-    /// Tracks both the loading state and the type of conversation being viewed.
-    conversation_transcript_viewer_status: Option<ConversationTranscriptViewerStatus>,
-
-    /// A sender for terminal-state updates that must be ordered against each other.
-    /// This goes through the [`TerminalModel`] because the [`TerminalModel`] is exposed as
-    /// a synchronized data structure (i.e. [`FairMutex<TerminalModel>`]) and thus multiple
-    /// `send`s via the [`TerminalModel`] will be synchronized.
-    ///
-    /// This field is only [`Some`] if this session is shared.
-    /// TODO: consider combining this with `shared_session_status` because
-    /// the state can technically diverge.
-    ordered_terminal_events_for_shared_session_tx: Option<Sender<OrderedTerminalEventType>>,
-
-    /// A sender for write to pty events for a shared session viewer.
-    ///
-    /// This field is only [`Some`] if this session is shared.
-    write_to_pty_events_for_shared_session_tx: Option<Sender<Vec<u8>>>,
-
-    /// Whether this viewer is currently receiving historical agent conversation replay.
-    /// Used to suppress live-conversation-specific actions (e.g. tombstone insertion)
-    /// until the replay is complete.
-    is_receiving_agent_conversation_replay: bool,
-
-    /// When some, the TerminalModel emits the event [Event::DetectedEndOfSshLogin]. This
-    /// event is emitted either as the initial check or the confirmation check.
-    notify_on_end_of_ssh_login: Option<SshLogin>,
+    active_block_runs_ssh: bool,
 
     pub image_id_to_metadata: HashMap<u32, StoredImageMetadata>,
 
@@ -467,23 +406,6 @@ pub struct TerminalModel {
     registered_session_ids: HashSet<SessionId>,
 }
 
-#[derive(Clone, Debug)]
-pub struct SshLogin {
-    /// The block id of the ssh session we're tracking
-    block_id: BlockId,
-    notification_state: SshLoginNotificationState,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum SshLoginNotificationState {
-    /// Read all pty output to see if ssh login is complete.
-    Monitoring,
-    /// Read all pty output but don't send another initial notification.
-    SentInitialNotification,
-    /// The final notification has been sent. No need to monitor anymore.
-    Completed,
-}
-
 /// This struct contains metadata for a subshell, and its presence in the SessionInfo indicates
 /// that a session is in a bootstrapped subshell.
 #[derive(Clone, Debug)]
@@ -494,9 +416,6 @@ pub struct SubshellInitializationInfo {
     /// `true` if the subshell bootstrap was triggered by an RC file snippet that emits the
     /// `SourcedRcFileForWarp` DCS.
     pub was_triggered_by_rc_file_snippet: bool,
-
-    /// The subshell was triggered from an EVC invocation
-    pub env_var_collection_name: Option<String>,
 
     /// If the subshell is from an SSH command, store the connection details.
     /// Note that these details come from parsing the ssh command, not from retrieving
@@ -895,7 +814,7 @@ impl TerminalModel {
         event_proxy: ChannelEventListener,
         background_executor: Arc<Background>,
         should_show_bootstrap_block: bool,
-        restored_blocks: Option<&[SerializedBlockListItem]>,
+        restored_blocks: Option<&[SerializedBlock]>,
         honor_ps1: bool,
         is_inverted: bool,
         session_startup_path: Option<PathBuf>,
@@ -914,11 +833,10 @@ impl TerminalModel {
             honor_ps1,
             is_inverted,
             ObfuscateSecrets::No,
-            false,
             session_startup_path,
             ShellLaunchState::ShellSpawned {
                 available_shell: None,
-                display_name: ShellName::blank(),
+                display_name: crate::terminal::shell::ShellName::blank(),
                 shell_type: ShellType::Zsh,
             },
         );
@@ -958,8 +876,8 @@ impl TerminalModel {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn new_internal(
-        restored_blocks: Option<&[SerializedBlockListItem]>,
+    pub fn new(
+        restored_blocks: Option<&[SerializedBlock]>,
         sizes: BlockSize,
         colors: color::List,
         event_proxy: ChannelEventListener,
@@ -970,11 +888,8 @@ impl TerminalModel {
         honor_ps1: bool,
         is_inverted: bool,
         obfuscate_secrets: ObfuscateSecrets,
-        is_ai_ugc_telemetry_enabled: bool,
         session_startup_path: Option<PathBuf>,
         shell_state: ShellLaunchState,
-        shared_session_status: SharedSessionStatus,
-        is_dummy_cloud_mode_session: bool,
     ) -> Self {
         let alt_screen = AltScreen::new(
             sizes.size,
@@ -993,7 +908,6 @@ impl TerminalModel {
             honor_ps1,
             is_inverted,
             obfuscate_secrets,
-            is_ai_ugc_telemetry_enabled,
         );
 
         Self {
@@ -1023,339 +937,15 @@ impl TerminalModel {
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
             handled_exit: false,
-            env_var_collection_name: None,
             shell_launch_state: shell_state,
             obfuscate_secrets,
-            shared_session_status,
-            shared_session_source: None,
-            is_dummy_cloud_mode_session,
-            conversation_transcript_viewer_status: None,
-            ordered_terminal_events_for_shared_session_tx: None,
-            write_to_pty_events_for_shared_session_tx: None,
-            is_receiving_agent_conversation_replay: false,
-            notify_on_end_of_ssh_login: None,
+            active_block_runs_ssh: false,
             is_receiving_hook: IsReceivingHook::No,
             image_id_to_metadata: HashMap::new(),
             // Start mid-way through the u32 range to avoid collisions
             next_kitty_image_id: 2147483647,
             registered_session_ids: HashSet::new(),
         }
-    }
-
-    /// Creates a terminal model for a local terminal session.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        restored_blocks: Option<&[SerializedBlockListItem]>,
-        sizes: BlockSize,
-        colors: color::List,
-        event_proxy: ChannelEventListener,
-        background_executor: Arc<Background>,
-        should_show_bootstrap_block: bool,
-        should_show_in_band_command_blocks: bool,
-        should_show_memory_stats: bool,
-        honor_ps1: bool,
-        is_inverted: bool,
-        obfuscate_secrets: ObfuscateSecrets,
-        is_ai_ugc_telemetry_enabled: bool,
-        session_startup_path: Option<PathBuf>,
-        shell_state: ShellLaunchState,
-    ) -> Self {
-        Self::new_internal(
-            restored_blocks,
-            sizes,
-            colors,
-            event_proxy,
-            background_executor,
-            should_show_bootstrap_block,
-            should_show_in_band_command_blocks,
-            should_show_memory_stats,
-            honor_ps1,
-            is_inverted,
-            obfuscate_secrets,
-            is_ai_ugc_telemetry_enabled,
-            session_startup_path,
-            shell_state,
-            SharedSessionStatus::NotShared,
-            false,
-        )
-    }
-
-    /// Creates a terminal model for a cloud mode pane before it has connected to a shared session.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_for_cloud_mode_shared_session_viewer(
-        sizes: BlockSize,
-        colors: color::List,
-        event_proxy: ChannelEventListener,
-        background_executor: Arc<Background>,
-        show_memory_stats: bool,
-        honor_ps1: bool,
-        is_inverted: bool,
-        obfuscate_secrets: ObfuscateSecrets,
-    ) -> Self {
-        Self::new_internal(
-            None,
-            sizes,
-            colors,
-            event_proxy,
-            background_executor,
-            false,
-            false,
-            show_memory_stats,
-            honor_ps1,
-            is_inverted,
-            obfuscate_secrets,
-            false,
-            None,
-            // TODO: use the same shell type as the sharer
-            ShellLaunchState::ShellSpawned {
-                available_shell: None,
-                display_name: ShellName::blank(),
-                shell_type: ShellType::Zsh,
-            },
-            SharedSessionStatus::ViewPending,
-            true,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn new_for_shared_session_viewer_internal(
-        sizes: BlockSize,
-        colors: color::List,
-        event_proxy: ChannelEventListener,
-        background_executor: Arc<Background>,
-        show_memory_stats: bool,
-        honor_ps1: bool,
-        is_inverted: bool,
-        obfuscate_secrets: ObfuscateSecrets,
-    ) -> Self {
-        Self::new_internal(
-            None,
-            sizes,
-            colors,
-            event_proxy,
-            background_executor,
-            false,
-            false,
-            show_memory_stats,
-            honor_ps1,
-            is_inverted,
-            obfuscate_secrets,
-            false,
-            None,
-            // TODO: use the same shell type as the sharer
-            ShellLaunchState::ShellSpawned {
-                available_shell: None,
-                display_name: ShellName::blank(),
-                shell_type: ShellType::Zsh,
-            },
-            SharedSessionStatus::ViewPending,
-            false,
-        )
-    }
-
-    /// Creates a terminal model for a terminal session that is being viewed.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_for_shared_session_viewer(
-        sizes: BlockSize,
-        colors: color::List,
-        event_proxy: ChannelEventListener,
-        background_executor: Arc<Background>,
-        show_memory_stats: bool,
-        honor_ps1: bool,
-        is_inverted: bool,
-        obfuscate_secrets: ObfuscateSecrets,
-    ) -> Self {
-        Self::new_for_shared_session_viewer_internal(
-            sizes,
-            colors,
-            event_proxy,
-            background_executor,
-            show_memory_stats,
-            honor_ps1,
-            is_inverted,
-            obfuscate_secrets,
-        )
-    }
-
-    pub fn set_ordered_terminal_events_for_shared_session_tx(
-        &mut self,
-        tx: Sender<OrderedTerminalEventType>,
-    ) {
-        self.ordered_terminal_events_for_shared_session_tx = Some(tx);
-    }
-
-    pub fn clear_ordered_terminal_events_for_shared_session_tx(&mut self) {
-        self.ordered_terminal_events_for_shared_session_tx = None;
-    }
-
-    fn ai_metadata_to_protocol(metadata: &AgentInteractionMetadata) -> AICommandMetadata {
-        AICommandMetadata {
-            tool_call_id: metadata
-                .requested_command_action_id()
-                .map(|id| id.to_string())
-                .unwrap_or_default(),
-            // Any command with a long-running control state is considered agent-monitored.
-            is_agent_monitored: metadata.long_running_control_state().is_some(),
-        }
-    }
-
-    pub fn set_write_to_pty_events_for_shared_session_tx(&mut self, tx: Sender<Vec<u8>>) {
-        self.write_to_pty_events_for_shared_session_tx = Some(tx);
-    }
-
-    pub fn send_write_to_pty_events_for_shared_session(&mut self, bytes: Vec<u8>) {
-        if !FeatureFlag::SharedSessionWriteToLongRunningCommands.is_enabled()
-            || !self.shared_session_status().is_executor()
-        {
-            return;
-        }
-
-        if let Some(tx) = &self.write_to_pty_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(bytes)
-        {
-            log::warn!("Failed to send write to pty events: {e}");
-        }
-    }
-
-    pub fn clear_write_to_pty_events_for_shared_session_tx(&mut self) {
-        self.write_to_pty_events_for_shared_session_tx = None;
-    }
-
-    pub fn send_agent_conversation_replay_started_for_shared_session(&mut self) {
-        if self.shared_session_status().is_sharer()
-            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(OrderedTerminalEventType::AgentConversationReplayStarted)
-        {
-            log::warn!(
-                "Failed to send OrderedTerminalEventType::AgentConversationReplayStarted: {e}"
-            );
-        }
-    }
-
-    pub fn send_agent_conversation_replay_ended_for_shared_session(&mut self) {
-        if self.shared_session_status().is_sharer()
-            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(OrderedTerminalEventType::AgentConversationReplayEnded)
-        {
-            log::warn!(
-                "Failed to send OrderedTerminalEventType::AgentConversationReplayEnded: {e}"
-            );
-        }
-    }
-
-    /// Signal to viewers that the Cloud Mode Setup V2 phase is complete and no
-    /// follow-up `AppendedExchange` is coming (e.g. because the AgentDriver is
-    /// short-circuiting an empty-prompt handoff via `skip_initial_turn`).
-    /// Viewers use this to clear `BlockList::is_executing_oz_environment_startup_commands`
-    /// and tear down the "Running setup commands…" chip.
-    pub fn send_cloud_mode_setup_phase_ended_for_shared_session(&mut self) {
-        if self.shared_session_status().is_sharer()
-            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(OrderedTerminalEventType::CloudModeSetupPhaseEnded)
-        {
-            log::warn!("Failed to send OrderedTerminalEventType::CloudModeSetupPhaseEnded: {e}");
-        }
-    }
-
-    /// Whether the session sharing server is currently replaying
-    /// conversation events (for conversation reconstruction).
-    pub fn is_receiving_agent_conversation_replay(&self) -> bool {
-        self.is_receiving_agent_conversation_replay
-    }
-
-    pub fn set_is_receiving_agent_conversation_replay(&mut self, value: bool) {
-        self.is_receiving_agent_conversation_replay = value;
-    }
-
-    pub fn set_shared_session_source(&mut self, source: SharedSessionSource) {
-        self.shared_session_source = Some(source);
-    }
-
-    pub fn shared_session_source(&self) -> Option<&SharedSessionSource> {
-        self.shared_session_source.as_ref()
-    }
-
-    pub fn shared_session_source_type(&self) -> Option<SessionSourceType> {
-        self.shared_session_source
-            .as_ref()
-            .map(|s| s.source_type.clone())
-    }
-
-    pub fn set_shared_session_source_task_id(&mut self, task_id: Option<String>) {
-        if let Some(source) = self.shared_session_source.as_mut() {
-            source.source_task_id = task_id;
-        }
-    }
-
-    pub fn is_dummy_cloud_mode_session(&self) -> bool {
-        self.is_dummy_cloud_mode_session
-    }
-
-    #[cfg(test)]
-    pub fn set_is_dummy_cloud_mode_session(&mut self, value: bool) {
-        self.is_dummy_cloud_mode_session = value;
-    }
-
-    pub fn is_shared_ambient_agent_session(&self) -> bool {
-        matches!(
-            self.shared_session_source.as_ref().map(|s| &s.source_type),
-            Some(SessionSourceType::AmbientAgent { .. })
-        )
-    }
-
-    pub fn ambient_agent_task_id(&self) -> Option<AmbientAgentTaskId> {
-        if let Some(ConversationTranscriptViewerStatus::ViewingAmbientConversation(task_id)) =
-            &self.conversation_transcript_viewer_status
-        {
-            return Some(*task_id);
-        }
-        self.shared_session_source
-            .as_ref()
-            .and_then(|s| s.orchestrator_task_id())
-            .and_then(|s| s.parse().ok())
-    }
-
-    /// Model-only portion of the "is this a cloud agent conversation?" check used for display
-    /// purposes (e.g. the cloud agent icon). Callers holding a [`TerminalView`] should use
-    /// [`TerminalView::is_cloud_agent_session`], which also accounts for the ambient agent view
-    /// model.
-    ///
-    /// This intentionally keys off cloud-execution (ambient agent) semantics — a shared
-    /// *ambient* session or viewing an ambient conversation — NOT the mere presence of an
-    /// orchestrator task id. A manually shared *local* (`User`) session carries a
-    /// `source_task_id` sidecar but is not a cloud agent conversation, so it must fall through
-    /// here (see QUALITY-726).
-    pub fn is_cloud_agent_conversation(&self) -> bool {
-        self.is_shared_ambient_agent_session()
-            || matches!(
-                self.conversation_transcript_viewer_status.as_ref(),
-                Some(ConversationTranscriptViewerStatus::ViewingAmbientConversation(_))
-            )
-    }
-
-    /// Loads the provided scrollback into the model.
-    // TODO: we should be doing this in the constructor of the
-    // terminal model for the viewers so that we're guaranteed that
-    // loading scrollback is the first thing that we do.
-    pub fn load_shared_session_scrollback(&mut self, scrollback: &[SerializedBlock]) {
-        debug_assert!(self.shared_session_status().is_viewer());
-
-        self.block_list_mut()
-            .load_shared_session_scrollback(scrollback);
-        self.lifecycle_coordinator.reset_unknown();
-
-        // The scrollback contains the prompt for the active block, and the terminal view needs to be notified to render it.
-        self.event_proxy.send_wakeup_event();
-    }
-
-    pub fn append_followup_shared_session_scrollback(&mut self, scrollback: &[SerializedBlock]) {
-        debug_assert!(self.shared_session_status().is_viewer());
-
-        self.block_list_mut()
-            .append_followup_shared_session_scrollback(scrollback);
-        self.lifecycle_coordinator.reset_unknown();
-
-        self.event_proxy.send_wakeup_event();
     }
 
     pub fn obfuscate_secrets(&self) -> ObfuscateSecrets {
@@ -1401,32 +991,6 @@ impl TerminalModel {
 
     pub fn is_read_only(&self) -> bool {
         self.handled_exit
-            || self.is_conversation_transcript_viewer()
-            || self.shared_session_status().is_finished_viewer()
-    }
-
-    pub fn is_conversation_transcript_viewer(&self) -> bool {
-        self.conversation_transcript_viewer_status.is_some()
-    }
-
-    pub fn is_loading_conversation_transcript(&self) -> bool {
-        matches!(
-            self.conversation_transcript_viewer_status,
-            Some(ConversationTranscriptViewerStatus::Loading)
-        )
-    }
-
-    pub fn conversation_transcript_viewer_status(
-        &self,
-    ) -> Option<&ConversationTranscriptViewerStatus> {
-        self.conversation_transcript_viewer_status.as_ref()
-    }
-
-    pub fn set_conversation_transcript_viewer_status(
-        &mut self,
-        status: Option<ConversationTranscriptViewerStatus>,
-    ) {
-        self.conversation_transcript_viewer_status = status;
     }
 
     pub fn colors(&self) -> color::List {
@@ -1575,67 +1139,6 @@ impl TerminalModel {
         self.start_command_execution_for_kind(CommandStartKind::UserOrQueued)
     }
 
-    pub fn start_command_execution_from_env_var_collection(
-        &mut self,
-        env_var_metadata: BlocklistEnvVarMetadata,
-    ) -> StartCommandOutcome {
-        let outcome = self.start_command_execution_for_kind(CommandStartKind::UserOrQueued);
-        if outcome.is_accepted() {
-            self.block_list
-                .active_block_mut()
-                .set_env_var_metadata(env_var_metadata);
-        }
-        outcome
-    }
-
-    /// Starts the execution for a command in a shared session (sharer or viewer).
-    pub fn start_command_execution_for_shared_session(
-        &mut self,
-        participant_id: ParticipantId,
-        agent_metadata: Option<AgentInteractionMetadata>,
-    ) -> StartCommandOutcome {
-        let outcome = self.start_command_execution_for_kind(CommandStartKind::SharedSession);
-        if !outcome.is_accepted() {
-            return outcome;
-        }
-
-        // If this command has AI metadata, attach it to the active block.
-        if let Some(ai_metadata) = &agent_metadata {
-            self.block_list
-                .active_block_mut()
-                .set_agent_interaction_mode(ai_metadata.clone());
-        }
-
-        // TODO (suraj): add participant ID to active block metadata.
-
-        // If this is a sharer, send an event to indicate the start of the command execution
-        // along with the identity of the participant that ran the command.
-        if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionStarted {
-                participant_id,
-                ai_metadata: agent_metadata.as_ref().map(Self::ai_metadata_to_protocol),
-            })
-        {
-            log::warn!("Failed to send OrderedTerminalEventType::CommandExecutionStarted: {e}");
-        }
-        outcome
-    }
-
-    /// Starts the command execution (per `Self::start_command_execution`) and additionally sets
-    /// the given `ai_metadata` on the active block.
-    pub fn start_command_execution_with_ai_metadata(
-        &mut self,
-        agent_metadata: AgentInteractionMetadata,
-    ) -> StartCommandOutcome {
-        let outcome = self.start_command_execution_for_kind(CommandStartKind::UserOrQueued);
-        if outcome.is_accepted() {
-            self.block_list
-                .active_block_mut()
-                .set_agent_interaction_mode(agent_metadata);
-        }
-        outcome
-    }
-
     pub(in crate::terminal) fn start_in_band_command_execution(&mut self) -> StartCommandOutcome {
         self.start_command_execution_for_kind(CommandStartKind::InBand)
     }
@@ -1646,9 +1149,7 @@ impl TerminalModel {
         let outcome = match transition.action {
             LifecycleAction::StartActiveBlock => {
                 match kind {
-                    CommandStartKind::UserOrQueued | CommandStartKind::SharedSession => {
-                        self.block_list.start_active_block()
-                    }
+                    CommandStartKind::UserOrQueued => self.block_list.start_active_block(),
                     CommandStartKind::InBand => {
                         self.block_list.start_active_block_for_in_band_command()
                     }
@@ -1937,19 +1438,6 @@ impl TerminalModel {
         }
     }
 
-    pub fn shared_session_status(&self) -> &SharedSessionStatus {
-        &self.shared_session_status
-    }
-
-    pub fn set_shared_session_status(&mut self, shared_session_status: SharedSessionStatus) {
-        self.shared_session_status = shared_session_status;
-    }
-
-    /// Returns whether this terminal is viewing a shared session.
-    pub fn is_shared_session_viewer(&self) -> bool {
-        self.shared_session_status.is_viewer()
-    }
-
     /// Resize terminal to new dimensions.
     /// The block sort direction is needed to update the state of the find dialog.
     pub fn resize(&mut self, size_update: SizeUpdate) {
@@ -1963,36 +1451,7 @@ impl TerminalModel {
         {
             self.alt_screen.resize(&size_update);
 
-            // Don't reflow old blocks for shared session size updates:
-            // - Viewers skip reflow when the sharer's size changed
-            //   (viewers can still reflow via their own pane/font resizes).
-            // - Sharers skip reflow when honoring a viewer's reported size
-            //   (the viewer's smaller size is transient and shouldn't reshape history).
-            let update_old_blocks = match size_update.update_reason {
-                SizeUpdateReason::SharerSizeChanged { .. }
-                    if self.shared_session_status().is_viewer() =>
-                {
-                    false
-                }
-                SizeUpdateReason::ViewerSizeReported { .. } => false,
-                _ => true,
-            };
-            self.block_list.resize(&size_update, update_old_blocks);
-        }
-
-        if size_update.rows_or_columns_changed() {
-            let num_rows = size_update.new_size.rows();
-            let num_cols = size_update.new_size.columns();
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-                && let Err(e) = tx.try_send(OrderedTerminalEventType::Resize {
-                    window_size: session_sharing_protocol::common::WindowSize {
-                        num_rows,
-                        num_cols,
-                    },
-                })
-            {
-                log::warn!("Failed to send OrderedTerminalEventType::Resize: {e}");
-            }
+            self.block_list.resize(&size_update, true);
         }
     }
 
@@ -2088,48 +1547,9 @@ impl TerminalModel {
 
     /// Sets whether any content within a grid that is "secret-like" should be obfuscated.
     pub fn set_obfuscate_secrets(&mut self, obfuscate_secrets: ObfuscateSecrets) {
-        // Secret obfuscation is forced off in shared sessions so changing
-        // the setting during a shared session should be a no-op (for this session).
-        if self.shared_session_status.is_sharer_or_viewer() {
-            return;
-        }
-
         self.obfuscate_secrets = obfuscate_secrets;
         self.alt_screen.set_obfuscate_secrets(obfuscate_secrets);
         self.block_list.set_obfuscate_secrets(obfuscate_secrets);
-    }
-
-    /// Disables secret obfuscation for shared session creators only.
-    ///
-    /// Specifically, secret obfuscation is disabled starting
-    /// from the `first_scrollback_block_index` onwards.
-    pub fn disable_secret_obfuscation_for_shared_sesson_creator(
-        &mut self,
-        first_scrollback_block_index: BlockIndex,
-    ) {
-        if !self.shared_session_status.is_sharer() {
-            log::warn!(
-                "Tried to disable secret obfuscation without being a shared session creator."
-            );
-            return;
-        }
-
-        let setting = ObfuscateSecrets::No;
-        self.obfuscate_secrets = setting;
-
-        // Disable obfuscation in the alt-screen.
-        self.alt_screen.set_obfuscate_secrets(setting);
-
-        // Ensure that all scrollback blocks and any subsequent blocks don't have their secrets obfuscated.
-        let active_block_index = self.block_list.active_block_index();
-        for block_index in
-            BlockIndex::range_as_iter(first_scrollback_block_index..active_block_index)
-        {
-            self.block_list
-                .set_obfuscate_secrets_for_block(block_index, setting);
-        }
-        self.block_list
-            .set_obfuscate_secrets_for_subsequent_blocks(setting);
     }
 
     fn restored_block_commands(&self) -> Vec<HistoryEntry> {
@@ -2199,23 +1619,6 @@ impl TerminalModel {
 
     /// Takes accumulated typeahead that should be inserted into a front-end input editor.
     pub fn take_typeahead_for_input(&mut self) -> Option<(String, CharOffset)> {
-        let completed_block_index = self.block_list.prev_matching_block_from_index(
-            BlockFilter {
-                include_hidden: true,
-                include_background: false,
-            },
-            self.block_list.active_block_index(),
-        );
-        let was_entered_during_agent_requested_command =
-            completed_block_index.is_some_and(|index| {
-                self.block_list
-                    .block_at(index)
-                    .is_some_and(|block| block.agent_interaction_metadata().is_some())
-            });
-        if was_entered_during_agent_requested_command {
-            return None;
-        }
-
         let (typeahead, previously_inserted) =
             self.block_list.early_output_mut().advance_typeahead()?;
         Some((typeahead.to_owned(), previously_inserted))
@@ -2240,7 +1643,6 @@ impl TerminalModel {
         // the blocklist (for the local shell).
         self.exit_alt_screen(true);
 
-        let block_id = data.next_block_id.to_string();
         self.block_list
             .ensure_active_block_executing_for_completion();
         let is_for_in_band_command = self.block_list().active_block().is_in_band_command_block();
@@ -2248,14 +1650,6 @@ impl TerminalModel {
         let active_block_completion = self.block_list.complete_active_block_and_advance(data);
 
         if active_block_completion == ActiveBlockCompletion::NewlyFinished {
-            if let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-                && let Err(e) = tx.try_send(OrderedTerminalEventType::CommandExecutionFinished {
-                    next_block_id: block_id.into(),
-                })
-            {
-                log::warn!("Failed to send OrderedTerminalEventType::CommandFinished: {e}");
-            }
-
             self.emit_handler_event(HandlerEvent::CommandFinished {
                 command_type: if is_for_in_band_command {
                     CommandType::InBandCommand
@@ -2291,102 +1685,12 @@ impl TerminalModel {
         self.emit_handler_event(HandlerEvent::Preexec);
     }
 
-    pub fn set_env_var_collection_name(&mut self, value: Option<String>) {
-        self.env_var_collection_name = value;
-    }
-
-    /// Informs the terminal model to start watching for ssh output that indicates the session
-    /// has progressed past authentication/login. When login is complete, emit Event::DetectedEndOfSshLogin.
-    pub fn start_notify_on_end_of_ssh_login(&mut self) {
-        let id_of_ssh_block = self.active_block_id().clone();
-        self.notify_on_end_of_ssh_login = Some(SshLogin {
-            block_id: id_of_ssh_block,
-            notification_state: SshLoginNotificationState::Monitoring,
-        });
-    }
-
-    /// Stop monitoring for the end of ssh login.
-    pub fn end_notify_on_ssh_login_complete(&mut self) {
-        self.notify_on_end_of_ssh_login = None;
-    }
-
-    /// Emits the event [Event::DetectedEndOfSshLogin] if the last line of output in the
-    /// ssh session indicates login is complete. The check_type parameter specifies whether
-    /// this is the initial check or a confirmation check (i.e., a previous check has already
-    /// succeeded).
-    ///
-    /// Overall, the heuristic waits for the line "Last login:" to appear in a line of output,
-    /// indicating that login is complete. However, this isn't enough. Users might have a .hushlogin
-    /// that suppresses that output line, so we also have a backup check. When we receive
-    /// a line of output that is not a known SSH output, we consider that to be some mild evidence that
-    /// login is complete. Though, because that output line might be a false alarm (i.e., it could be
-    /// an SSH banner OR a line like "Permission denied."), we wait some amount of time and check again
-    /// before indicating we're ready for warpification.
-    pub fn check_for_end_of_ssh_login(&mut self, confirmation_check: bool) {
-        let Some(mut ssh_login_state) = self.notify_on_end_of_ssh_login.clone() else {
-            return;
-        };
-
-        // Only check for the end of ssh login if it was specifically enabled for the current active block.
-        let active_block = self.block_list().active_block();
-        if &ssh_login_state.block_id != active_block.id() {
-            return;
-        }
-
-        // Only check for the end of ssh login if it wasn't already detected and notified.
-        if ssh_login_state.notification_state == SshLoginNotificationState::Completed {
-            return;
-        }
-
-        let is_initial_check = !confirmation_check;
-        let block_output = active_block.output_to_string();
-        match ssh::util::check_ssh_login_state(&block_output) {
-            SshLoginState::LastLogin | SshLoginState::PromptDetected => {
-                self.event_proxy
-                    .send_terminal_event(Event::DetectedEndOfSshLogin(
-                        SshLoginStatus::ReadyToWarpify,
-                    ));
-
-                ssh_login_state.notification_state = SshLoginNotificationState::Completed;
-            }
-            SshLoginState::NonSshOutput => {
-                // If we detect non-SSH output AND we haven't already notified, send a notification.
-                if is_initial_check {
-                    if ssh_login_state.notification_state == SshLoginNotificationState::Monitoring {
-                        self.event_proxy
-                            .send_terminal_event(Event::DetectedEndOfSshLogin(
-                                SshLoginStatus::RecheckBeforeWarpifying,
-                            ));
-
-                        // We want to avoid emitting redundant events for the initial check.
-                        ssh_login_state.notification_state =
-                            SshLoginNotificationState::SentInitialNotification;
-                    }
-                } else {
-                    self.event_proxy
-                        .send_terminal_event(Event::DetectedEndOfSshLogin(
-                            SshLoginStatus::ReadyToWarpify,
-                        ));
-
-                    ssh_login_state.notification_state = SshLoginNotificationState::Completed;
-                }
-            }
-            SshLoginState::Authenticating => {
-                // False alarm case. If this is the confirmation check and it's detected that
-                // we have NOT completed login, then we should start over and go back to monitoring
-                // each output chunk for lines indicating login completion.
-                if !is_initial_check {
-                    ssh_login_state.notification_state = SshLoginNotificationState::Monitoring;
-                }
-            }
-        }
-
-        // Update the notification state.
-        self.notify_on_end_of_ssh_login = Some(ssh_login_state);
+    pub fn set_active_block_runs_ssh(&mut self, active_block_runs_ssh: bool) {
+        self.active_block_runs_ssh = active_block_runs_ssh;
     }
 
     pub fn is_ssh_block(&self) -> bool {
-        self.notify_on_end_of_ssh_login.is_some()
+        self.active_block_runs_ssh
     }
 }
 
@@ -2468,7 +1772,7 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn should_validate_dcs_hook_session_id(&self) -> bool {
-        !self.shared_session_status().is_viewer()
+        true
     }
 
     fn set_title(&mut self, title: Option<String>) {
@@ -3029,7 +2333,6 @@ impl ansi::Handler for TerminalModel {
             let subshell_info = if data.is_subshell {
                 let was_triggered_by_rc_file_snippet =
                     self.did_receive_rc_file_dcs.take().unwrap_or(false);
-                let env_var_collection_name = self.env_var_collection_name.take();
                 let spawning_command = self.block_list().active_block().command_to_string();
 
                 let ssh_connection_info =
@@ -3038,7 +2341,6 @@ impl ansi::Handler for TerminalModel {
                 Some(SubshellInitializationInfo {
                     spawning_command,
                     was_triggered_by_rc_file_snippet,
-                    env_var_collection_name,
                     ssh_connection_info,
                 })
             } else {
@@ -3119,11 +2421,6 @@ impl ansi::Handler for TerminalModel {
         }
     }
 
-    fn finish_update(&mut self, data: FinishUpdateValue) {
-        self.event_proxy
-            .send_terminal_event(Event::FinishUpdate(data));
-    }
-
     fn start_in_band_command_output(&mut self) {
         let starting_cursor_point = self
             .block_list()
@@ -3178,37 +2475,10 @@ impl ansi::Handler for TerminalModel {
     }
 
     fn on_finish_byte_processing(&mut self, input: &ansi::ProcessorInput<'_>) {
-        if let Some(SshLogin {
-            notification_state, ..
-        }) = &self.notify_on_end_of_ssh_login
-            && matches!(
-                notification_state,
-                SshLoginNotificationState::Monitoring
-                    | SshLoginNotificationState::SentInitialNotification
-            )
-        {
-            self.check_for_end_of_ssh_login(false);
-        }
-
         let bytes = input.bytes();
 
         // Send a copy of the bytes to subscribers.
         self.event_proxy.send_pty_read_event(bytes);
-
-        // Send a copy of the bytes for the active shared session, if applicable.
-        // When processing a synchronized output frame, `on_finish_byte_processing` is called
-        // both when the frame is flushed and when we initially process the raw bytes (the ordering of the two
-        // depends on whether we receive the start and end markers in the same batch of bytes). We only want to send
-        // the raw bytes to viewers, not the flushed frame - they'll handle the synchronized output framing themselves.
-        if !input.is_synchronized_output_frame()
-            && self.shared_session_status().is_sharer()
-            && let Some(tx) = &self.ordered_terminal_events_for_shared_session_tx
-            && let Err(e) = tx.try_send(OrderedTerminalEventType::PtyBytesRead {
-                bytes: bytes.to_owned(),
-            })
-        {
-            log::warn!("Failed to send OrderedTerminalEventType::PtyBytesRead: {e}");
-        }
 
         delegate!(self.on_finish_byte_processing(input))
     }

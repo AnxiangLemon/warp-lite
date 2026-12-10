@@ -1,31 +1,17 @@
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Local;
-use cloud_object_persistence::to_cloud_object_permissions;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::features::FeatureFlag;
-use warp_graphql::scalars::time::ServerTimestamp;
 
-use super::{
-    app_database_file_path, database_file_path_for_current_scope, database_file_path_for_scope,
-    decode_path, deduplicate_events, encode_path, read_sqlite_data, save_app_state, setup_database,
-};
+use super::{deduplicate_events, read_sqlite_data, save_app_state, setup_database};
 use crate::app_state::{
-    AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
-    TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
+    AppState, LeafContents, LeafSnapshot, PaneNodeSnapshot, TabGroupSnapshot, TabSnapshot,
+    TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::cloud_object::{CloudObjectPermissions, Owner};
-use crate::code::editor_management::CodeSource;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel};
-use crate::persistence::model::ObjectPermissions;
-use crate::persistence::{
-    BlockCompleted, ModelEvent, PersistedDataScope, PersistenceScope, StartedCommandMetadata,
-};
-use crate::server::ids::{ClientId, ServerId};
+use crate::persistence::{BlockCompleted, ModelEvent, StartedCommandMetadata};
 use crate::tab::SelectedTabColor;
 use crate::terminal::ShellLaunchData;
 use crate::terminal::model::block::SerializedBlock;
@@ -33,144 +19,36 @@ use crate::terminal::model::session::SessionId;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
 
-fn terminal_data_scope() -> PersistedDataScope {
-    PersistedDataScope::TerminalOnly
-}
-
 #[test]
-fn app_scope_database_path_matches_app_database_path() {
-    assert_eq!(
-        database_file_path_for_scope(&PersistenceScope::App),
-        app_database_file_path()
-    );
-}
-
-#[test]
-fn tui_scope_database_path_is_tui_subdirectory_of_app_database_dir() {
-    let tui_path = database_file_path_for_scope(&PersistenceScope::Tui);
-    let app_path = database_file_path_for_scope(&PersistenceScope::App);
-
-    assert_ne!(tui_path, app_path);
-    assert_eq!(
-        tui_path,
-        warp_core::paths::tui_state_dir().join("warp.sqlite")
-    );
-
-    // The TUI database lives in a `tui` subdirectory of the same base
-    // directory that holds the GUI database, so the two front-ends never
-    // share (or migrate) each other's database.
-    let tui_dir = tui_path
-        .parent()
-        .expect("TUI database path should have a parent");
-    assert_eq!(tui_dir.file_name(), Some(OsStr::new("tui")));
-    assert_eq!(tui_dir.parent(), app_path.parent());
-}
-
-#[test]
-fn database_path_for_current_scope_defaults_to_app_scope() {
-    // Unit tests never call `persistence::initialize`, so the process-wide
-    // scope defaults to `App` and ad-hoc read-only connections resolve to
-    // the GUI database. (nextest runs each test in its own process, so no
-    // other test can have set the scope.)
-    assert_eq!(
-        database_file_path_for_current_scope(),
-        app_database_file_path()
-    );
-}
-
-#[test]
-fn remote_server_daemon_scope_database_path_uses_identity_data_dir() {
-    let path = database_file_path_for_scope(&PersistenceScope::RemoteServerDaemon {
-        identity_key: "user@example.com/ssh host".to_string(),
-    });
-    let expected_data_dir =
-        remote_server::setup::remote_server_daemon_data_dir("user@example.com/ssh host");
-
-    assert!(path.is_absolute());
-    assert_eq!(
-        path,
-        PathBuf::from(shellexpand::tilde(&expected_data_dir).into_owned()).join("warp.sqlite")
-    );
-}
-
-#[test]
-fn remote_server_daemon_scope_database_path_handles_empty_identity_key() {
-    let path = database_file_path_for_scope(&PersistenceScope::RemoteServerDaemon {
-        identity_key: String::new(),
-    });
-    let expected_data_dir = remote_server::setup::remote_server_daemon_data_dir("");
-
-    assert_eq!(
-        path,
-        PathBuf::from(shellexpand::tilde(&expected_data_dir).into_owned()).join("warp.sqlite")
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn remote_server_daemon_database_permissions_are_owner_only() {
-    use std::fs::Permissions;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
-
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let daemon_dir = tempdir.path().join("daemon");
-    let database_path = daemon_dir.join("warp.sqlite");
-
-    std::fs::create_dir_all(&daemon_dir).expect("daemon dir should be created");
-    std::fs::set_permissions(&daemon_dir, Permissions::from_mode(0o755))
-        .expect("daemon dir permissions should be set");
-    std::fs::write(&database_path, b"").expect("database file should be created");
-    std::fs::set_permissions(&database_path, Permissions::from_mode(0o644))
-        .expect("database file permissions should be set");
-
-    super::ensure_owner_only_dir(&daemon_dir).expect("daemon dir should be owner-only");
-    super::ensure_owner_only_file(&database_path).expect("database file should be owner-only");
-
-    assert_eq!(daemon_dir.metadata().unwrap().mode() & 0o777, 0o700);
-    assert_eq!(database_path.metadata().unwrap().mode() & 0o777, 0o600);
-}
-
-#[test]
-fn lite_terminal_restore_does_not_read_cloud_or_ai_tables() {
+fn opens_current_database_alongside_existing_warp_database() {
     let tempdir = tempfile::tempdir().unwrap();
-    let mut conn = setup_database(&tempdir.path().join("warp.sqlite")).unwrap();
+    let previous_database = tempdir.path().join("warp.sqlite");
+    std::fs::write(&previous_database, b"previous database").unwrap();
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
+    let mut conn = super::init_db_at_path(&database_path).unwrap();
     let app_state = AppState {
         windows: vec![test_terminal_window_snapshot(false)],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
     save_app_state(&mut conn, &app_state).unwrap();
-    conn.batch_execute(
-        "INSERT INTO commands (command, pwd) VALUES ('echo lite-history', 'C:\\Lite project');
-         DROP TABLE server_experiments;
-         DROP TABLE ai_queries;",
-    )
-    .unwrap();
+    conn.batch_execute("INSERT INTO commands (command) VALUES ('echo lite-history');")
+        .unwrap();
+    drop(conn);
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TerminalOnly).unwrap();
-    assert_eq!(restored.app_state.unwrap().windows.len(), 1);
+    let mut conn = super::init_db_at_path(&database_path).unwrap();
+    let restored = read_sqlite_data(&mut conn).unwrap();
+    assert_eq!(restored.app_state.windows.len(), 1);
+    assert_eq!(restored.app_state.windows[0].tabs.len(), 1);
     assert_eq!(restored.command_history.len(), 1);
-    assert!(restored.cloud_objects.is_empty());
-    assert!(restored.ai_queries.is_empty());
-    assert!(restored.multi_agent_conversations.is_empty());
-    assert!(restored.codebase_indices.is_empty());
-    assert!(read_sqlite_data(&mut conn, None, PersistedDataScope::Full).is_err());
+    assert_eq!(
+        std::fs::read(previous_database).unwrap(),
+        b"previous database"
+    );
 }
 
 #[test]
 fn test_deduplicate_snapshots() {
-    let local_notebook = CloudNotebook::new_local(
-        CloudNotebookModel {
-            title: "Hello".to_string(),
-            data: "World".to_string(),
-            ai_document_id: None,
-            conversation_id: None,
-        },
-        Owner::mock_current_user(),
-        None,
-        ClientId::new(),
-    );
     let completed_block_1 = BlockCompleted {
         pane_id: vec![1, 2, 3],
         block: Arc::new(SerializedBlock::default()),
@@ -185,42 +63,32 @@ fn test_deduplicate_snapshots() {
         active_window_index: Some(1),
         block_lists: Default::default(),
         windows: Default::default(),
-        running_mcp_servers: Default::default(),
     };
     let snapshot_2 = AppState {
         active_window_index: Some(2),
         block_lists: Default::default(),
         windows: Default::default(),
-        running_mcp_servers: Default::default(),
     };
     let snapshot_3 = AppState {
         active_window_index: Some(3),
         block_lists: Default::default(),
         windows: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     let original_events = vec![
-        ModelEvent::UpsertNotebook {
-            notebook: local_notebook.clone(),
-        },
+        ModelEvent::DeleteBlocks(vec![7]),
         ModelEvent::Snapshot(snapshot_1.clone()),
         ModelEvent::SaveBlock(completed_block_1.clone()),
         ModelEvent::Snapshot(snapshot_2.clone()),
         ModelEvent::SaveBlock(completed_block_2.clone()),
         ModelEvent::Snapshot(snapshot_3.clone()),
-        ModelEvent::UpsertNotebook {
-            notebook: local_notebook.clone(),
-        },
+        ModelEvent::DeleteBlocks(vec![7]),
     ];
 
     let filtered_events = deduplicate_events(original_events);
     assert_eq!(filtered_events.len(), 5);
 
-    assert!(matches!(
-        &filtered_events[0],
-        &ModelEvent::UpsertNotebook { .. }
-    ));
+    assert!(matches!(&filtered_events[0], &ModelEvent::DeleteBlocks(_)));
     // The first snapshot should have been filtered out.
     assert!(matches!(&filtered_events[1], &ModelEvent::SaveBlock(_)));
     // The second snapshot should have been filtered out.
@@ -230,10 +98,7 @@ fn test_deduplicate_snapshots() {
         ModelEvent::Snapshot(snapshot) => assert_eq!(snapshot, &snapshot_3),
         other => panic!("Expected ModelEvent::Snapshot, got {other:?}"),
     }
-    assert!(matches!(
-        &filtered_events[4],
-        &ModelEvent::UpsertNotebook { .. }
-    ));
+    assert!(matches!(&filtered_events[4], &ModelEvent::DeleteBlocks(_)));
 }
 
 #[test]
@@ -263,35 +128,19 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
                         shell_type: crate::terminal::shell::ShellType::Zsh,
                     }),
                     is_active: true,
-                    is_read_only: false,
-                    input_config: None,
-                    llm_model_override: None,
-                    active_profile_id: None,
-                    conversation_ids_to_restore: vec![],
-                    active_conversation_id: None,
                 }),
             }),
             default_directory_color: None,
             selected_color: SelectedTabColor::default(),
-            left_panel: None,
-            right_panel: None,
             group_id: None,
             pinned: false,
         }],
         active_tab_index: 0,
-        team_uid: None,
         bounds: None,
         fullscreen_state: Default::default(),
         quake_mode: false,
         universal_search_width: None,
-        warp_ai_width: None,
-        voltron_width: None,
-        warp_drive_index_width: None,
-        left_panel_open: false,
         vertical_tabs_panel_open,
-        left_panel_width: None,
-        right_panel_width: None,
-        agent_management_filters: None,
         tab_groups: vec![],
     }
 }
@@ -299,7 +148,7 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
 #[test]
 fn test_sqlite_round_trips_vertical_tabs_panel_open() {
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     let app_state = AppState {
@@ -309,15 +158,13 @@ fn test_sqlite_round_trips_vertical_tabs_panel_open() {
         ],
         active_window_index: Some(1),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
+    let restored = read_sqlite_data(&mut conn)
         .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
+        .app_state;
 
     assert_eq!(restored.active_window_index, Some(1));
     assert_eq!(
@@ -331,36 +178,9 @@ fn test_sqlite_round_trips_vertical_tabs_panel_open() {
 }
 
 #[test]
-fn test_sqlite_round_trips_window_team_uid() {
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
-    let mut conn = setup_database(&database_path).expect("database should initialize");
-    let team_uid = ServerId::from(123);
-    let mut assigned_window = test_terminal_window_snapshot(false);
-    assigned_window.team_uid = Some(team_uid);
-
-    let app_state = AppState {
-        windows: vec![assigned_window, test_terminal_window_snapshot(true)],
-        active_window_index: Some(0),
-        block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
-    };
-
-    save_app_state(&mut conn, &app_state).expect("app state should save");
-
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
-        .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
-
-    assert_eq!(restored.windows[0].team_uid, Some(team_uid));
-    assert_eq!(restored.windows[1].team_uid, None);
-}
-
-#[test]
 fn test_sqlite_round_trips_custom_vertical_tabs_title() {
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     let app_state = AppState {
@@ -378,48 +198,30 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
                             shell_type: crate::terminal::shell::ShellType::Zsh,
                         }),
                         is_active: true,
-                        is_read_only: false,
-                        input_config: None,
-                        llm_model_override: None,
-                        active_profile_id: None,
-                        conversation_ids_to_restore: vec![],
-                        active_conversation_id: None,
                     }),
                 }),
                 default_directory_color: None,
                 selected_color: SelectedTabColor::default(),
-                left_panel: None,
-                right_panel: None,
                 group_id: None,
                 pinned: false,
             }],
             active_tab_index: 0,
-            team_uid: None,
             bounds: None,
             fullscreen_state: Default::default(),
             quake_mode: false,
             universal_search_width: None,
-            warp_ai_width: None,
-            voltron_width: None,
-            warp_drive_index_width: None,
-            left_panel_open: false,
             vertical_tabs_panel_open: false,
-            left_panel_width: None,
-            right_panel_width: None,
-            agent_management_filters: None,
             tab_groups: vec![],
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
+    let restored = read_sqlite_data(&mut conn)
         .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
+        .app_state;
 
     let PaneNodeSnapshot::Leaf(LeafSnapshot {
         custom_vertical_tabs_title,
@@ -434,100 +236,11 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
     );
 }
 
-#[test]
-fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
-    let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
-    let mut conn = setup_database(&database_path).expect("database should initialize");
-
-    let app_state = AppState {
-        windows: vec![WindowSnapshot {
-            tabs: vec![TabSnapshot {
-                custom_title: None,
-                root: PaneNodeSnapshot::Leaf(LeafSnapshot {
-                    is_focused: true,
-                    custom_vertical_tabs_title: None,
-                    contents: LeafContents::Code(CodePaneSnapShot::Local {
-                        tabs: vec![
-                            CodePaneTabSnapshot {
-                                path: Some(PathBuf::from("/tmp/main.rs")),
-                            },
-                            CodePaneTabSnapshot {
-                                path: Some(PathBuf::from("/tmp/lib.rs")),
-                            },
-                            CodePaneTabSnapshot { path: None },
-                        ],
-                        active_tab_index: 1,
-                        source: Some(CodeSource::FileTree {
-                            location: crate::code::buffer_location::LocalOrRemotePath::Local(
-                                PathBuf::from("/tmp/main.rs"),
-                            ),
-                        }),
-                    }),
-                }),
-                default_directory_color: None,
-                selected_color: SelectedTabColor::default(),
-                left_panel: None,
-                right_panel: None,
-                group_id: None,
-                pinned: false,
-            }],
-            active_tab_index: 0,
-            team_uid: None,
-            bounds: None,
-            fullscreen_state: Default::default(),
-            quake_mode: false,
-            universal_search_width: None,
-            warp_ai_width: None,
-            voltron_width: None,
-            warp_drive_index_width: None,
-            left_panel_open: false,
-            vertical_tabs_panel_open: false,
-            left_panel_width: None,
-            right_panel_width: None,
-            agent_management_filters: None,
-            tab_groups: vec![],
-        }],
-        active_window_index: Some(0),
-        block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
-    };
-
-    save_app_state(&mut conn, &app_state).expect("app state should save");
-
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
-        .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
-
-    assert_eq!(restored.windows.len(), 1);
-    let restored_tab = &restored.windows[0].tabs[0];
-    let PaneNodeSnapshot::Leaf(LeafSnapshot {
-        contents:
-            LeafContents::Code(CodePaneSnapShot::Local {
-                tabs,
-                active_tab_index,
-                source,
-            }),
-        ..
-    }) = &restored_tab.root
-    else {
-        panic!("Expected code pane leaf");
-    };
-
-    assert_eq!(tabs.len(), 3);
-    assert_eq!(*active_tab_index, 1);
-    assert_eq!(tabs[0].path, Some(PathBuf::from("/tmp/main.rs")));
-    assert_eq!(tabs[1].path, Some(PathBuf::from("/tmp/lib.rs")));
-    assert_eq!(tabs[2].path, None);
-    assert!(matches!(source, Some(CodeSource::FileTree { .. })));
-}
-
 /// Verifies that a tab group and its membership round-trip through save/restore.
 #[test]
 fn test_sqlite_round_trips_tab_groups() {
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     let group_id = TabGroupId::new();
@@ -544,18 +257,10 @@ fn test_sqlite_round_trips_tab_groups() {
                     shell_type: crate::terminal::shell::ShellType::Zsh,
                 }),
                 is_active: true,
-                is_read_only: false,
-                input_config: None,
-                llm_model_override: None,
-                active_profile_id: None,
-                conversation_ids_to_restore: vec![],
-                active_conversation_id: None,
             }),
         }),
         default_directory_color: None,
         selected_color: SelectedTabColor::default(),
-        left_panel: None,
-        right_panel: None,
         group_id: Some(group_id),
         pinned: false,
     };
@@ -572,18 +277,10 @@ fn test_sqlite_round_trips_tab_groups() {
                     shell_type: crate::terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
-                is_read_only: false,
-                input_config: None,
-                llm_model_override: None,
-                active_profile_id: None,
-                conversation_ids_to_restore: vec![],
-                active_conversation_id: None,
             }),
         }),
         default_directory_color: None,
         selected_color: SelectedTabColor::default(),
-        left_panel: None,
-        right_panel: None,
         group_id: None,
         pinned: false,
     };
@@ -592,19 +289,11 @@ fn test_sqlite_round_trips_tab_groups() {
         windows: vec![WindowSnapshot {
             tabs: vec![tab_in_group, tab_outside_group],
             active_tab_index: 0,
-            team_uid: None,
             bounds: None,
             fullscreen_state: Default::default(),
             quake_mode: false,
             universal_search_width: None,
-            warp_ai_width: None,
-            voltron_width: None,
-            warp_drive_index_width: None,
-            left_panel_open: false,
             vertical_tabs_panel_open: false,
-            left_panel_width: None,
-            right_panel_width: None,
-            agent_management_filters: None,
             tab_groups: vec![TabGroupSnapshot {
                 id: group_id,
                 name: Some("Backend".to_string()),
@@ -615,15 +304,13 @@ fn test_sqlite_round_trips_tab_groups() {
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
+    let restored = read_sqlite_data(&mut conn)
         .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
+        .app_state;
 
     assert_eq!(restored.windows.len(), 1);
     let restored_window = &restored.windows[0];
@@ -649,7 +336,7 @@ fn test_sqlite_round_trips_tab_groups() {
 #[test]
 fn test_sqlite_round_trips_pinned_state() {
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     let pinned_group_id = TabGroupId::new();
@@ -668,18 +355,10 @@ fn test_sqlite_round_trips_pinned_state() {
                     shell_type: crate::terminal::shell::ShellType::Zsh,
                 }),
                 is_active: true,
-                is_read_only: false,
-                input_config: None,
-                llm_model_override: None,
-                active_profile_id: None,
-                conversation_ids_to_restore: vec![],
-                active_conversation_id: None,
             }),
         }),
         default_directory_color: None,
         selected_color: SelectedTabColor::default(),
-        left_panel: None,
-        right_panel: None,
         group_id: None,
         pinned: true,
     };
@@ -696,18 +375,10 @@ fn test_sqlite_round_trips_pinned_state() {
                     shell_type: crate::terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
-                is_read_only: false,
-                input_config: None,
-                llm_model_override: None,
-                active_profile_id: None,
-                conversation_ids_to_restore: vec![],
-                active_conversation_id: None,
             }),
         }),
         default_directory_color: None,
         selected_color: SelectedTabColor::default(),
-        left_panel: None,
-        right_panel: None,
         group_id: Some(unpinned_group_id),
         pinned: false,
     };
@@ -724,18 +395,10 @@ fn test_sqlite_round_trips_pinned_state() {
                     shell_type: crate::terminal::shell::ShellType::Zsh,
                 }),
                 is_active: false,
-                is_read_only: false,
-                input_config: None,
-                llm_model_override: None,
-                active_profile_id: None,
-                conversation_ids_to_restore: vec![],
-                active_conversation_id: None,
             }),
         }),
         default_directory_color: None,
         selected_color: SelectedTabColor::default(),
-        left_panel: None,
-        right_panel: None,
         group_id: Some(pinned_group_id),
         pinned: false,
     };
@@ -744,19 +407,11 @@ fn test_sqlite_round_trips_pinned_state() {
         windows: vec![WindowSnapshot {
             tabs: vec![pinned_tab, tab_in_pinned_group, unpinned_tab],
             active_tab_index: 0,
-            team_uid: None,
             bounds: None,
             fullscreen_state: Default::default(),
             quake_mode: false,
             universal_search_width: None,
-            warp_ai_width: None,
-            voltron_width: None,
-            warp_drive_index_width: None,
-            left_panel_open: false,
             vertical_tabs_panel_open: false,
-            left_panel_width: None,
-            right_panel_width: None,
-            agent_management_filters: None,
             tab_groups: vec![
                 TabGroupSnapshot {
                     id: pinned_group_id,
@@ -776,15 +431,13 @@ fn test_sqlite_round_trips_pinned_state() {
         }],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
+    let restored = read_sqlite_data(&mut conn)
         .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
+        .app_state;
 
     assert_eq!(restored.windows.len(), 1);
     let restored_window = &restored.windows[0];
@@ -812,79 +465,6 @@ fn test_sqlite_round_trips_pinned_state() {
     assert!(!restored_loose_group.pinned);
 }
 
-fn assert_encode_then_decode_preserves_original_path(original_path: PathBuf) {
-    let bytes = encode_path(original_path.clone());
-    let decoded_path = decode_path(bytes);
-    assert_eq!(original_path, decoded_path);
-}
-
-/// Test that a local path can be encoded and decoded. We use this when persisting a local
-/// file path for notebooks in sqlite. We need this test because Windows `OsString`s are
-/// often arbitrary sequences of 16-bit values, unlike Unix which uses sequences of 8-bit
-/// values (bytes). Since `diesel::sql_types::Binary` deals with sequences of bytes (`u8`)
-/// we need to perform special casting on `OsString`s on Windows.
-#[test]
-fn test_path_encode_decode() {
-    // Empty path
-    assert_encode_then_decode_preserves_original_path(PathBuf::new());
-
-    // Windows-style paths
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"C:\windows\system32.dll"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("c:temp"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"\temp"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"\temp\emoji\🙈.txt"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"\temp\ñoñàscii\temp.txt"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"\temp\hindi\हिन्दी"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(r"\temp\cjk\狗没有耐心"));
-
-    // Unix-style paths
-    assert_encode_then_decode_preserves_original_path(PathBuf::from(
-        "/home/persistence/example.sql",
-    ));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("./database/log.txt"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/emoji/🙈.txt"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/ñoñàscii/temp.txt"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/hindi/हिन्दी"));
-    assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/cjk/狗没有耐心"));
-}
-
-#[test]
-fn test_deserialize_corrupted_guests() {
-    let _ = FeatureFlag::SharedWithMe.override_enabled(true);
-    // Use a hardcoded timestamp to ensure this test works on systems with more-than-microsecond
-    // precision.
-    let permissions_ts_micros = 123456;
-    let permissions_ts =
-        ServerTimestamp::from_unix_timestamp_micros(permissions_ts_micros).unwrap();
-
-    let db_permissions = ObjectPermissions {
-        id: 42,
-        object_metadata_id: 10,
-        subject_type: "TEAM".to_string(),
-        subject_id: Some("7".to_string()),
-        subject_uid: "team_uid12345678912345".to_string(),
-        permissions_last_updated_at: Some(permissions_ts_micros),
-        // This is not a valid set of encoded object guests.
-        object_guests: Some(vec![1, 2, 3]),
-        anyone_with_link_access_level: None,
-        anyone_with_link_source: None,
-    };
-
-    // The overall permissions should successfully convert, minus the object guests.
-    let cloud_permissions = to_cloud_object_permissions(&db_permissions, None);
-    assert_eq!(
-        cloud_permissions,
-        Some(CloudObjectPermissions {
-            owner: Owner::Team {
-                team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
-            },
-            permissions_last_updated_ts: Some(permissions_ts),
-            anyone_with_link: None,
-            guests: vec![],
-        })
-    );
-}
-
 // Regression: GH#10083. The macOS green-tile button could leave a 1px-wide
 // window bound in `AppContext::window_bounds`, which previously round-tripped
 // through SQLite and restored as an unusable 1px sliver. Bounds below the
@@ -896,7 +476,7 @@ fn test_sqlite_drops_too_small_bounds_on_save() {
     use crate::persistence::schema::windows;
 
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     let mut snapshot = test_terminal_window_snapshot(false);
@@ -909,7 +489,6 @@ fn test_sqlite_drops_too_small_bounds_on_save() {
         windows: vec![snapshot],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
@@ -933,13 +512,13 @@ fn test_sqlite_drops_too_small_bounds_on_save() {
     );
 }
 
-// Regression: GH#10083. Users whose warp.sqlite already contains a 1px row
+// Regression: GH#10083. A saved window with a 1px width
 // (because they hit the bug on an earlier build) must still recover to default
 // geometry on next launch rather than restoring the sliver.
 #[test]
 fn test_sqlite_drops_too_small_bounds_on_read() {
     let tempdir = tempfile::tempdir().expect("tempdir should be created");
-    let database_path = tempdir.path().join("warp.sqlite");
+    let database_path = tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME);
     let mut conn = setup_database(&database_path).expect("database should initialize");
 
     // Save with no bounds so a row exists, then corrupt it directly to bypass
@@ -948,7 +527,6 @@ fn test_sqlite_drops_too_small_bounds_on_read() {
         windows: vec![test_terminal_window_snapshot(false)],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
@@ -959,10 +537,9 @@ fn test_sqlite_drops_too_small_bounds_on_read() {
     )
     .expect("corrupting update should succeed");
 
-    let restored = read_sqlite_data(&mut conn, None, terminal_data_scope())
+    let restored = read_sqlite_data(&mut conn)
         .expect("app state should load")
-        .app_state
-        .expect("app state should be present for the full scope");
+        .app_state;
 
     assert_eq!(restored.windows.len(), 1);
     assert!(
@@ -972,13 +549,13 @@ fn test_sqlite_drops_too_small_bounds_on_read() {
 }
 
 #[test]
-fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
+fn lite_writer_persists_local_history_projects_and_suggestions() {
     use crate::persistence::model::Project;
-    use crate::server::CloudServicesUnavailable;
     use crate::suggestions::ignored_suggestions_model::SuggestionType;
 
     let tempdir = tempfile::tempdir().unwrap();
-    let mut conn = setup_database(&tempdir.path().join("warp.sqlite")).unwrap();
+    let mut conn =
+        setup_database(&tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME)).unwrap();
     let project = Project {
         path: r"C:\Lite project".to_string(),
         added_ts: Local::now().naive_local(),
@@ -995,9 +572,6 @@ fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
                 hostname: None,
                 session_id: Some(SessionId::from(7)),
                 git_branch: None,
-                cloud_workflow_id: None,
-                workflow_command: None,
-                is_agent_executed: false,
             },
         },
         ModelEvent::UpsertProject {
@@ -1011,32 +585,7 @@ fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
         super::handle_model_event(event, &mut conn).unwrap();
     }
 
-    for event in [
-        ModelEvent::SaveExperiments {
-            experiments: vec![],
-        },
-        ModelEvent::ClearUserProfiles,
-        ModelEvent::DeleteAIConversation {
-            conversation_id: "unavailable".to_string(),
-        },
-        ModelEvent::DeleteMCPServerInstallations {
-            installation_uuids: vec![],
-        },
-        ModelEvent::DeleteCodebaseIndexMetadata {
-            repo_path: PathBuf::from(r"C:\cloud project"),
-        },
-        ModelEvent::SaveAIDocumentContent {
-            document_id: "unavailable".to_string(),
-            content: "must not persist".to_string(),
-            version: 1,
-            title: "disabled".to_string(),
-        },
-    ] {
-        let error = super::handle_model_event(event, &mut conn).unwrap_err();
-        assert!(error.downcast_ref::<CloudServicesUnavailable>().is_some());
-    }
-
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TerminalOnly).unwrap();
+    let restored = read_sqlite_data(&mut conn).unwrap();
     assert_eq!(restored.command_history.len(), 1);
     assert_eq!(restored.command_history[0].command, "echo native-history");
     assert_eq!(
@@ -1058,38 +607,15 @@ fn lite_writer_rejects_cloud_events_and_preserves_local_history() {
         &mut conn,
     )
     .unwrap();
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TerminalOnly).unwrap();
+    let restored = read_sqlite_data(&mut conn).unwrap();
     assert!(restored.projects.is_empty());
     assert!(restored.ignored_suggestions.is_empty());
     assert_eq!(restored.command_history.len(), 1);
 }
 
 #[test]
-fn lite_reader_rejects_non_terminal_scopes() {
-    let tempdir = tempfile::tempdir().unwrap();
-    let mut conn = setup_database(&tempdir.path().join("warp.sqlite")).unwrap();
-    for scope in [
-        PersistedDataScope::Full,
-        PersistedDataScope::TuiFrontend,
-        PersistedDataScope::CodebaseIndicesOnly,
-    ] {
-        let error = read_sqlite_data(&mut conn, None, scope)
-            .err()
-            .expect("non-terminal reads must be unavailable");
-        let diesel::result::Error::QueryBuilderError(error) = error else {
-            panic!("expected an explicit unavailable error, got {error:?}");
-        };
-        assert!(
-            error
-                .downcast_ref::<crate::server::CloudServicesUnavailable>()
-                .is_some()
-        );
-    }
-}
-
-#[test]
 fn relative_primary_database_path_is_rejected_before_opening_or_creating_files() {
-    let error = super::init_db_at_path(&PersistenceScope::App, std::path::Path::new("warp.sqlite"))
+    let error = super::init_db_at_path(std::path::Path::new(super::TERMINAL_DATABASE_FILE_NAME))
         .err()
         .expect("a primary database must have an absolute path");
     assert!(error.to_string().contains("must be absolute"));
@@ -1098,7 +624,8 @@ fn relative_primary_database_path_is_rejected_before_opening_or_creating_files()
 #[test]
 fn unreadable_tab_is_skipped_and_blocks_overwriting_the_session() {
     let tempdir = tempfile::tempdir().unwrap();
-    let mut conn = setup_database(&tempdir.path().join("warp.sqlite")).unwrap();
+    let mut conn =
+        setup_database(&tempdir.path().join(super::TERMINAL_DATABASE_FILE_NAME)).unwrap();
     let mut window = test_terminal_window_snapshot(false);
     let mut second_tab = window.tabs[0].clone();
     if let PaneNodeSnapshot::Leaf(leaf) = &mut second_tab.root
@@ -1111,7 +638,6 @@ fn unreadable_tab_is_skipped_and_blocks_overwriting_the_session() {
         windows: vec![window],
         active_window_index: Some(0),
         block_lists: Default::default(),
-        running_mcp_servers: Default::default(),
     };
     save_app_state(&mut conn, &app_state).unwrap();
     conn.batch_execute(
@@ -1119,10 +645,7 @@ fn unreadable_tab_is_skipped_and_blocks_overwriting_the_session() {
     )
     .unwrap();
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TerminalOnly)
-        .unwrap()
-        .app_state
-        .unwrap();
+    let restored = read_sqlite_data(&mut conn).unwrap().app_state;
     assert_eq!(restored.windows[0].tabs.len(), 1);
     assert!(super::SESSION_RESTORE_INCOMPLETE.swap(false, std::sync::atomic::Ordering::Relaxed));
 }

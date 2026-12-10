@@ -6,7 +6,6 @@
 pub mod docker_sandbox;
 pub mod event_loop;
 mod mio_channel;
-pub mod recorder;
 #[cfg(unix)]
 pub mod server;
 pub mod shell;
@@ -33,13 +32,15 @@ pub use self::terminal_manager::{TerminalManager, get_shell_starter};
 #[cfg(windows)]
 pub use self::terminal_view_adaptor::shutdown_all_pty_event_loops;
 pub(crate) use self::terminal_view_adaptor::{
-    TerminalViewSurfaceConfig, create_terminal_view_surface, terminal_view_restored_blocks,
+    TerminalViewSurfaceConfig, create_terminal_view_surface,
 };
 #[cfg(unix)]
 pub use self::unix::*;
 #[cfg(windows)]
 pub use self::windows::*;
 use super::SizeInfo;
+
+const WARP_CLIENT_VERSION_ENV: &str = "WARP_CLIENT_VERSION";
 
 /// This trait defines the behaviour needed to read and/or write to a stream.
 /// It defines an abstraction over mio's interface in order to allow either one

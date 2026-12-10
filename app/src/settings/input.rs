@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use settings::Setting as _;
 /// TODO: move alias_expansion setting into this group.
-use settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud, define_settings_group};
+use settings::{SupportedPlatforms, define_settings_group};
 use warpui::{AppContext, SingletonEntity};
 
 use crate::terminal::input::inline_menu::InlineMenuType;
@@ -25,7 +25,7 @@ pub const MAX_TIMES_TO_SHOW_AUTOSUGGESTION_HINT: i8 = 2;
 )]
 #[schemars(description = "Terminal input style.", rename_all = "snake_case")]
 pub enum InputBoxType {
-    /// AI-first input
+    /// Unified terminal input
     Universal,
 
     #[default]
@@ -39,7 +39,6 @@ define_settings_group!(InputSettings,
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.show_hint_text",
@@ -49,7 +48,6 @@ define_settings_group!(InputSettings,
             type: bool,
             default: false,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.classic_completions_mode",
@@ -59,7 +57,6 @@ define_settings_group!(InputSettings,
             type: bool,
             default: false,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.completions_open_while_typing",
@@ -69,7 +66,6 @@ define_settings_group!(InputSettings,
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::DESKTOP,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.error_underlining_enabled",
@@ -79,7 +75,6 @@ define_settings_group!(InputSettings,
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::DESKTOP,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.syntax_highlighting",
@@ -89,26 +84,15 @@ define_settings_group!(InputSettings,
             type: bool,
             default: true,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.command_corrections",
             description: "Whether command corrections are suggested for mistyped commands.",
         },
-        workflows_box_expanded: WorkflowsBoxExpanded {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: true,
-            storage_key: "WorkflowsBoxOpen",
-        },
         autosuggestion_accepted_count: AutosuggestionAcceptedCount {
             type: i8,
             default: 0,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: true,
         },
@@ -116,47 +100,15 @@ define_settings_group!(InputSettings,
             type: InputBoxType,
             default: InputBoxType::Classic,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
             surface: settings::SettingSurfaces::GUI,
             private: false,
             toml_path: "terminal.input.input_box_type_setting",
             description: "The terminal input style.",
         },
-        at_context_menu_in_terminal_mode: AtContextMenuInTerminalMode {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: false,
-            toml_path: "terminal.input.at_context_menu_in_terminal_mode",
-            description: "Whether the @ context menu is available in terminal mode.",
-        },
-        enable_slash_commands_in_terminal: EnableSlashCommandsInTerminal {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: false,
-            toml_path: "terminal.input.enable_slash_commands_in_terminal",
-            description: "Whether slash commands are available in the terminal input.",
-        },
-        outline_codebase_symbols_for_at_context_menu: OutlineCodebaseSymbolsForAtContextMenu {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: false,
-            toml_path: "terminal.input.outline_codebase_symbols_for_at_context_menu",
-            description: "Whether codebase symbols appear in the @ context menu.",
-        },
         completions_menu_width: CompletionsMenuWidth {
             type: f32,
             default: 330.,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Never,
             surface: settings::SettingSurfaces::GUI,
             private: true,
         },
@@ -164,38 +116,14 @@ define_settings_group!(InputSettings,
             type: f32,
             default: 185.,
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Never,
             surface: settings::SettingSurfaces::GUI,
             private: true,
-        },
-        show_agent_tips: ShowAgentTips {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: false,
-            toml_path: "agents.warp_agent.input.show_agent_tips",
-            description: "Whether agent tips are displayed in the input.",
-        },
-        // Whether to show the terminal input message bar (contextual hints at the bottom of terminal input).
-        // Only applicable when FeatureFlag::AgentView is enabled.
-        show_terminal_input_message_bar: ShowTerminalInputMessageBar {
-            type: bool,
-            default: true,
-            supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-            surface: settings::SettingSurfaces::GUI,
-            private: false,
-            toml_path: "terminal.input.show_terminal_input_message_bar",
-            description: "Whether the terminal input message bar is shown.",
         },
         // Per-menu custom content heights set by drag-to-resize. Not user-visible.
         inline_menu_custom_content_heights: InlineMenuCustomContentHeights {
             type: HashMap<InlineMenuType, f32>,
             default: HashMap::default(),
             supported_platforms: SupportedPlatforms::ALL,
-            sync_to_cloud: SyncToCloud::Never,
             surface: settings::SettingSurfaces::GUI,
             private: true,
         },
@@ -214,8 +142,7 @@ impl InputSettings {
             // User hasn't set it explicitly, use our computed default.
             // If the user is in Preview or isn't using PS1, default to UDI.
             // TODO(CORE-3752): migrate unit and integration tests to pass with UDI instead of Classic
-            let should_default_to_universal = (false
-                || !*SessionSettings::as_ref(app).honor_ps1.value())
+            let should_default_to_universal = !*SessionSettings::as_ref(app).honor_ps1.value()
                 && !cfg!(feature = "integration_tests")
                 && !cfg!(test);
 
@@ -243,9 +170,5 @@ impl InputSettings {
 
     pub fn is_classic_input_enabled(&self, app: &AppContext) -> bool {
         self.input_type(app) == InputBoxType::Classic
-    }
-
-    pub fn is_terminal_input_message_bar_enabled(&self) -> bool {
-        *self.show_terminal_input_message_bar
     }
 }

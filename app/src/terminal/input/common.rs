@@ -3,6 +3,7 @@ use std::sync::Arc;
 use pathfinder_geometry::vector::vec2f;
 use vim::vim::{VimMode, VimState};
 use warp_completer::completer::Description;
+use warpui::AppContext;
 use warpui::elements::{
     AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, Element, EventHandler, Flex, OffsetPositioning, OffsetType, ParentAnchor,
@@ -11,7 +12,6 @@ use warpui::elements::{
 };
 use warpui::fonts::Weight;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
-use warpui::{AppContext, SingletonEntity};
 
 use crate::appearance::Appearance;
 use crate::terminal::input::{Input, InputAction, InputSuggestionsMode, MenuPositioning};
@@ -178,80 +178,7 @@ pub(super) fn add_input_suggestions_overlays(
                 ),
             );
         }
-        InputSuggestionsMode::StaticWorkflowEnumSuggestions { menu_position, .. } => {
-            let relative_position_id = menu_position.to_position_id(input.editor.id());
-            stack.add_positioned_overlay_child(
-                input.render_workflow_enum_suggestions_menu(appearance, menu_positioning),
-                OffsetPositioning::from_axes(
-                    PositioningAxis::relative_to_stack_child(
-                        &relative_position_id,
-                        PositionedElementOffsetBounds::WindowByPosition,
-                        OffsetType::Pixel(0.),
-                        AnchorPair::new(XAxisAnchor::Left, XAxisAnchor::Left),
-                    ),
-                    PositioningAxis::relative_to_stack_child(
-                        &relative_position_id,
-                        PositionedElementOffsetBounds::Unbounded,
-                        OffsetType::Pixel(0.),
-                        menu_positioning.completion_suggestions_y_anchor(),
-                    ),
-                ),
-            );
-        }
-        InputSuggestionsMode::DynamicWorkflowEnumSuggestions {
-            menu_position,
-            dynamic_enum_status,
-            command,
-            suggestions,
-            ..
-        } => {
-            let relative_position_id = menu_position.to_position_id(input.editor.id());
-            stack.add_positioned_overlay_child(
-                input.render_dynamic_workflow_enum_menu(
-                    appearance,
-                    menu_positioning,
-                    command.clone(),
-                    dynamic_enum_status.clone(),
-                    suggestions,
-                ),
-                OffsetPositioning::from_axes(
-                    PositioningAxis::relative_to_stack_child(
-                        &relative_position_id,
-                        PositionedElementOffsetBounds::WindowByPosition,
-                        OffsetType::Pixel(0.),
-                        AnchorPair::new(XAxisAnchor::Left, XAxisAnchor::Left),
-                    ),
-                    PositioningAxis::relative_to_stack_child(
-                        &relative_position_id,
-                        PositionedElementOffsetBounds::Unbounded,
-                        OffsetType::Pixel(0.),
-                        menu_positioning.completion_suggestions_y_anchor(),
-                    ),
-                ),
-            );
-        }
-        InputSuggestionsMode::AIContextMenu { .. } => {}
-        // SlashCommandsMenu is rendered separately via inline_slash_commands_menu_view
-        InputSuggestionsMode::SlashCommands => {}
-        // Conversation menu is rendered separately via inline_conversation_menu_view
-        InputSuggestionsMode::ConversationMenu => {}
-        // Model selector is rendered separately via inline_model_selector_view
-        InputSuggestionsMode::ModelSelector => {}
-        // Profile selector is rendered separately via inline_profile_selector_view
-        InputSuggestionsMode::ProfileSelector => {}
-        // Prompts menu is rendered separately via inline_prompts_menu_view
-        InputSuggestionsMode::PromptsMenu => {}
-        // Skill menu is rendered separately via inline_skill_selector_view
-        InputSuggestionsMode::SkillMenu => {}
-        // User query menu is rendered separately via user_query_menu_view
-        InputSuggestionsMode::UserQueryMenu { .. } => {}
-        // Inline history menu is rendered separately via inline_history_menu_view
-        InputSuggestionsMode::InlineHistoryMenu { .. } => {}
-        // Repos menu is rendered separately via inline_repos_menu_view
-        InputSuggestionsMode::IndexedReposMenu => {}
-        // Plan menu is rendered separately via inline_plan_menu_view
-        InputSuggestionsMode::PlanMenu { .. } => {}
-        InputSuggestionsMode::Closed => {}
+        InputSuggestionsMode::InlineHistoryMenu | InputSuggestionsMode::Closed => {}
     }
 }
 

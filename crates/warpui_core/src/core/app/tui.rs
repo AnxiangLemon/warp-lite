@@ -7,6 +7,7 @@ use super::{
     AddWindowOptions, AppContext, StoredView, TypedActionView, ViewContext, ViewHandle, Window,
     autotracking,
 };
+#[cfg(debug_assertions)]
 use crate::keymap::{BindingLens, IsBindingValid};
 use crate::{EntityId, WindowId};
 
@@ -25,16 +26,6 @@ impl AppContext {
         let context = V::default_keymap_context();
         self.keystroke_matcher
             .register_binding_validator(context, binding_validator)
-    }
-
-    /// Registers a validator that validates every binding that matches the
-    /// given TUI view's default [`Context`](crate::keymap::Context). Noops if
-    /// `debug_assertions` are disabled.
-    #[cfg(not(debug_assertions))]
-    pub fn register_tui_binding_validator<V: crate::TuiView>(
-        &mut self,
-        binding_validator: impl Fn(BindingLens) -> IsBindingValid + 'static,
-    ) {
     }
 
     /// Adds a TUI view to the given window.

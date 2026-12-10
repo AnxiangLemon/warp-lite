@@ -61,7 +61,7 @@ impl CommandBindingDataSource {
             .key_bindings_for_view(window_id, view_id)
             .into_iter()
             .filter_map(|lens| CommandBinding::from_lens(lens, ctx))
-            .filter(|binding| !true || crate::command_palette::is_lite_binding(binding))
+            .filter(crate::command_palette::is_lite_binding)
             .filter(|binding| binding_filter_fn.as_ref().is_none_or(|f| f(binding)))
             .map(Arc::new)
             .map(|binding| (binding.id, binding))

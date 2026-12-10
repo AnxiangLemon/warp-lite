@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use lazy_static::lazy_static;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::{
     Container, CornerRadius, Flex, Hoverable, MouseStateHandle, ParentElement, Radius, Text, Wrap,
@@ -10,9 +9,7 @@ use warpui::platform::Cursor;
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::appearance::Appearance;
-use crate::drive::settings::WarpDriveSettings;
 use crate::search::{FilterChipRenderer, QueryFilter};
-use crate::settings::AISettings;
 
 lazy_static! {
     /// Map of sample queries to the [`QueryFilter`]s they employ.
@@ -20,15 +17,6 @@ lazy_static! {
     /// These are rendered as clickable 'chips' in the zero state.
     static ref SAMPLE_QUERY_TO_FILTER: HashMap<&'static str, QueryFilter> = HashMap::from([
         ("history: git checkout", QueryFilter::History),
-        ("workflows: run dev server", QueryFilter::Workflows),
-        (
-            "# find \"foo\" in files",
-            QueryFilter::NaturalLanguage
-        ),
-        (
-            "notebooks: deploy production server",
-            QueryFilter::Notebooks
-        ),
     ]);
 }
 
@@ -197,7 +185,7 @@ impl View for CommandSearchZeroStateView {
         .with_margin_bottom(styles::COMMAND_SEARCH_TEXT_MARGIN_BOTTOM)
         .finish();
 
-        let valid_filters = valid_query_filters(app);
+        let valid_filters = [QueryFilter::History];
 
         let column = Flex::column()
             .with_child(command_search_text)
@@ -271,27 +259,6 @@ impl TypedActionView for CommandSearchZeroStateView {
             }
         }
     }
-}
-
-/// Returns list of valid query filters that may be applied. This does not include notebooks if the
-/// notebooks feature flag is disabled.
-fn valid_query_filters(app: &AppContext) -> Vec<QueryFilter> {
-    let mut filters = vec![QueryFilter::History];
-
-    if FeatureFlag::AgentMode.is_enabled() && AISettings::as_ref(app).is_any_ai_enabled(app) {
-        if FeatureFlag::AgentModeWorkflows.is_enabled() {
-            filters.push(QueryFilter::AgentModeWorkflows);
-        }
-        filters.push(QueryFilter::PromptHistory);
-    }
-
-    if WarpDriveSettings::is_warp_drive_enabled(app) {
-        filters.extend([QueryFilter::Workflows, QueryFilter::Notebooks]);
-
-        filters.push(QueryFilter::EnvironmentVariables);
-    }
-
-    filters
 }
 
 mod styles {

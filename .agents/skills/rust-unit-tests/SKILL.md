@@ -37,8 +37,7 @@ Escalate to a higher level when any of these hold:
 Where to go instead:
 
 - `gui-integration-test` — GUI end-to-end behavior, terminal and shell integration, settings and keybinding wiring.
-- `tui-testing` — TUI element and screen rendering.
-- `gui-integration-test-video` or `computer_use` — when the real question is visual and someone needs to look at it.
+- Computer-use — when verification requires inspecting the application's display.
 
 Before escalating, try splitting the problem. Most "untestable" code is a thin shell of IO wrapped around logic that tests fine once separated: extract the decision-making into a pure function, unit test that, and let an integration test cover the thin shell that remains. That is usually cheaper than either a heavily stubbed unit test or a full app-boot test.
 
@@ -178,8 +177,8 @@ fn example() {
 }
 ```
 
-## TUI element tests
-Tests for the headless TUI render an element tree to text lines rather than drawing pixels. Use `warpui_core::elements::tui::test_support::render_to_lines` and `TuiBuffer::to_lines`, and keep them in `*_tests.rs` files next to the source in `crates/warp_tui` and `crates/warpui_core/src/elements/tui`. They are plain unit tests and do NOT use the GUI integration / real-display / `computer_use` framework. See the `tui-testing` skill for details. The `warpui::App::test` harness above still applies to shared model logic that both front-ends use.
+## Cell-grid rendering tests
+Use `warpui_core::elements::tui::test_support::render_to_lines` and `TuiBuffer::to_lines` for shared cell-grid elements. Keep the tests in `*_tests.rs` files next to the source in `crates/warpui_core/src/elements/tui`.
 
 ## Common helpers to use
 - Terminal model shortcuts: `TerminalModel::mock(..)`, `.simulate_block(..)`, `.finish_block()`, `.simulate_cmd(..)`.
@@ -209,7 +208,7 @@ assert_lines_approx_eq!(actual_lines, INLINE_BANNER_HEIGHT);
 ## Running unit tests
 - Workspace (parallel):
 ```bash
-cargo nextest run --no-fail-fast --workspace --exclude command-signatures-v2
+cargo nextest run --no-fail-fast --workspace
 ```
 - Single crate:
 ```bash

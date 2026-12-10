@@ -6,16 +6,14 @@ mod imp;
 use std::path::{Path, PathBuf};
 
 pub(crate) use imp::load_tab_configs;
-pub use imp::{load_launch_configs, load_theme_configs, load_workflows};
+pub use imp::{load_launch_configs, load_theme_configs};
 use lazy_static::lazy_static;
 use warp_core::ui::theme::WarpTheme;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::custom_model_routers::{CustomModelRouter, ModelConfigError};
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::tab_configs::{TabConfig, TabConfigError};
 use crate::themes::theme::{ThemeKind, WarpThemeConfig};
-use crate::workflows::workflow::Workflow;
 
 lazy_static! {
     pub static ref LAUNCH_CONFIG_COMMENT: String = format!(
@@ -49,15 +47,10 @@ lazy_static! {
 #[derive(Clone)]
 pub enum WarpConfigUpdateEvent {
     Themes,
-    LocalUserWorkflows,
     LaunchConfigs,
     TabConfigs,
     /// Emitted when one or more tab config files failed to parse.
     TabConfigErrors(Vec<TabConfigError>),
-    /// The local `custom_model_routers/` custom model routers were created, modified, or deleted.
-    ModelConfigs,
-    /// Emitted when one or more `custom_model_routers/` files failed to parse.
-    ModelConfigErrors(Vec<ModelConfigError>),
     /// The settings file (`settings.toml`) was created, modified, or deleted.
     Settings,
     /// One or more settings in `settings.toml` could not be loaded.
@@ -66,11 +59,10 @@ pub enum WarpConfigUpdateEvent {
     SettingsErrorsCleared,
 }
 
-/// Singleton model containing user configurable file entities like themes, launch configs, and
-/// workflows.
+/// Singleton model containing user configurable file entities like themes and session configurations.
 ///
 /// Emits events when entities are changed, which are detected via filesystem
-/// watchers on the user's `data_dir()` (themes, workflows, launch configs,
+/// watchers on the user's `data_dir()` (themes, launch configs,
 /// tab configs, etc.) and, on platforms where it differs, `config_local_dir()`
 /// (`settings.toml`, `keybindings.yaml`, `user_preferences.json`).
 #[derive(Default)]
@@ -79,17 +71,12 @@ pub struct WarpConfig {
     tab_configs: Vec<TabConfig>,
     tab_config_errors: Vec<TabConfigError>,
     theme_config: WarpThemeConfig,
-    local_user_workflows: Vec<Workflow>,
-    /// User-defined custom model routers loaded from `~/.warp/custom_model_routers/`.
-    custom_model_routers: Vec<CustomModelRouter>,
-    /// Errors for `custom_model_routers/` files that failed to parse.
-    custom_model_router_errors: Vec<ModelConfigError>,
 }
 
 /// Platform-independent parts of WarpConfig.
 ///
 /// Additional platform-dependent functionality can be found in impl blocks
-/// in native.rs and wasm.rs.
+/// in native.rs.
 impl WarpConfig {
     #[cfg(test)]
     pub fn mock(_ctx: &mut ModelContext<Self>) -> Self {
@@ -109,15 +96,6 @@ impl WarpConfig {
 
     pub fn theme_config(&self) -> &WarpThemeConfig {
         &self.theme_config
-    }
-
-    pub fn local_user_workflows(&self) -> &Vec<Workflow> {
-        &self.local_user_workflows
-    }
-
-    /// The local (YAML-sourced) custom model routers.
-    pub fn custom_model_routers(&self) -> &Vec<CustomModelRouter> {
-        &self.custom_model_routers
     }
 
     /// Saving the newly created launch configuration to the WarpConfig that we currently
@@ -175,11 +153,6 @@ pub fn themes_dir() -> PathBuf {
     warp_core::paths::themes_dir()
 }
 
-/// Returns the path to the directory containing the user's custom workflows.
-pub fn workflows_dir() -> PathBuf {
-    crate::workflows::local_workflows::workflows_dir(base_dir())
-}
-
 /// Returns the path to the directory containing the user's launch
 /// configurations.
 pub fn launch_configs_dir() -> PathBuf {
@@ -189,34 +162,6 @@ pub fn launch_configs_dir() -> PathBuf {
 /// Returns the path to the directory containing the user's tab configs.
 pub fn tab_configs_dir() -> PathBuf {
     base_dir().join("tab_configs")
-}
-
-/// Returns the path to the directory containing the user's custom model router
-/// configs (`~/.warp/custom_model_routers/`). Each file defines a single router.
-pub fn custom_model_routers_dir() -> PathBuf {
-    base_dir().join("custom_model_routers")
-}
-
-/// Returns the path to the directory containing the built-in default tab configs.
-/// These are shipped with Warp and user-editable (Warp does not overwrite modifications).
-pub fn default_tab_configs_dir() -> PathBuf {
-    base_dir().join("default_tab_configs")
-}
-
-/// Returns whether the path points to a tab config TOML file under one of Warp's
-/// tab config directories.
-pub fn is_tab_config_toml(path: &Path) -> bool {
-    let is_toml = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension == "toml");
-    if !is_toml {
-        return false;
-    }
-
-    [tab_configs_dir(), default_tab_configs_dir()]
-        .into_iter()
-        .any(|dir| path.starts_with(dir))
 }
 
 /// Returns a path for a new tab config file that does not yet exist in `dir`.

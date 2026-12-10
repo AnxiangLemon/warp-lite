@@ -11,7 +11,6 @@ use crate::terminal::model::block::BlockId;
 use crate::terminal::model::session::SessionId;
 use crate::terminal::model::terminal_model::SubshellInitializationInfo;
 use crate::terminal::settings::TerminalSettings;
-use crate::terminal::shell::ShellType;
 use crate::terminal::{TerminalModel, TerminalView};
 
 /// A unique identifier for a subshell separator.
@@ -90,10 +89,6 @@ struct WarpifyTriggerState {
     ssh_block_state: Option<SshBlockState>,
 
     ssh_warpify_timeout_handle: Option<SpawnedFutureHandle>,
-
-    shell_type: Option<ShellType>,
-
-    is_shell_detection_in_progress: bool,
 }
 
 #[derive(Default)]

@@ -518,8 +518,8 @@ impl Scene {
         }
     }
 
+    #[cfg(debug_assertions)]
     fn validate_rect(rect: &RectF, location: Option<&'static std::panic::Location<'static>>) {
-        #[cfg(debug_assertions)]
         let location_info = location
             .map(|loc| {
                 format!(
@@ -530,8 +530,6 @@ impl Scene {
                 )
             })
             .unwrap_or_default();
-        #[cfg(not(debug_assertions))]
-        let location_info = "";
         debug_assert!(
             !rect.origin().y().is_infinite(),
             "!rect.origin().y().is_infinite(){location_info}"
@@ -568,11 +566,8 @@ impl Scene {
     /// up-to-date.
     pub fn draw_rect_without_hit_recording(&mut self, rect: RectF) -> &mut Rect {
         #[cfg(debug_assertions)]
-        let location = self.panic_location.take();
-        #[cfg(not(debug_assertions))]
-        let location = None;
+        Self::validate_rect(&rect, self.panic_location.take());
         let layer = self.active_layer();
-        Self::validate_rect(&rect, location);
 
         layer.rects.push(Rect {
             bounds: rect,
@@ -596,11 +591,8 @@ impl Scene {
         cache_raster: bool,
     ) {
         #[cfg(debug_assertions)]
-        let location = self.panic_location.take();
-        #[cfg(not(debug_assertions))]
-        let location = None;
+        Self::validate_rect(&rect, self.panic_location.take());
         let layer = self.active_layer();
-        Self::validate_rect(&rect, location);
 
         layer.images.push(Image {
             cache_raster,
@@ -614,11 +606,8 @@ impl Scene {
 
     pub fn draw_icon(&mut self, rect: RectF, asset: Arc<StaticImage>, opacity: f32, color: ColorU) {
         #[cfg(debug_assertions)]
-        let location = self.panic_location.take();
-        #[cfg(not(debug_assertions))]
-        let location = None;
+        Self::validate_rect(&rect, self.panic_location.take());
         let layer = self.active_layer();
-        Self::validate_rect(&rect, location);
 
         layer.icons.push(Icon {
             bounds: rect,

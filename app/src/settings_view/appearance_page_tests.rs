@@ -11,7 +11,7 @@ use crate::settings_view::settings_page::SettingsWidget;
 fn lite_appearance_search_keeps_theme_title_and_omits_removed_background_controls() {
     App::test((), |mut app| async move {
         app.update(|ctx| {
-            let mut page = AppearanceSettingsPageView::build_lite_page();
+            let mut page = AppearanceSettingsPageView::build_page();
             let FilteredPageType::Categorized {
                 categories, title, ..
             } = page.get_filtered()
@@ -68,7 +68,7 @@ fn lite_appearance_search_keeps_theme_title_and_omits_removed_background_control
 fn rendering_search_isolates_each_control_and_clears() {
     App::test((), |mut app| async move {
         app.update(|ctx| {
-            let mut page = AppearanceSettingsPageView::build_lite_page();
+            let mut page = AppearanceSettingsPageView::build_page();
             let FilteredPageType::Categorized { categories, .. } = page.get_filtered() else {
                 panic!("expected categorized appearance page");
             };

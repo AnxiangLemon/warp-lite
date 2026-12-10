@@ -14,8 +14,6 @@ use {
 use super::PseudoConsoleChild;
 use super::{PtyOptions, PtySpawnResult};
 #[cfg(unix)]
-use crate::send_telemetry_from_app_ctx;
-#[cfg(unix)]
 use crate::server::telemetry::{PtySpawnMode, TelemetryEvent};
 use crate::terminal::local_tty::{self};
 /// A handle that can be used to interact with a pty process.
@@ -80,19 +78,6 @@ impl PtyHandle for DirectPtyHandle {
         self.child.kill()
     }
 }
-/// Invokes the provided callback function without crash reporting enabled.
-fn invoke_without_crash_reporting<T>(
-    is_crash_reporting_enabled: bool,
-    func: impl FnOnce() -> T,
-) -> T {
-    let retval = func();
-
-    // Now that the child has spawned--reinitialize cocoa sentry.
-    if is_crash_reporting_enabled {}
-
-    retval
-}
-
 pub(super) struct PtySpawnInfo {
     pub result: PtySpawnResult,
     #[cfg(unix)]
@@ -164,7 +149,6 @@ impl PtySpawner {
     pub(super) fn spawn_pty(
         &self,
         options: PtyOptions,
-        is_crash_reporting_enabled: bool,
         ctx: &mut AppContext,
     ) -> Result<(PtySpawnResult, Box<dyn PtyHandle>)> {
         let mut is_fallback = false;
@@ -193,12 +177,6 @@ impl PtySpawner {
                 ));
                 is_fallback = true;
             } else {
-                send_telemetry_from_app_ctx!(
-                    TelemetryEvent::PtySpawned {
-                        mode: PtySpawnMode::TerminalServer
-                    },
-                    ctx
-                );
                 return result;
             }
         }
@@ -208,9 +186,8 @@ impl PtySpawner {
         } else {
             PtySpawnMode::Direct
         };
-        send_telemetry_from_app_ctx!(TelemetryEvent::PtySpawned { mode }, ctx);
 
-        Self::spawn_pty_directly(options, is_crash_reporting_enabled)
+        Self::spawn_pty_directly(options)
     }
 
     pub(super) fn spawn_pty_directly(
@@ -218,16 +195,12 @@ impl PtySpawner {
         #[cfg(windows)] event_loop_tx: super::mio_channel::Sender<
             crate::terminal::writeable_pty::Message,
         >,
-        is_crash_reporting_enabled: bool,
     ) -> Result<(PtySpawnResult, Box<dyn PtyHandle>)> {
-        let pty_spawn_info =
-            invoke_without_crash_reporting(is_crash_reporting_enabled, move || {
-                local_tty::spawn(
-                    options,
-                    #[cfg(windows)]
-                    event_loop_tx,
-                )
-            })?;
+        let pty_spawn_info = local_tty::spawn(
+            options,
+            #[cfg(windows)]
+            event_loop_tx,
+        )?;
         let direct_pty_handle = Box::new(DirectPtyHandle {
             child: pty_spawn_info.child,
         });

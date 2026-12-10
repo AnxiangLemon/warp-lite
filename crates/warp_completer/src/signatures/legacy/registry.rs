@@ -59,6 +59,7 @@ impl SignatureCache {
     ///
     /// If there is already a cached value for the given `Signature::name`, this is a no-op (even
     /// if the cached value is `None`).
+    #[cfg(feature = "test-util")]
     fn insert(&self, signature: Signature) {
         self.signatures
             .insert(signature.name.to_lowercase(), Some(signature));
@@ -416,6 +417,7 @@ impl CommandRegistry {
     /// Note the underlying map caches the lookup result for a given signature (regardless of
     /// whether or not it is `Some` or `None`), which means that if there is already a cached
     /// `None` value for the command corresponding to this signature, this is a no-op.
+    #[cfg(feature = "test-util")]
     pub fn register_signature(&self, signature: Signature) {
         self.signatures.insert(signature);
     }

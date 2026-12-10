@@ -6,43 +6,16 @@ use std::ops::Range;
 
 use settings::Setting as _;
 use string_offset::{ByteOffset, CharOffset};
+pub(super) use warp_completer::ParsedTokensSnapshot;
 pub use warp_completer::completer::SuggestionTypeName;
 pub use warp_completer::util::parse_current_commands_and_tokens;
-pub use warp_completer::{ParsedTokenData, ParsedTokensSnapshot};
-use warpui::{AppContext, SingletonEntity, ViewContext};
+use warpui::{SingletonEntity, ViewContext};
 
 use super::Input;
 use crate::appearance::Appearance;
-use crate::completer::{EmptyCompletionContext, SessionContext};
 use crate::editor::TextStyleOperation;
 use crate::settings::InputSettings;
 use crate::themes::theme::{AnsiColorIdentifier, AnsiColors};
-
-/// Options to enable/disable command decoration and/or AI input background tasks spawned on input
-/// edits.
-#[derive(Default, Clone, Copy)]
-pub struct InputBackgroundJobOptions {
-    command_decoration: bool,
-    ai_input_detection: bool,
-}
-
-impl InputBackgroundJobOptions {
-    pub fn with_command_decoration(mut self) -> Self {
-        self.command_decoration = true;
-        self
-    }
-
-    pub fn with_ai_input_detection(mut self) -> Self {
-        self.ai_input_detection = true;
-        self
-    }
-
-    /// Returns `true` if there are no input background jobs to run. Returns `false` if there is at
-    /// least one job to run.
-    fn no_jobs_to_run(self) -> bool {
-        !self.command_decoration && !self.ai_input_detection
-    }
-}
 
 // Characters that will make us ignore commands for error underlining - largely
 // a temporary solution till our parser improves (to handle special edge cases).
@@ -54,11 +27,6 @@ const INVALID_SYMBOLS_COMMAND_ERROR_UNDERLINING: [char; 22] = [
     '~', '`', '#', '$', '&', '*', '(', ')', '\\', '|', '[', ']', '{', '}', ';', '\'', '\"', '<',
     '>', '?', '!', ',',
 ];
-
-enum CompletionSessionContext {
-    Session(SessionContext),
-    Empty(EmptyCompletionContext),
-}
 
 /// Returns boolean indicating whether we should attempt to red underline
 /// the command or not (this is a stop-gap since our parser doesn't cover
@@ -73,15 +41,6 @@ fn valid_command_for_error_underline(command: &str) -> bool {
 }
 
 impl Input {
-    fn completion_session_context_or_empty_context(
-        &self,
-        ctx: &AppContext,
-    ) -> CompletionSessionContext {
-        self.completion_session_context(ctx)
-            .map(CompletionSessionContext::Session)
-            .unwrap_or_else(|| CompletionSessionContext::Empty(EmptyCompletionContext::new()))
-    }
-
     /// Whether or not any decorations should be computed and applied to the
     /// input text.
     pub fn should_apply_decorations(&self, ctx: &ViewContext<Self>) -> bool {
@@ -104,58 +63,39 @@ impl Input {
     /// task and then uses it to decorate the input, specifically applying
     /// styles for syntax highlighting and error underlining.
     /// Includes a short-circuit that lets us clear formatting and return without parsing the input.
-    pub fn run_input_background_jobs(
-        &mut self,
-        mode: InputBackgroundJobOptions,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if mode.no_jobs_to_run() {
+    pub fn refresh_decorations(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some(completion_context) = self.completion_session_context(ctx) else {
+            return;
+        };
+        let buffer_text = self.editor.as_ref(ctx).buffer_text(ctx);
+
+        if self
+            .last_parsed_tokens
+            .as_ref()
+            .is_some_and(|parsed| buffer_text == parsed.buffer_text)
+        {
+            self.apply_decorations(ctx);
             return;
         }
 
-        match self.completion_session_context_or_empty_context(ctx) {
-            CompletionSessionContext::Session(completion_context) => {
-                let editor = self.editor.as_ref(ctx);
-                let buffer_text = editor.buffer_text(ctx);
-
-                if matches!(&self.last_parsed_tokens, Some(last_parsed_tokens) if buffer_text == last_parsed_tokens.buffer_text)
-                {
-                    if mode.command_decoration {
-                        self.apply_decorations(ctx);
-                    }
-
-                    return;
-                }
-
-                if let Some(handle) = self.decorations_future_handle.take() {
-                    handle.abort_handle().abort();
-                }
-
-                let completion_session = completion_context.session.clone();
-
-                self.decorations_future_handle = Some(ctx.spawn_abortable(
-                    async move {
-                        (
-                            parse_current_commands_and_tokens(buffer_text, &completion_context)
-                                .await,
-                            completion_context,
-                        )
-                    },
-                    move |input, result, ctx| {
-                        let (parsed_tokens, _) = result;
-                        input.last_parsed_tokens = Some(parsed_tokens);
-
-                        if mode.command_decoration {
-                            input.apply_decorations(ctx);
-                        }
-                    },
-                    move |_, _| {
-                        completion_session.cancel_active_commands();
-                    },
-                ));
-            }
-            CompletionSessionContext::Empty(..) => {}
+        if let Some(handle) = self.decorations_future_handle.take() {
+            handle.abort_handle().abort();
         }
+
+        let completion_session = completion_context.session.clone();
+        self.decorations_future_handle =
+            Some(
+                ctx.spawn_abortable(
+                    async move {
+                        parse_current_commands_and_tokens(buffer_text, &completion_context).await
+                    },
+                    |input, parsed_tokens, ctx| {
+                        input.last_parsed_tokens = Some(parsed_tokens);
+                        input.apply_decorations(ctx);
+                    },
+                    move |_, _| completion_session.cancel_active_commands(),
+                ),
+            );
     }
 
     /// Applies error underlining and/or syntax highlighting as appropriate,

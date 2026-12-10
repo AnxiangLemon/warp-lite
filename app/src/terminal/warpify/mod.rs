@@ -7,7 +7,6 @@ use channel_versions::overrides::TargetOS;
 use warpui::AssetProvider;
 
 use crate::ASSETS;
-use crate::terminal::model::terminal_model::SubshellInitializationInfo;
 use crate::terminal::shell::ShellType;
 
 #[derive(Debug)]
@@ -19,7 +18,6 @@ pub enum WarpificationSource {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum SubshellSource {
     Command(String),
-    EnvVarCollection(String),
 }
 
 /// This template is for the snippet that appears in the output grid for the success block if the
@@ -37,21 +35,11 @@ fn get_subshell_bootstrap_success_block_path(shell_type: ShellType) -> Option<&'
 /// Returns OutputGrid bytes to be rendered in the hardcoded "Warpified subshell" block that's added
 /// to the blocklist upon successful subshell bootstrap.
 ///
-/// The exact block contents varies based on whether or not the session is local or remote, in
-/// addition to the given `shell_type`.
+/// The contents use the startup file paths for the requested shell and operating system.
 pub fn subshell_bootstrap_success_block_bytes(
-    subshell_initialization_info: &SubshellInitializationInfo,
     shell_type: ShellType,
     os: TargetOS,
 ) -> (Vec<u8>, bool) {
-    let from_env_var_collection = subshell_initialization_info
-        .env_var_collection_name
-        .is_some();
-
-    if from_env_var_collection {
-        return (vec![], false);
-    }
-
     let Some(subshell_bootstrap_success_block_path) =
         get_subshell_bootstrap_success_block_path(shell_type)
     else {

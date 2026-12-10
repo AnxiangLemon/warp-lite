@@ -1,7 +1,7 @@
 use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
     Align, CacheOption, ConstrainedBox, Container, CrossAxisAlignment, Element, Flex, Image,
-    MainAxisAlignment, MouseStateHandle, ParentElement, Text, Wrap,
+    MainAxisAlignment, MouseStateHandle, ParentElement, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::ui_components::components::UiComponent;
@@ -13,8 +13,6 @@ use super::settings_page::{
     SettingsWidget,
 };
 use crate::appearance::Appearance;
-use crate::channel::ChannelState;
-use crate::themes::theme::ColorScheme;
 use crate::workspace::WorkspaceAction;
 
 pub struct AboutPageView {
@@ -61,74 +59,7 @@ impl SettingsWidget for AboutPageWidget {
         appearance: &Appearance,
         _app: &AppContext,
     ) -> Box<dyn Element> {
-        return self.render_lite(appearance);
-        let theme = appearance.theme();
-        let ui_builder = appearance.ui_builder();
-
-        let image_path = if theme.inferred_color_scheme() == ColorScheme::LightOnDark {
-            "bundled/svg/warp-logo-with-light-title.svg"
-        } else {
-            "bundled/svg/warp-logo-with-dark-title.svg"
-        };
-
-        let version = if true {
-            concat!("Warp Lite ", env!("CARGO_PKG_VERSION"))
-        } else {
-            ChannelState::app_version().unwrap_or("v#.##.###")
-        };
-
-        let version_text = ui_builder
-            .span(version.to_string())
-            .with_soft_wrap()
-            .build()
-            .with_margin_top(16.)
-            .finish();
-
-        let copy_version_icon = appearance
-            .ui_builder()
-            .copy_button(16., self.copy_version_button_mouse_state.clone())
-            .build()
-            .on_click(move |ctx, _, _| {
-                ctx.dispatch_typed_action(WorkspaceAction::CopyVersion(version));
-            })
-            .finish();
-
-        let version_row = Wrap::row()
-            .with_main_axis_alignment(MainAxisAlignment::Center)
-            .with_children([
-                version_text,
-                Container::new(copy_version_icon)
-                    .with_margin_top(16.)
-                    .with_padding_left(6.)
-                    .finish(),
-            ]);
-
-        Align::new(
-            Flex::column()
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(
-                    ConstrainedBox::new(
-                        Image::new(
-                            AssetSource::Bundled { path: image_path },
-                            CacheOption::BySize,
-                        )
-                        .finish(),
-                    )
-                    .with_max_height(100.)
-                    .with_max_width(350.)
-                    .finish(),
-                )
-                .with_child(version_row.finish())
-                .with_child(
-                    ui_builder
-                        .span(super::lite_i18n::text("Copyright 2026 Warp"))
-                        .build()
-                        .with_margin_top(16.)
-                        .finish(),
-                )
-                .finish(),
-        )
-        .finish()
+        self.render_lite(appearance)
     }
 }
 

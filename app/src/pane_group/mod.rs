@@ -18,9 +18,8 @@ use uuid::Uuid;
 use warp_core::command::ExitCode;
 use warp_core::context_flag::ContextFlag;
 use warp_errors::report_if_error;
-use warp_terminal::shell::{ShellName, ShellType};
+use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warp_util::path::{LineAndColumnArg, convert_wsl_to_windows_host_path};
-use warp_util::remote_path::RemotePath;
 use warpui::elements::{
     ChildView, CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex, MainAxisSize,
     ParentElement, Shrinkable,
@@ -30,16 +29,9 @@ use warpui::notification::NotificationSendError;
 use warpui::windowing::WindowManager;
 use warpui::{
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle, WindowId,
+    ViewHandle, WindowId,
 };
 
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
-use crate::ai::blocklist::suggested_agent_mode_workflow_modal::SuggestedAgentModeWorkflowAndId;
-use crate::ai::blocklist::suggested_rule_modal::SuggestedRuleAndId;
-use crate::ai::document::ai_document_model::AIDocumentId;
-use crate::ai::execution_profiles::ExecutionProfileId;
-use crate::ai_assistant::AskAIType;
 use crate::app_state::{
     BranchSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot, PaneUuid, SettingsPaneSnapshot,
     TerminalPaneSnapshot,
@@ -47,78 +39,46 @@ use crate::app_state::{
 use crate::appearance::Appearance;
 use crate::banner::{Banner, BannerEvent, BannerState, BannerTextContent, DismissalType};
 use crate::channel::{Channel, ChannelState};
-use crate::cloud_object::Space;
-use crate::code::buffer_location::LocalOrRemotePath;
-use crate::code::editor_management::CodeSource;
-use crate::code_review::comments::{AttachedReviewComment, PendingImportedReviewComment};
-use crate::code_review::diff_state::DiffMode;
-use crate::drive::items::WarpDriveItemId;
-use crate::drive::{CloudObjectTypeAndId, OpenWarpDriveObjectArgs};
-use crate::env_vars::EnvVarCollectionType;
 use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config;
-use crate::launch_configs::launch_config::{PaneMode, PaneTemplateType};
-use crate::lite_i18n::choose;
+use crate::launch_configs::launch_config::PaneTemplateType;
 use crate::palette::PaletteMode;
 use crate::pane_group::focus_state::PaneGroupFocusEvent;
 use crate::pane_group::pane::ActionOrigin;
 use crate::persistence::ModelEvent;
-use crate::quit_warning::UnsavedStateSummary;
 use crate::resource_center::{
     Tip, TipAction, TipsCompleted, mark_feature_used_and_write_to_user_defaults,
 };
-use crate::server::ids::{ObjectUid, SyncId};
-use crate::server::server_api::ServerApi;
-use crate::server::telemetry::{
-    AnonymousUserSignupEntrypoint, PaletteSource, SharingDialogSource, TelemetryEvent,
-};
 use crate::session_management::SessionNavigationData;
-use crate::settings::{AISettings, DefaultSessionMode, PaneSettings};
+use crate::settings::PaneSettings;
 use crate::settings_view::SettingsSection;
 use crate::shell_indicator::ShellIndicatorType;
 use crate::terminal::available_shells::{AvailableShell, AvailableShells};
-use crate::terminal::cli_agent_sessions::plugin_manager::PluginModalKind;
 use crate::terminal::focus_env::add_session_focus_env_vars;
 use crate::terminal::general_settings::{GeneralSettings, GeneralSettingsChangedEvent};
 use crate::terminal::local_tty::{
     TerminalManager as LocalTtyTerminalManager, TerminalViewSurfaceConfig,
-    create_terminal_view_surface, terminal_view_restored_blocks,
+    create_terminal_view_surface,
 };
-use crate::terminal::model::block::SerializedBlockListItem;
-use crate::terminal::model::session::Session;
-use crate::terminal::model::terminal_model::ConversationTranscriptViewerStatus;
+use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::session_settings::{NewSessionSource, SessionSettings};
-use crate::terminal::session_types::{AIConversationId, InputConfig};
-use crate::terminal::shared_session::IsSharedSessionCreator;
 use crate::terminal::view::ssh_file_upload::FileUploadId;
-use crate::terminal::view::{
-    BlockNotification, ConversationRestorationInNewPaneType, ExecuteCommandEvent,
-    LeftPanelTargetView, SyncEvent, TerminalViewState,
-};
-use crate::terminal::{
-    MockTerminalManager, ShellLaunchData, ShellLaunchState, TerminalManager, TerminalModel,
-    TerminalView,
-};
+use crate::terminal::view::{BlockNotification, SyncEvent, TerminalViewState};
+use crate::terminal::{ShellLaunchData, TerminalManager, TerminalModel, TerminalView};
 use crate::undo_close::{UndoCloseStack, UndoCloseStackEvent};
-use crate::util::bindings::{CustomAction, is_binding_pty_compliant};
+use crate::util::bindings::CustomAction;
+#[cfg(debug_assertions)]
+use crate::util::bindings::is_binding_pty_compliant;
 use crate::util::openable_file_type::FileTarget;
 use crate::view_components::ToastFlavor;
-use crate::workflows::workflow::Workflow;
-use crate::workflows::{WorkflowSelectionSource, WorkflowSource, WorkflowType};
 use crate::workspace::tab_group::TabGroupId;
-use crate::workspace::{CommandSearchOptions, PaneViewLocator, TabBarLocation};
-use crate::{app_state, cmd_or_ctrl_shift, send_telemetry_from_ctx, workspace};
+use crate::workspace::{CommandSearchOptions, PaletteSource, PaneViewLocator, TabBarLocation};
+use crate::{app_state, cmd_or_ctrl_shift, workspace};
 
 pub mod focus_state;
 pub mod pane;
 pub mod tree;
-pub mod working_directories;
 use focus_state::PaneGroupFocusState;
-
-#[cfg(test)]
-#[path = "mod_tests.rs"]
-mod tests;
-
 pub use pane::settings_pane::SettingsPane;
 pub use pane::terminal_pane::TerminalPane;
 pub use pane::{
@@ -127,10 +87,8 @@ pub use pane::{
 };
 pub use tree::{Direction, PaneData, PaneFlex, PaneNode, SplitDirection};
 use warp_errors::report_error;
-pub use working_directories::{WorkingDirectoriesEvent, WorkingDirectoriesModel};
 
 use self::pane::{DetachType, PaneViewEvent};
-pub use crate::code_review::CodeReviewPanelArg;
 
 /// Binding name for the action that toggles maximizing the active pane. Shared so
 /// the pane header menu item can surface the same shortcut the binding resolves to.
@@ -182,10 +140,6 @@ fn resolve_tab_config_shell(name: &str, ctx: &AppContext) -> Option<AvailableShe
 }
 const WARP_SHELL_COMPATIBILITY_DOCS: &str =
     "https://docs.warp.dev/getting-started/supported-shells";
-// Default minimum width for a newly created Agent Mode pane so that it is legible. Called "default"
-// because this value may be too large for small windows. In that case, we fall back to 50% of the
-// window width.
-pub const AGENT_MODE_PANE_DEFAULT_MINIMUM_WIDTH: f32 = 400.;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ActivationReason {
@@ -232,9 +186,8 @@ enum PaneRemovalReason {
 
 pub fn init(app: &mut AppContext) {
     use warpui::keymap::macros::*;
+    #[cfg(debug_assertions)]
     app.register_binding_validator::<PaneGroup>(is_binding_pty_compliant);
-
-    self::pane::init(app);
 
     app.register_fixed_bindings([
         // Also create the navigation shortcuts with `meta` in place of `alt`, to accommodate
@@ -264,14 +217,14 @@ pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([
         EditableBinding::new(
             "pane_group:close_current_session",
-            choose("Close Current Session", "关闭当前会话"),
+            "关闭当前会话",
             PaneGroupAction::RemoveActive,
         )
         .with_custom_action(CustomAction::CloseCurrentSession)
         .with_context_predicate(id!("PaneGroup")),
         EditableBinding::new(
             "pane_group:add_left",
-            choose("Split pane left", "向左分屏"),
+            "向左分屏",
             PaneGroupAction::Add(Direction::Left),
         )
         .with_context_predicate(id!("PaneGroup") & !id!("PaneGroup_PaneDragging"))
@@ -279,7 +232,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| ContextFlag::CreateNewSession.is_enabled()),
         EditableBinding::new(
             "pane_group:add_up",
-            choose("Split pane up", "向上分屏"),
+            "向上分屏",
             PaneGroupAction::Add(Direction::Up),
         )
         .with_context_predicate(id!("PaneGroup") & !id!("PaneGroup_PaneDragging"))
@@ -287,7 +240,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| ContextFlag::CreateNewSession.is_enabled()),
         EditableBinding::new(
             "pane_group:navigate_left",
-            choose("Switch panes left", "切换到左侧面板"),
+            "切换到左侧面板",
             PaneGroupAction::NavigateLeft,
         )
         .with_context_predicate(
@@ -296,7 +249,7 @@ pub fn init(app: &mut AppContext) {
         .with_key_binding("cmdorctrl-alt-left"),
         EditableBinding::new(
             "pane_group:navigate_right",
-            choose("Switch panes right", "切换到右侧面板"),
+            "切换到右侧面板",
             PaneGroupAction::NavigateRight,
         )
         .with_context_predicate(
@@ -305,7 +258,7 @@ pub fn init(app: &mut AppContext) {
         .with_key_binding("cmdorctrl-alt-right"),
         EditableBinding::new(
             "pane_group:navigate_up",
-            choose("Switch panes up", "切换到上方面板"),
+            "切换到上方面板",
             PaneGroupAction::NavigateUp,
         )
         .with_context_predicate(
@@ -314,7 +267,7 @@ pub fn init(app: &mut AppContext) {
         .with_key_binding("cmdorctrl-alt-up"),
         EditableBinding::new(
             "pane_group:navigate_down",
-            choose("Switch panes down", "切换到下方面板"),
+            "切换到下方面板",
             PaneGroupAction::NavigateDown,
         )
         .with_context_predicate(
@@ -329,10 +282,7 @@ pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([
         EditableBinding::new(
             "pane_group:resize_left",
-            choose(
-                "Resize pane > Move divider left",
-                "调整分屏大小 > 分隔线向左",
-            ),
+            "调整分屏大小 > 分隔线向左",
             PaneGroupAction::ResizeLeft,
         )
         .with_context_predicate(
@@ -341,10 +291,7 @@ pub fn init(app: &mut AppContext) {
         .with_mac_key_binding("cmd-ctrl-left"),
         EditableBinding::new(
             "pane_group:resize_right",
-            choose(
-                "Resize pane > Move divider right",
-                "调整分屏大小 > 分隔线向右",
-            ),
+            "调整分屏大小 > 分隔线向右",
             PaneGroupAction::ResizeRight,
         )
         .with_context_predicate(
@@ -353,7 +300,7 @@ pub fn init(app: &mut AppContext) {
         .with_mac_key_binding("cmd-ctrl-right"),
         EditableBinding::new(
             "pane_group:resize_up",
-            choose("Resize pane > Move divider up", "调整分屏大小 > 分隔线向上"),
+            "调整分屏大小 > 分隔线向上",
             PaneGroupAction::ResizeUp,
         )
         .with_context_predicate(
@@ -362,10 +309,7 @@ pub fn init(app: &mut AppContext) {
         .with_mac_key_binding("cmd-ctrl-up"),
         EditableBinding::new(
             "pane_group:resize_down",
-            choose(
-                "Resize pane > Move divider down",
-                "调整分屏大小 > 分隔线向下",
-            ),
+            "调整分屏大小 > 分隔线向下",
             PaneGroupAction::ResizeDown,
         )
         .with_context_predicate(
@@ -377,7 +321,7 @@ pub fn init(app: &mut AppContext) {
     app.register_editable_bindings([
         EditableBinding::new(
             "pane_group:add_down",
-            choose("Split pane down", "向下分屏"),
+            "向下分屏",
             PaneGroupAction::Add(Direction::Down),
         )
         .with_context_predicate(id!("PaneGroup") & !id!("PaneGroup_PaneDragging"))
@@ -385,7 +329,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| ContextFlag::CreateNewSession.is_enabled()),
         EditableBinding::new(
             "pane_group:add_right",
-            choose("Split pane right", "向右分屏"),
+            "向右分屏",
             PaneGroupAction::Add(Direction::Right),
         )
         .with_context_predicate(id!("PaneGroup") & !id!("PaneGroup_PaneDragging"))
@@ -393,7 +337,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| ContextFlag::CreateNewSession.is_enabled()),
         EditableBinding::new(
             TOGGLE_MAXIMIZE_PANE_BINDING_NAME,
-            choose("Toggle Maximize Active Pane", "切换当前面板最大化"),
+            "切换当前面板最大化",
             PaneGroupAction::ToggleMaximizePane,
         )
         .with_context_predicate(id!("PaneGroup") & !id!("PaneGroup_PaneDragging"))
@@ -413,25 +357,20 @@ pub fn init(app: &mut AppContext) {
 }
 
 pub enum Event {
+    ClosePaneRequested {
+        pane_id: PaneId,
+    },
     AppStateChanged,
     Escape,
     Exited {
         add_to_undo_stack: bool,
     },
-    LeftPanelToggled {
-        is_open: bool,
-    },
-    ExecuteCommand(ExecuteCommandEvent),
     PaneTitleUpdated,
     SendNotification {
         notification: BlockNotification,
         pane_id: PaneId,
     },
     OpenSettings(SettingsSection),
-    OpenAutoReloadModal {
-        purchased_credits: i32,
-    },
-    AskAIAssistant(AskAIType),
     /// Pass input sync event up from underlying TerminalViews
     /// to the Workspace to sync throughout the window.
     SyncInput(SyncEvent),
@@ -440,68 +379,13 @@ pub enum Event {
     /// Event used to propagate a state change for one of the terminal views
     /// inside this pane group.
     TerminalViewStateChanged,
-    /// Event used to propagate guided onboarding tutorial completion to the workspace.
-    OnboardingTutorialCompleted,
     // Tell the workspace to open the workflow modal.
-    OpenWorkflowModalWithCommand(String),
     // Tell the workspace to open the workflow for edit.
-    OpenCloudWorkflowForEdit(SyncId),
     // Tell the workspace to open the share dialog for the given drive object. The share dialog will
     // open in the index. If the invitee email is provided, it will be added to the share dialog.
-    OpenDriveObjectShareDialog {
-        cloud_object_type_and_id: CloudObjectTypeAndId,
-        invitee_email: Option<String>,
-        source: SharingDialogSource,
-    },
     // Tell the workspace to open the workflow modal with an unsaved workflow.
-    OpenWorkflowModalWithTemporary(Box<Workflow>),
-    OpenPromptEditor,
-    OpenAgentToolbarEditor,
-    OpenCLIAgentToolbarEditor,
-    /// tell the workspace to open a file within Warp.
-    OpenFileInWarp {
-        /// The file path to open.
-        path: LocalOrRemotePath,
-        /// The session that the path was opened from.
-        session: Arc<Session>,
-    },
-    OpenWarpDriveLink {
-        open_warp_drive_args: OpenWarpDriveObjectArgs,
-    },
-    OpenCodeInWarp {
-        source: CodeSource,
-        layout: crate::util::file::external_editor::settings::EditorLayout,
-        line_col: Option<LineAndColumnArg>,
-    },
-    PreviewCodeInWarp {
-        source: CodeSource,
-    },
-    OpenCodeDiff {
-        view: ViewHandle<CodeDiffView>,
-    },
-    OpenCodeReviewPane(CodeReviewPanelArg),
-    ToggleCodeReviewPane(CodeReviewPanelArg),
-    /// Tell the workspace to run a workflow in the active tab's active session.
-    RunWorkflow {
-        workflow: Arc<WorkflowType>,
-        workflow_source: WorkflowSource,
-        workflow_selection_source: WorkflowSelectionSource,
-        argument_override: Option<HashMap<String, String>>,
-    },
-    /// Invoke env var from pane
-    InvokeEnvVarCollection {
-        env_var_collection: Arc<EnvVarCollectionType>,
-        in_subshell: bool,
-    },
-    CloseSharedSessionPaneRequested {
-        pane_id: PaneId,
-    },
     /// Dirty the workspace so the tab indicator shows.
     MaximizePaneToggled,
-    /// A remote server resolved the repo root for a session in this pane group.
-    RemoteRepoNavigated {
-        remote_path: RemotePath,
-    },
     /// Refresh the workspace-level active session state.
     ActiveSessionChanged,
     FocusPaneGroup,
@@ -510,11 +394,6 @@ pub enum Event {
     },
     FocusPaneInWorkspace {
         locator: PaneViewLocator,
-    },
-    ViewInWarpDrive(WarpDriveItemId),
-    MoveToSpace {
-        cloud_object_type_and_id: CloudObjectTypeAndId,
-        space: Space,
     },
     PaneFocused,
     DroppedOnTabBar {
@@ -541,24 +420,6 @@ pub enum Event {
     },
     /// Clears the hovered tab index so it no longer appears as highlighted drop target
     ClearHoveredTabIndex,
-    OpenWarpDriveObjectInPane(ObjectUid),
-    /// Tell the workspace to open the given child agent conversation in a
-    /// fresh tab. Bubbled up by `TerminalView::Event::OpenChildAgentInNewTab`
-    /// from the orchestration pill bar's 3-dot menu.
-    OpenChildAgentInNewTab {
-        conversation_id: AIConversationId,
-    },
-    OpenSuggestedAgentModeWorkflowModal {
-        workflow_and_id: SuggestedAgentModeWorkflowAndId,
-    },
-    OpenSuggestedRuleModal {
-        rule_and_id: SuggestedRuleAndId,
-    },
-    OpenAIFactCollection {
-        /// If set, open the fact collection to the specific rule.
-        sync_id: Option<SyncId>,
-    },
-    AnonymousUserSignup,
     /// Request that the workspace open the command palette.
     OpenPalette {
         mode: PaletteMode,
@@ -595,48 +456,14 @@ pub enum Event {
         flavor: ToastFlavor,
         pane_id: Option<PaneId>,
     },
-    SignupAnonymousUser {
-        entrypoint: AnonymousUserSignupEntrypoint,
-    },
     OpenThemeChooser,
-    InvalidatedActiveConversation,
-    OpenConversationHistory,
-    OpenAddPromptPane {
-        /// The initial prompt body content.
-        initial_content: Option<String>,
-    },
-    OpenAddRulePane,
-    OpenEnvironmentManagementPane,
     OpenFilesPalette {
         source: PaletteSource,
-    },
-    ToggleLeftPanel {
-        target_view: LeftPanelTargetView,
-        force_open: bool,
     },
     OpenFileWithTarget {
         path: PathBuf,
         target: FileTarget,
         line_col: Option<LineAndColumnArg>,
-    },
-    /// File was renamed in the file tree
-    FileRenamed {
-        old_path: PathBuf,
-        new_path: PathBuf,
-    },
-    /// File was deleted in the file tree
-    FileDeleted {
-        path: PathBuf,
-    },
-    OpenAgentProfileEditor {
-        profile_id: ExecutionProfileId,
-    },
-    RepoChanged,
-    AttachPathAsContext {
-        path: PathBuf,
-    },
-    AttachPlanAsContext {
-        ai_document_id: AIDocumentId,
     },
     CDToDirectory {
         path: PathBuf,
@@ -644,33 +471,6 @@ pub enum Event {
     OpenDirectoryInNewTab {
         path: PathBuf,
     },
-    InsertCodeReviewComments {
-        repo_path: LocalOrRemotePath,
-        comments: Vec<PendingImportedReviewComment>,
-        diff_mode: DiffMode,
-        open_code_review: Option<CodeReviewPanelArg>,
-    },
-    OpenCodeReviewPaneAndScrollToComment {
-        open_code_review: CodeReviewPanelArg,
-        comment: AttachedReviewComment,
-        diff_mode: DiffMode,
-    },
-    ImportAllCodeReviewComments {
-        open_code_review: CodeReviewPanelArg,
-        comments: Vec<AttachedReviewComment>,
-        diff_mode: DiffMode,
-    },
-    RunTabConfigSkill {
-        path: PathBuf,
-    },
-    /// Request to open LSP logs in a terminal pane
-    OpenLspLogs {
-        log_path: PathBuf,
-    },
-    ShowCloudAgentCapacityModal {
-        variant: crate::workspace::view::cloud_agent_capacity_modal::CloudAgentCapacityModalVariant,
-    },
-    OpenPluginInstructionsPane(crate::terminal::CLIAgent, PluginModalKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -711,18 +511,6 @@ pub struct NewTerminalOptions {
     pub initial_directory: Option<PathBuf>,
     /// Additional environment variables to set in the terminal shell process.
     pub env_vars: HashMap<OsString, OsString>,
-    /// If true, do not show the Code Mode homepage UX.
-    pub hide_homepage: bool,
-    /// Whether or not to start sharing the terminal session as soon as it's ready.
-    pub is_shared_session_creator: IsSharedSessionCreator,
-    /// The AI conversation to restore when the terminal is created.
-    pub conversation_restoration: Option<ConversationRestorationInNewPaneType>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DefaultSessionModeBehavior {
-    Apply,
-    Ignore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -751,12 +539,6 @@ impl NewTerminalOptions {
     /// the initial directory is cleared.
     pub fn with_initial_directory_opt(mut self, path: Option<PathBuf>) -> Self {
         self.initial_directory = path;
-        self
-    }
-
-    /// Returns new options with the homepage hidden.
-    pub fn with_homepage_hidden(mut self) -> Self {
-        self.hide_homepage = true;
         self
     }
 }
@@ -795,30 +577,11 @@ pub struct PaneGroup {
     /// Mapping from pane IDs to their contents.
     pane_contents: HashMap<PaneId, Box<dyn AnyPaneContent>>,
 
-    server_api: Arc<ServerApi>,
-
     dragged_border: Option<DraggedBorder>,
     user_default_shell_changed_banner: ViewHandle<Banner<PaneGroupAction>>,
 
-    /// If the left panel is open for this pane group
-    pub left_panel_open: bool,
-    /// If the right panel is open for this pane group
-    pub right_panel_open: bool,
-    /// If the right panel is maximized
-    pub is_right_panel_maximized: bool,
-
     /// Tab-level custom title set via the rename-tab flow.
     custom_title: Option<String>,
-}
-
-/// Origin metadata for a split-off child agent tab; used to re-adopt the
-/// pane back to its source on tab close.
-#[derive(Clone)]
-pub struct ChildAgentOrigin {
-    /// Source pane group; weak so we don't keep the source tab alive.
-    pub source_pane_group: WeakViewHandle<PaneGroup>,
-    /// The child agent conversation hosted in this tab's lone pane.
-    pub conversation_id: AIConversationId,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -841,7 +604,6 @@ pub enum SplitPaneState {
 #[derive(Clone)]
 pub struct TerminalViewResources {
     pub tips_completed: ModelHandle<TipsCompleted>,
-    pub server_api: Arc<ServerApi>,
     pub model_event_sender: Option<SyncSender<ModelEvent>>,
 }
 
@@ -963,18 +725,6 @@ impl PaneGroup {
         self.pane_contents
             .keys()
             .any(|pane_id| pane_id.is_terminal_pane())
-    }
-
-    /// Returns true if this pane group contains any code panes.
-    pub fn has_code_panes(&self) -> bool {
-        self.pane_contents
-            .keys()
-            .any(|pane_id| pane_id.is_code_pane())
-    }
-
-    /// Returns true iff one of the terminal panes in this group is being shared.
-    pub fn is_terminal_pane_being_shared(&self, ctx: &AppContext) -> bool {
-        self.number_of_shared_sessions(ctx) > 0
     }
 
     pub fn smart_split_direction(
@@ -1119,7 +869,7 @@ impl PaneGroup {
         view_size: Vector2F,
         model_event_sender: Option<SyncSender<ModelEvent>>,
     ) -> (PaneData, InitialFocus) {
-        let root = match native_terminal_template(root) {
+        let root = match nonempty_terminal_template(root) {
             Some(root) => root,
             None => {
                 log::warn!("Launch configuration has no supported terminal panes");
@@ -1177,7 +927,6 @@ impl PaneGroup {
                 cwd,
                 commands,
                 is_focused,
-                pane_mode,
                 shell,
             } => {
                 let uuid = Uuid::new_v4();
@@ -1186,33 +935,25 @@ impl PaneGroup {
                     .as_deref()
                     .and_then(|name| resolve_tab_config_shell(name, ctx));
 
-                let (view, terminal_manager) = match pane_mode {
-                    PaneMode::Cloud => unreachable!(
-                        "Cloud panes were rejected before terminal layout construction"
-                    ),
-                    PaneMode::Terminal | PaneMode::Agent => PaneGroup::create_session(
-                        // Use cwd from the template iff such path exists, otherwise None
-                        // TODO(CORE-3187): On Windows, support WSL directory restoration.
-                        Some(cwd).filter(|p| p.exists()),
-                        HashMap::new(),
-                        uuid.as_bytes(),
-                        IsSharedSessionCreator::No,
-                        resources,
-                        None,
-                        None, // no conversation restoration for launch config
-                        user_default_shell_unsupported_banner_model_handle,
-                        view_size,
-                        model_event_sender.clone(),
-                        chosen_shell,
-                        None,
-                        ctx,
-                    ),
-                };
+                let (view, terminal_manager) = PaneGroup::create_session(
+                    // Use cwd from the template iff such path exists, otherwise None
+                    // TODO(CORE-3187): On Windows, support WSL directory restoration.
+                    Some(cwd).filter(|p| p.exists()),
+                    HashMap::new(),
+                    uuid.as_bytes(),
+                    resources,
+                    None,
+                    user_default_shell_unsupported_banner_model_handle,
+                    view_size,
+                    model_event_sender.clone(),
+                    chosen_shell,
+                    ctx,
+                );
 
                 let has_commands = !commands.is_empty();
 
-                // Runs saved commands on start (terminal and agent modes only).
-                if has_commands && !matches!(pane_mode, PaneMode::Cloud) {
+                // Run saved commands when the shell is ready.
+                if has_commands {
                     let command_queue = commands.into_iter().map(|cmd| cmd.exec).collect();
                     view.update(ctx, |terminal, ctx| {
                         terminal.set_pending_command_queue(command_queue, ctx);
@@ -1299,15 +1040,13 @@ impl PaneGroup {
     #[allow(clippy::too_many_arguments)]
     fn restore_pane_tree(
         root: PaneNodeSnapshot,
-        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlockListItem>>>,
+        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlock>>>,
         resources: TerminalViewResources,
         ctx: &mut ViewContext<PaneGroup>,
         pane_contents: &mut HashMap<PaneId, Box<dyn AnyPaneContent>>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
         view_size: Vector2F,
         model_event_sender: Option<SyncSender<ModelEvent>>,
-        deferred_panes: &mut Vec<(PaneId, LeafSnapshot)>,
-        pending_ambient_restorations: &mut Vec<(AmbientAgentTaskId, PaneId)>,
     ) -> anyhow::Result<(PaneData, InitialFocus)> {
         match root {
             PaneNodeSnapshot::Leaf(leaf) => Self::restore_pane_leaf(
@@ -1319,8 +1058,6 @@ impl PaneGroup {
                 user_default_shell_unsupported_banner_model_handle,
                 view_size,
                 model_event_sender,
-                deferred_panes,
-                pending_ambient_restorations,
             ),
             PaneNodeSnapshot::Branch(pane) => {
                 let mut len = 0;
@@ -1350,8 +1087,6 @@ impl PaneGroup {
                         user_default_shell_unsupported_banner_model_handle.clone(),
                         view_size,
                         model_event_sender.clone(),
-                        deferred_panes,
-                        pending_ambient_restorations,
                     ) {
                         Ok((child, child_focus)) => {
                             len += child.len();
@@ -1379,35 +1114,16 @@ impl PaneGroup {
     #[allow(clippy::too_many_arguments)]
     fn restore_pane_leaf(
         leaf: LeafSnapshot,
-        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlockListItem>>>,
+        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlock>>>,
         resources: TerminalViewResources,
         ctx: &mut ViewContext<PaneGroup>,
         pane_contents: &mut HashMap<PaneId, Box<dyn AnyPaneContent>>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
         view_size: Vector2F,
         model_event_sender: Option<SyncSender<ModelEvent>>,
-        deferred_panes: &mut Vec<(PaneId, LeafSnapshot)>,
-        pending_ambient_restorations: &mut Vec<(AmbientAgentTaskId, PaneId)>,
     ) -> anyhow::Result<(PaneData, InitialFocus)> {
-        let _ = (&deferred_panes, &pending_ambient_restorations);
-
         let custom_vertical_tabs_title = leaf.custom_vertical_tabs_title.clone();
         let result = match leaf.contents {
-            LeafContents::AIDocument(_)
-            | LeafContents::Notebook(_)
-            | LeafContents::Code(_)
-            | LeafContents::EnvVarCollection(_)
-            | LeafContents::Workflow(_)
-            | LeafContents::AIFact(_)
-            | LeafContents::AmbientAgent(_)
-            | LeafContents::CodeReview(_)
-            | LeafContents::ExecutionProfileEditor
-            | LeafContents::CustomRouterEditor
-            | LeafContents::NetworkLog
-            | LeafContents::GetStarted
-            | LeafContents::EnvironmentManagement(_) => Err(anyhow::anyhow!(
-                "This pane type is unavailable in the native terminal build"
-            )),
             LeafContents::Terminal(terminal_snapshot) => {
                 let uuid = PaneUuid(terminal_snapshot.uuid.clone());
                 let block_list = block_lists.get(&uuid);
@@ -1429,15 +1145,12 @@ impl PaneGroup {
                     startup_directory,
                     HashMap::new(),
                     uuid.0.as_slice(),
-                    IsSharedSessionCreator::No,
                     resources,
                     block_list,
-                    None,
                     user_default_shell_unsupported_banner_model_handle,
                     view_size,
                     model_event_sender.clone(),
                     chosen_shell,
-                    terminal_snapshot.input_config,
                     ctx,
                 );
 
@@ -1551,13 +1264,7 @@ impl PaneGroup {
                             uuid: Uuid::new_v4().as_bytes().to_vec(),
                             cwd: None,
                             is_active: visible_leaf_is_active_session,
-                            is_read_only: false,
                             shell_launch_data: None,
-                            input_config: Some(InputConfig::new(app)),
-                            llm_model_override: None,
-                            active_profile_id: None,
-                            conversation_ids_to_restore: Vec::new(),
-                            active_conversation_id: None,
                         })
                     }
                 };
@@ -1754,7 +1461,6 @@ impl PaneGroup {
     fn new_internal(
         tips_completed: ModelHandle<TipsCompleted>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
-        server_api: Arc<ServerApi>,
         model_event_sender: Option<SyncSender<ModelEvent>>,
         initial_layout_callback: InitialLayoutCallback,
         ctx: &mut ViewContext<Self>,
@@ -1766,7 +1472,6 @@ impl PaneGroup {
 
         let resources = TerminalViewResources {
             tips_completed: tips_completed.clone(),
-            server_api: server_api.clone(),
             model_event_sender: model_event_sender.clone(),
         };
 
@@ -1812,10 +1517,7 @@ impl PaneGroup {
                     FormattedTextFragment::plain_text(
                         "Warp doesn't currently support your default shell, falling back to zsh.  ",
                     ),
-                    FormattedTextFragment::hyperlink(
-                        choose("Learn more", "了解更多"),
-                        WARP_SHELL_COMPATIBILITY_DOCS,
-                    ),
+                    FormattedTextFragment::hyperlink("了解更多", WARP_SHELL_COMPATIBILITY_DOCS),
                 ]),
             )
         });
@@ -1857,12 +1559,8 @@ impl PaneGroup {
             focus_state,
             pane_history,
             pane_contents,
-            server_api,
             dragged_border: None,
             user_default_shell_changed_banner,
-            right_panel_open: false,
-            left_panel_open: false,
-            is_right_panel_maximized: false,
             custom_title: None,
         };
 
@@ -1893,15 +1591,12 @@ impl PaneGroup {
             options.initial_directory,
             options.env_vars,
             uuid.as_bytes(),
-            options.is_shared_session_creator,
             resources,
             None,
-            options.conversation_restoration,
             unsupported_banner_model_handle,
             view_bounds.size(),
             model_event_sender.clone(),
             options.shell,
-            None,
             ctx,
         );
 
@@ -1929,9 +1624,8 @@ impl PaneGroup {
     pub fn new_with_panes_layout(
         tips_completed: ModelHandle<TipsCompleted>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
-        server_api: Arc<ServerApi>,
         panes_layout: PanesLayout,
-        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlockListItem>>>,
+        block_lists: Arc<HashMap<PaneUuid, Vec<SerializedBlock>>>,
         model_event_sender: Option<SyncSender<ModelEvent>>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
@@ -1955,42 +1649,29 @@ impl PaneGroup {
                     view_bounds.size(),
                     model_event_sender_clone,
                 ),
-                PanesLayout::Snapshot(panes_snapshot) => {
-                    let mut deferred_panes = Vec::new();
-                    let mut pending_restorations = Vec::new();
-                    let result = Self::restore_pane_tree(
-                        *panes_snapshot,
-                        block_lists,
-                        resources.clone(),
-                        ctx,
+                PanesLayout::Snapshot(panes_snapshot) => Self::restore_pane_tree(
+                    *panes_snapshot,
+                    block_lists,
+                    resources.clone(),
+                    ctx,
+                    pane_contents,
+                    unsupported_banner_model_handle.clone(),
+                    view_bounds.size(),
+                    model_event_sender_clone.clone(),
+                )
+                .unwrap_or_else(|err| {
+                    log::warn!("Error restoring pane tree: {err:#}");
+                    Self::initial_single_terminal_pane(
+                        NewTerminalOptions::default(),
+                        resources,
+                        unsupported_banner_model_handle,
+                        view_bounds,
+                        model_event_sender_clone,
                         pane_contents,
-                        unsupported_banner_model_handle.clone(),
-                        view_bounds.size(),
-                        model_event_sender_clone.clone(),
-                        &mut deferred_panes,
-                        &mut pending_restorations,
+                        pane_history,
+                        ctx,
                     )
-                    .unwrap_or_else(|err| {
-                        log::warn!("Error restoring pane tree: {err:#}");
-                        Self::initial_single_terminal_pane(
-                            NewTerminalOptions::default(),
-                            resources,
-                            unsupported_banner_model_handle,
-                            view_bounds,
-                            model_event_sender_clone,
-                            pane_contents,
-                            pane_history,
-                            ctx,
-                        )
-                    });
-
-                    {
-                        {
-                            let _ = deferred_panes;
-                            result
-                        }
-                    }
-                }
+                }),
                 PanesLayout::SingleTerminal(options) => Self::initial_single_terminal_pane(
                     *options,
                     resources,
@@ -2004,23 +1685,19 @@ impl PaneGroup {
             }
         };
 
-        let pane_group = Self::new_internal(
+        Self::new_internal(
             tips_completed,
             user_default_shell_unsupported_banner_model_handle,
-            server_api,
             model_event_sender.clone(),
             Box::new(initial_layout),
             ctx,
-        );
-
-        pane_group
+        )
     }
 
     pub fn new_from_existing_pane(
         pane: Box<dyn AnyPaneContent>,
         tips_completed: ModelHandle<TipsCompleted>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
-        server_api: Arc<ServerApi>,
         model_event_sender: Option<SyncSender<ModelEvent>>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
@@ -2042,7 +1719,6 @@ impl PaneGroup {
         Self::new_internal(
             tips_completed,
             user_default_shell_unsupported_banner_model_handle,
-            server_api,
             model_event_sender,
             Box::new(initial_layout),
             ctx,
@@ -2085,7 +1761,6 @@ impl PaneGroup {
             Some(self.focused_pane_id(ctx)),
             self.active_session_id(ctx),
             chosen_shell,
-            None, /* conversation_restoration */
             ctx,
         );
         ctx.emit(Event::AppStateChanged);
@@ -2099,13 +1774,11 @@ impl PaneGroup {
         chosen_shell: Option<AvailableShell>,
         ctx: &mut ViewContext<Self>,
     ) -> TerminalPaneId {
-        let new_pane_id = self.add_session_with_default_session_mode_behavior(
+        let new_pane_id = self.add_session(
             direction,
             Some(self.focused_pane_id(ctx)),
             self.active_session_id(ctx),
             chosen_shell,
-            None, /* conversation_restoration */
-            DefaultSessionModeBehavior::Ignore,
             ctx,
         );
         ctx.emit(Event::AppStateChanged);
@@ -2128,7 +1801,6 @@ impl PaneGroup {
             Some(base_pane_id),
             base_session_id,
             chosen_shell,
-            None, /* conversation_restoration */
             ctx,
         );
         ctx.emit(Event::AppStateChanged);
@@ -2201,14 +1873,6 @@ impl PaneGroup {
                 config.set_dim_even_if_focused(dim_even_if_focused, ctx);
             });
         }
-    }
-
-    pub fn set_left_panel_open(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
-        if self.left_panel_open != is_open {
-            self.left_panel_open = is_open;
-            ctx.emit(Event::LeftPanelToggled { is_open });
-        }
-        ctx.notify();
     }
 
     pub fn focus_first_pane(&mut self, ctx: &mut ViewContext<Self>) -> bool {
@@ -2335,66 +1999,8 @@ impl PaneGroup {
         if self.panes.visible_pane_count() == 1 {
             self.close_pane(pane_id, ctx);
         } else {
-            ctx.emit(Event::CloseSharedSessionPaneRequested { pane_id });
+            ctx.emit(Event::ClosePaneRequested { pane_id });
         }
-        return;
-        // Child agent panes are just hidden when closed, so skip the
-        // "process running" warning—it doesn't apply.
-        if self.is_child_agent_pane(pane_id) {
-            self.close_pane(pane_id, ctx);
-            return;
-        }
-
-        if let Some(terminal_manager) = self
-            .terminal_session_by_id(pane_id)
-            .map(|session| session.terminal_manager(ctx))
-            && terminal_manager.read(ctx, |terminal_manager, _ctx| {
-                terminal_manager
-                    .model()
-                    .lock()
-                    .shared_session_status()
-                    .is_sharer()
-            })
-        {
-            ctx.emit(Event::CloseSharedSessionPaneRequested { pane_id });
-            return;
-        }
-
-        let summary = UnsavedStateSummary::for_pane(self, pane_id, ctx);
-        if summary.save_unsaved_code_and_should_warn(ctx)
-            && ChannelState::channel() != Channel::Integration
-        {
-            log::info!("Displaying unsaved changes warning for pane");
-            let confirm_self = ctx.handle();
-            let show_process_self = ctx.handle();
-            let dialog = summary
-                .dialog()
-                .on_confirm(move |ctx| {
-                    if let Some(pane_group) = confirm_self.upgrade(ctx) {
-                        pane_group.update(ctx, |pane_group, ctx| {
-                            pane_group.close_pane(pane_id, ctx);
-                        });
-                    }
-                })
-                .on_show_processes(move |ctx| {
-                    if let Some(pane_group) = show_process_self.upgrade(ctx) {
-                        pane_group.update(ctx, |_, ctx| {
-                            ctx.emit(Event::OpenPalette {
-                                mode: PaletteMode::Navigation,
-                                source: PaletteSource::QuitModal,
-                                query: Some("running".to_string()),
-                            });
-                        })
-                    }
-                })
-                .on_cancel(|_ctx| {});
-
-            if dialog.show(ctx) {
-                return;
-            }
-        }
-
-        self.close_pane(pane_id, ctx);
     }
 
     /// Definitively close the pane. This does not go through the undo close check where we might hide the pane instead of
@@ -2438,11 +2044,6 @@ impl PaneGroup {
         }
 
         self.remove_from_pane_history(pane_id_to_remove);
-    }
-
-    fn is_child_agent_pane(&self, pane_id: PaneId) -> bool {
-        let _ = pane_id;
-        false
     }
 
     pub fn close_pane(&mut self, pane_id: PaneId, ctx: &mut ViewContext<Self>) {
@@ -2530,11 +2131,6 @@ impl PaneGroup {
         // Child agent panes go through the normal close path so the
         // underlying view is preserved (the temp-replacement close path
         // would destroy it).
-        if self.is_child_agent_pane(pane_id) {
-            self.close_pane(pane_id, ctx);
-            ctx.emit(Event::FocusPane { pane_to_focus });
-            return;
-        }
 
         // Check if this is a temporary replacement that should be reverted
         if self.panes.is_temporary_replacement(pane_id) {
@@ -2553,22 +2149,6 @@ impl PaneGroup {
         }
     }
 
-    /// Revert a temporary-replacement swap and clear the orchestration
-    /// split-off marker on the replacement's view, so a later reveal
-    /// renders pills rather than breadcrumbs.
-    fn revert_swap_clearing_split_off(
-        &mut self,
-        replacement_id: PaneId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if let Some(terminal_view) = self.terminal_view_from_pane_id(replacement_id, ctx) {
-            terminal_view.update(ctx, |view, ctx| {
-                view.clear_orchestration_split_off(ctx);
-            });
-        }
-        self.panes.revert_temporary_replacement(replacement_id);
-    }
-
     /// Reveal `pane_id` if it's currently the original of an active swap,
     /// then focus it. Used by cross-tab navigation paths that may resolve
     /// to a swapped-out pane; without the reveal, focus would land on an
@@ -2576,7 +2156,7 @@ impl PaneGroup {
     /// neither in the tree nor swap-hidden.
     pub fn reveal_and_focus_pane(&mut self, pane_id: PaneId, ctx: &mut ViewContext<Self>) {
         if let Some(replacement_id) = self.panes.replacement_pane_for_original(pane_id) {
-            self.revert_swap_clearing_split_off(replacement_id, ctx);
+            self.panes.revert_temporary_replacement(replacement_id);
             self.handle_pane_count_change(ctx);
             ctx.emit(Event::TerminalViewStateChanged);
             ctx.emit(Event::AppStateChanged);
@@ -2703,24 +2283,7 @@ impl PaneGroup {
             PaneEvent::AppStateChanged => {
                 ctx.emit(Event::AppStateChanged);
             }
-            PaneEvent::NewPaneInAIMode { initial_query } => {
-                let _ = (&initial_query,);
-            }
             PaneEvent::ClearHoveredTabIndex => ctx.emit(Event::ClearHoveredTabIndex),
-            PaneEvent::ReplaceWithCodePane { path, source } => {
-                let _ = (&path, &source);
-            }
-            PaneEvent::ReplaceWithFilePane { path, source } => {
-                let _ = (&path, &source);
-            }
-            PaneEvent::RepoChanged => {
-                ctx.emit(Event::RepoChanged);
-            }
-            PaneEvent::RemoteRepoNavigated { remote_path } => {
-                ctx.emit(Event::RemoteRepoNavigated {
-                    remote_path: remote_path.clone(),
-                });
-            }
         }
     }
 
@@ -3391,15 +2954,12 @@ impl PaneGroup {
         startup_directory: Option<PathBuf>,
         mut env_vars: HashMap<OsString, OsString>,
         terminal_session_uuid: &[u8],
-        is_shared_session: IsSharedSessionCreator,
         resources: TerminalViewResources,
-        restored_blocks: Option<&Vec<SerializedBlockListItem>>,
-        conversation_restoration: Option<ConversationRestorationInNewPaneType>,
+        restored_blocks: Option<&Vec<SerializedBlock>>,
         user_default_shell_unsupported_banner_model_handle: ModelHandle<BannerState>,
         initial_size: Vector2F,
         model_event_sender: Option<SyncSender<ModelEvent>>,
         chosen_shell: Option<AvailableShell>,
-        initial_input_config: Option<InputConfig>,
         ctx: &mut ViewContext<Self>,
     ) -> (
         ViewHandle<TerminalView>,
@@ -3407,33 +2967,11 @@ impl PaneGroup {
     ) {
         add_session_focus_env_vars(&mut env_vars, terminal_session_uuid);
 
-        let all_restored_blocks =
-            terminal_view_restored_blocks(restored_blocks, &conversation_restoration);
-        let has_conversation_restoration = matches!(
-            &conversation_restoration,
-            Some(
-                ConversationRestorationInNewPaneType::Startup { .. }
-                    | ConversationRestorationInNewPaneType::Historical { .. }
-            )
-        );
-        let is_historical = matches!(
-            &conversation_restoration,
-            Some(ConversationRestorationInNewPaneType::Historical { .. })
-        );
-        let should_use_live_appearance = conversation_restoration
-            .as_ref()
-            .map(|restoration| restoration.should_use_live_appearance())
-            .unwrap_or(false);
-        let has_restored_command_blocks = all_restored_blocks
-            .as_ref()
-            .is_some_and(|blocks| !blocks.is_empty());
-        let model_event_sender_for_surface = model_event_sender.clone();
         let window_id = ctx.window_id();
         let terminal_init = LocalTtyTerminalManager::<TerminalView>::create_model(
             startup_directory,
             env_vars,
-            is_shared_session,
-            all_restored_blocks.as_ref(),
+            restored_blocks,
             user_default_shell_unsupported_banner_model_handle,
             initial_size,
             model_event_sender,
@@ -3443,14 +2981,9 @@ impl PaneGroup {
                 create_terminal_view_surface(
                     TerminalViewSurfaceConfig {
                         resources,
-                        model_event_sender: model_event_sender_for_surface,
                         window_id,
-                        initial_input_config,
-                        conversation_restoration,
-                        has_conversation_restoration,
-                        is_historical,
-                        should_use_live_appearance,
-                        has_restored_command_blocks,
+                        has_restored_command_blocks: restored_blocks
+                            .is_some_and(|blocks| !blocks.is_empty()),
                     },
                     surface_init,
                     ctx,
@@ -3459,46 +2992,6 @@ impl PaneGroup {
         );
         let terminal_manager = terminal_init.manager;
         let terminal_view = terminal_init.surface;
-
-        (terminal_view, terminal_manager)
-    }
-
-    /// Creates a loading terminal view with MockTerminalManager in loading state.
-    /// This is used by both `new_for_conversation_transcript_viewer_loading` and `create_loading_terminal_pane`.
-    fn create_loading_terminal_manager_and_view(
-        resources: TerminalViewResources,
-        view_bounds_size: Vector2F,
-        window_id: WindowId,
-        ctx: &mut ViewContext<Self>,
-    ) -> (
-        ViewHandle<TerminalView>,
-        ModelHandle<Box<dyn TerminalManager>>,
-    ) {
-        let terminal_init = MockTerminalManager::create_model(
-            ShellLaunchState::ShellSpawned {
-                available_shell: None,
-                display_name: ShellName::blank(),
-                shell_type: ShellType::Zsh,
-            },
-            resources,
-            None, // No restored blocks
-            None, // No conversation restoration
-            view_bounds_size,
-            window_id,
-            ctx,
-        );
-        let terminal_manager = terminal_init.manager;
-        let terminal_view = terminal_init.view;
-
-        // Set the conversation transcript viewer status to Loading
-        terminal_manager.update(ctx, |terminal_manager, _ctx| {
-            terminal_manager
-                .model()
-                .lock()
-                .set_conversation_transcript_viewer_status(Some(
-                    ConversationTranscriptViewerStatus::Loading,
-                ));
-        });
 
         (terminal_view, terminal_manager)
     }
@@ -3521,43 +3014,6 @@ impl PaneGroup {
         wsl_distro.is_some()
     }
 
-    /// Creates a loading terminal pane that shows a spinner while conversation data is being fetched.
-    /// Returns the pane ID so it can be replaced later with the real terminal pane.
-    pub fn add_loading_conversation_pane(
-        &mut self,
-        direction: Direction,
-        base_pane_id: Option<PaneId>,
-        ctx: &mut ViewContext<Self>,
-    ) -> PaneId {
-        let uuid = Uuid::new_v4();
-        let resources = TerminalViewResources {
-            tips_completed: self.tips_completed.clone(),
-            server_api: self.server_api.clone(),
-            model_event_sender: self.model_event_sender.clone(),
-        };
-
-        let view_bounds = Self::estimated_view_bounds(ctx);
-        let (terminal_view, terminal_manager) = Self::create_loading_terminal_manager_and_view(
-            resources,
-            view_bounds.size(),
-            ctx.window_id(),
-            ctx,
-        );
-
-        let pane_data = TerminalPane::new(
-            uuid.as_bytes().to_vec(),
-            terminal_manager,
-            terminal_view,
-            self.model_event_sender.clone(),
-            ctx,
-        );
-        let pane_id: PaneId = pane_data.terminal_pane_id().into();
-
-        let _ = self.add_pane(direction, base_pane_id, Box::new(pane_data), true, ctx);
-
-        pane_id
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn add_session(
         &mut self,
@@ -3565,41 +3021,9 @@ impl PaneGroup {
         base_pane_id_for_split: Option<PaneId>,
         base_pane_id_for_context: Option<TerminalPaneId>,
         chosen_shell: Option<AvailableShell>,
-        conversation_restoration: Option<ConversationRestorationInNewPaneType>,
         ctx: &mut ViewContext<Self>,
     ) -> TerminalPaneId {
-        self.add_session_with_default_session_mode_behavior(
-            direction,
-            base_pane_id_for_split,
-            base_pane_id_for_context,
-            chosen_shell,
-            conversation_restoration,
-            DefaultSessionModeBehavior::Apply,
-            ctx,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn add_session_with_default_session_mode_behavior(
-        &mut self,
-        direction: Direction,
-        base_pane_id_for_split: Option<PaneId>,
-        base_pane_id_for_context: Option<TerminalPaneId>,
-        chosen_shell: Option<AvailableShell>,
-        conversation_restoration: Option<ConversationRestorationInNewPaneType>,
-        default_session_mode_behavior: DefaultSessionModeBehavior,
-        ctx: &mut ViewContext<Self>,
-    ) -> TerminalPaneId {
-        // If restoring a conversation, use its startup working directory if it exists.
-        // For forks this is the conversation's latest working directory so the
-        // fork continues where the source conversation left off.
-        let startup_directory_from_conversation = conversation_restoration
-            .as_ref()
-            .and_then(|restoration| restoration.startup_working_directory())
-            .map(PathBuf::from)
-            .filter(|path| path.is_dir());
-
-        let startup_directory = startup_directory_from_conversation.or_else(|| {
+        let startup_directory = {
             let ignore_custom_startup_directory =
                 self.should_ignore_custom_startup_directory(&chosen_shell, ctx);
 
@@ -3615,35 +3039,28 @@ impl PaneGroup {
                         ignore_custom_startup_directory,
                     )
             })
-        });
+        };
         self.add_session_in_directory(
             direction,
             base_pane_id_for_split,
             chosen_shell,
             startup_directory,
-            conversation_restoration,
-            default_session_mode_behavior,
             ctx,
         )
     }
 
     /// Creates a new terminal session and wraps it in a `TerminalPane`.
-    /// This is the shared session-creation boilerplate used by both
-    /// `add_session_in_directory` and `insert_terminal_pane_hidden_for_child_agent`.
     #[allow(clippy::too_many_arguments)]
     fn create_terminal_pane_data(
         &self,
         startup_directory: Option<PathBuf>,
         env_vars: HashMap<OsString, OsString>,
-        is_shared_session_creator: IsSharedSessionCreator,
         chosen_shell: Option<AvailableShell>,
-        conversation_restoration: Option<ConversationRestorationInNewPaneType>,
         ctx: &mut ViewContext<Self>,
     ) -> (TerminalPane, ViewHandle<TerminalView>) {
         let uuid = Uuid::new_v4();
         let resources = TerminalViewResources {
             tips_completed: self.tips_completed.clone(),
-            server_api: self.server_api.clone(),
             model_event_sender: self.model_event_sender.clone(),
         };
 
@@ -3652,16 +3069,13 @@ impl PaneGroup {
             startup_directory,
             env_vars,
             uuid.as_bytes(),
-            is_shared_session_creator,
             resources,
             None,
-            conversation_restoration,
             self.user_default_shell_unsupported_banner_model_handle
                 .clone(),
             view_bounds.size(),
             self.model_event_sender.clone(),
             chosen_shell,
-            None,
             ctx,
         );
 
@@ -3683,25 +3097,10 @@ impl PaneGroup {
         base_pane_id: Option<PaneId>,
         chosen_shell: Option<AvailableShell>,
         startup_directory: Option<PathBuf>,
-        conversation_restoration: Option<ConversationRestorationInNewPaneType>,
-        default_session_mode_behavior: DefaultSessionModeBehavior,
         ctx: &mut ViewContext<Self>,
     ) -> TerminalPaneId {
-        let should_immediately_enter_agent_view = matches!(
-            default_session_mode_behavior,
-            DefaultSessionModeBehavior::Apply
-        ) && conversation_restoration.is_none()
-            && AISettings::as_ref(ctx).default_session_mode(ctx) == DefaultSessionMode::Agent;
-        let _ = (&should_immediately_enter_agent_view,);
-
-        let (pane_data, view) = self.create_terminal_pane_data(
-            startup_directory,
-            HashMap::new(),
-            IsSharedSessionCreator::No,
-            chosen_shell,
-            conversation_restoration,
-            ctx,
-        );
+        let (pane_data, view) =
+            self.create_terminal_pane_data(startup_directory, HashMap::new(), chosen_shell, ctx);
         let _ = (&view,);
 
         let new_pane_id = pane_data.terminal_pane_id();
@@ -3821,7 +3220,6 @@ impl PaneGroup {
     ) -> Option<PaneId> {
         if self.pane_count() == 1 {
             // Only sending telemetry event the first time a user enters split pane in a session.
-            send_telemetry_from_ctx!(TelemetryEvent::SplitPane, ctx);
         }
 
         self.tips_completed.update(ctx, |tips_completed, ctx| {
@@ -4052,10 +3450,6 @@ impl PaneGroup {
             .map(|session| session.terminal_view(ctx))
     }
 
-    pub fn child_agent_origin(&self) -> Option<&ChildAgentOrigin> {
-        None
-    }
-
     fn update_pane_history(&mut self, new_pane: PaneId) {
         self.pane_history.retain(|&x| x != new_pane);
         self.pane_history.push(new_pane);
@@ -4172,22 +3566,6 @@ impl PaneGroup {
         }
     }
 
-    /// Detach all panes and clean up associated state when closing a tab.
-    /// This should be called instead of `detach_panes` when the pane group is being destroyed.
-    pub fn detach_panes_for_close(
-        &self,
-        working_directories_model: &ModelHandle<WorkingDirectoriesModel>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.detach_panes(ctx);
-
-        // Clean up any state associated with this pane group (global search views, etc.)
-        let pane_group_id = ctx.view_id();
-        working_directories_model.update(ctx, |model, ctx| {
-            model.remove_pane_group(pane_group_id, ctx);
-        });
-    }
-
     /// Reattach all panes to this group. This is called when a closed tab is restored.
     pub fn reattach_panes(&mut self, ctx: &mut ViewContext<Self>) {
         let pane_ids = self.pane_contents.keys().copied().collect_vec();
@@ -4254,16 +3632,6 @@ impl PaneGroup {
             window_bounds.origin() + tab_bar_offset,
             window_bounds.size() - tab_bar_offset,
         )
-    }
-
-    pub fn number_of_shared_sessions(&self, ctx: &AppContext) -> usize {
-        let _ = ctx;
-        0
-    }
-
-    pub fn shared_session_view_ids(&self, ctx: &AppContext) -> Vec<EntityId> {
-        let _ = ctx;
-        Vec::new()
     }
 
     /// Filters out any hidden panes that aren't yet deleted (due to undo functionality).
@@ -4498,23 +3866,16 @@ impl View for PaneGroup {
     }
 }
 
-fn native_terminal_template(template: PaneTemplateType) -> Option<PaneTemplateType> {
+fn nonempty_terminal_template(template: PaneTemplateType) -> Option<PaneTemplateType> {
     match template {
-        terminal @ PaneTemplateType::PaneTemplate {
-            pane_mode: PaneMode::Terminal,
-            ..
-        } => Some(terminal),
-        PaneTemplateType::PaneTemplate {
-            pane_mode: PaneMode::Agent | PaneMode::Cloud,
-            ..
-        } => None,
+        terminal @ PaneTemplateType::PaneTemplate { .. } => Some(terminal),
         PaneTemplateType::PaneBranchTemplate {
             split_direction,
             panes,
         } => {
             let mut panes: Vec<_> = panes
                 .into_iter()
-                .filter_map(native_terminal_template)
+                .filter_map(nonempty_terminal_template)
                 .collect();
             match panes.len() {
                 0 => None,

@@ -1,10 +1,8 @@
 use std::cmp::Ordering;
-use std::collections::HashSet;
 use std::ops::Range;
 use std::{cmp, vec};
 
 use async_channel::Sender;
-use chrono::{DateTime, Local};
 use fuzzy_match::match_indices;
 use itertools::Itertools;
 use pathfinder_geometry::vector::vec2f;
@@ -13,7 +11,6 @@ use warp_completer::completer::{
     MatchType, PathSeparators, PreparedSuggestion, Suggestion, SuggestionResults, SuggestionType,
 };
 use warp_core::features::FeatureFlag;
-use warp_core::ui::theme::AnsiColorIdentifier;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
 use warpui::elements::{
     Align, AnchorPair, Border, ChildAnchor, ConstrainedBox, Container, CornerRadius,
@@ -30,13 +27,10 @@ use warpui::{
     AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, WeakViewHandle,
 };
 
-use crate::ai::blocklist::{AIQueryHistory, AIQueryHistoryOutputStatus, render_ai_agent_mode_icon};
 use crate::appearance::Appearance;
 use crate::terminal::HistoryEntry;
-use crate::terminal::history::LinkedWorkflowData;
 use crate::terminal::model::session::SessionId;
-use crate::terminal::rich_history::{render_ai_query_rich_history, render_rich_history};
-use crate::ui_components::icons::Icon as UIComponentsIcon;
+use crate::terminal::rich_history::render_rich_history;
 use crate::util::time_format::format_approx_duration_from_now;
 
 /// This enum allows the parent view to indicate which type of details panel is shown.
@@ -47,7 +41,6 @@ pub enum DetailContent {
     RichHistory(Box<HistoryEntry>),
     /// A details panel for a simple string.
     Description(String),
-    AIQueryHistory(Box<AIQueryHistoryEntryDetails>),
 }
 
 impl From<HistoryEntry> for DetailContent {
@@ -76,8 +69,6 @@ pub struct Item {
     icon_type: Option<ItemIconType>,
     /// How precisely this items matches the search term.
     match_type: MatchType,
-    /// True if this Item represents a query sent to an AI model.
-    is_ai_query: bool,
     /// True if this Item represents a history item.
     is_history_item: bool,
 }
@@ -94,7 +85,6 @@ impl Item {
             match_type: MatchType::Prefix {
                 is_case_sensitive: true,
             },
-            is_ai_query: false,
             is_history_item: false,
         }
     }
@@ -111,42 +101,27 @@ impl Item {
     pub fn match_type(&self) -> MatchType {
         self.match_type
     }
-
-    /// Returns LinkedWorkflowData for this `Item`, if the `Item` is a history command that was
-    /// created using a workflow.
-    pub fn linked_workflow_data(&self) -> Option<LinkedWorkflowData> {
-        match self.details.as_ref() {
-            Some(DetailContent::RichHistory(history_entry)) => history_entry.linked_workflow_data(),
-            _ => None,
-        }
-    }
-
-    pub fn is_ai_query(&self) -> bool {
-        self.is_ai_query
-    }
 }
 
 #[derive(Clone, Debug)]
-pub enum ItemIconType {
+enum ItemIconType {
     Option,
     Argument,
     SubCommand,
     File,
     Folder,
     GitBranch,
-    AIQuery,
 }
 
 impl ItemIconType {
-    pub fn icon_path(&self) -> &'static str {
+    fn icon_path(&self) -> &'static str {
         match self {
-            ItemIconType::SubCommand => SUBCOMMAND_ICON_PATH,
-            ItemIconType::Option => OPTION_ICON_PATH,
-            ItemIconType::Argument => ARGUMENT_ICON_PATH,
-            ItemIconType::File => FILE_ICON_PATH,
-            ItemIconType::Folder => FOLDER_ICON_PATH,
-            ItemIconType::GitBranch => GIT_BRANCH_ICON_PATH,
-            ItemIconType::AIQuery => UIComponentsIcon::AgentMode.into(),
+            Self::SubCommand => SUBCOMMAND_ICON_PATH,
+            Self::Option => OPTION_ICON_PATH,
+            Self::Argument => ARGUMENT_ICON_PATH,
+            Self::File => FILE_ICON_PATH,
+            Self::Folder => FOLDER_ICON_PATH,
+            Self::GitBranch => GIT_BRANCH_ICON_PATH,
         }
     }
 
@@ -294,7 +269,6 @@ fn items_from_prepared_suggestions(
             matches: Some(suggestion.matching_indices),
             icon_type: Some(icon_type(&suggestion.suggestion)),
             match_type: suggestion.match_type,
-            is_ai_query: false,
             is_history_item: false,
         })
         .collect::<Vec<_>>()
@@ -432,7 +406,6 @@ impl InputSuggestions {
                                 matches: Some(result.matched_indices),
                                 icon_type: None,
                                 match_type: MatchType::Fuzzy,
-                                is_ai_query: false,
                                 is_history_item: false,
                             },
                         )
@@ -459,7 +432,6 @@ impl InputSuggestions {
                 matches: None,
                 icon_type: None,
                 match_type: MatchType::Other,
-                is_ai_query: false,
                 is_history_item: false,
             })
             .collect();
@@ -489,11 +461,10 @@ impl InputSuggestions {
                         display: None,
                         details: entry.details(),
                         matches: Some((0..trimmed_prefix.len()).collect()),
-                        icon_type: entry.icon_type(),
+                        icon_type: None,
                         match_type: MatchType::Prefix {
                             is_case_sensitive: true,
                         },
-                        is_ai_query: entry.is_ai_query(),
                         is_history_item: true,
                     })
                 } else {
@@ -568,10 +539,6 @@ impl InputSuggestions {
                     .start_ts
                     .map(|ts| format!("Last ran {}", format_approx_duration_from_now(ts))),
                 DetailContent::Description(desc) => Some(desc.clone()),
-                DetailContent::AIQueryHistory(entry) => Some(format!(
-                    "Last ran {}",
-                    format_approx_duration_from_now(entry.start_time)
-                )),
             })
     }
 
@@ -707,11 +674,6 @@ impl InputSuggestions {
             DetailContent::Description(description) => {
                 self.render_descriptions_box(item.text.clone(), description.clone(), appearance)
             }
-            DetailContent::AIQueryHistory(entry) => {
-                ConstrainedBox::new(render_ai_query_rich_history(entry, ctx))
-                    .with_max_width(HISTORY_DETAILS_PANEL_WIDTH)
-                    .finish()
-            }
         };
 
         Some(details)
@@ -749,7 +711,6 @@ impl InputSuggestions {
             .finish();
         }
         let handle = self.handle.clone();
-        let em_width = self.em_width(ctx.font_cache(), appearance);
 
         let list = UniformList::new(
             self.list_state.clone(),
@@ -789,39 +750,23 @@ impl InputSuggestions {
                                 Flex::row().with_cross_axis_alignment(CrossAxisAlignment::End);
 
                             if let Some(icon_type) = item.icon_type.as_ref() {
-                                let icon_container = if let ItemIconType::AIQuery = icon_type {
-                                    Container::new(render_ai_agent_mode_icon(
-                                        app,
-                                        if is_selected {
-                                            theme.background()
-                                        } else {
-                                            AnsiColorIdentifier::Yellow
-                                                .to_ansi_color(&theme.terminal_colors().normal)
-                                                .into()
-                                        },
-                                    ))
-                                    .with_padding_right(6. * (em_width / 6.))
-                                    .with_padding_left(icon_type.left_padding())
-                                    .finish()
-                                } else {
-                                    let icon_width = font_size
-                                        * icon_type.width_font_size_multiplication_factor();
-                                    Container::new(
-                                        ConstrainedBox::new(
-                                            Icon::new(
-                                                icon_type.icon_path(),
-                                                theme.main_text_color(background_color),
-                                            )
-                                            .finish(),
+                                let icon_width =
+                                    font_size * icon_type.width_font_size_multiplication_factor();
+                                let icon_container = Container::new(
+                                    ConstrainedBox::new(
+                                        Icon::new(
+                                            icon_type.icon_path(),
+                                            theme.main_text_color(background_color),
                                         )
-                                        .with_width(icon_width)
-                                        .with_height(icon_width)
                                         .finish(),
                                     )
-                                    .with_padding_left(icon_type.left_padding())
-                                    .with_padding_right(icon_type.right_padding())
-                                    .finish()
-                                };
+                                    .with_width(icon_width)
+                                    .with_height(icon_width)
+                                    .finish(),
+                                )
+                                .with_padding_left(icon_type.left_padding())
+                                .with_padding_right(icon_type.right_padding())
+                                .finish();
 
                                 row.add_child(icon_container);
                             }
@@ -886,8 +831,6 @@ impl InputSuggestions {
                                 let ignore_button_mouse_state =
                                     input_suggestions.ignore_button_handles[index].clone();
 
-                                // This matches the behavior of `render_ai_agent_mode_icon`; the heights of both the AM
-                                // icon and the X button need to be the same to avoid jittering in the history menu.
                                 let line_height = app.font_cache().line_height(
                                     appearance.monospace_font_size(),
                                     appearance.line_height_ratio(),
@@ -1150,124 +1093,46 @@ impl PartialOrd for HistoryOrder {
     }
 }
 
-/// Types of input that can be suggested.
+/// A shell command that can be recalled from history.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum HistoryInputSuggestion<'a> {
-    Command { entry: &'a HistoryEntry },
-    AIQuery { entry: AIQueryHistory },
+pub(crate) struct HistoryInputSuggestion<'a> {
+    pub(crate) entry: &'a HistoryEntry,
 }
 
-impl HistoryInputSuggestion<'_> {
-    /// The timestamp this history entry was created. Useful for sorting.
-    pub fn start_time(&self) -> DateTime<Local> {
-        match self {
-            HistoryInputSuggestion::Command { entry } => {
-                entry.start_ts.unwrap_or(DateTime::default())
-            }
-            HistoryInputSuggestion::AIQuery { entry } => entry.start_time,
-        }
+impl<'a> HistoryInputSuggestion<'a> {
+    pub fn text(&self) -> &'a str {
+        self.entry.command.as_str()
     }
 
-    /// Text to display for the suggestion.
-    pub fn text(&self) -> &str {
-        match self {
-            HistoryInputSuggestion::Command { entry } => entry.command.as_str(),
-            HistoryInputSuggestion::AIQuery { entry } => &entry.query_text,
-        }
-    }
-
-    pub fn normalized_text(&self) -> &str {
+    pub fn normalized_text(&self) -> &'a str {
         self.text().trim()
     }
 
-    /// Which type of detail panel to show for this suggestion, if any.
     fn details(&self) -> Option<DetailContent> {
-        match self {
-            HistoryInputSuggestion::Command { entry } => {
-                entry.has_metadata().then(|| ((*entry).clone()).into())
-            }
-            HistoryInputSuggestion::AIQuery { entry } => Some(DetailContent::AIQueryHistory(
-                Box::new(AIQueryHistoryEntryDetails::from(entry)),
-            )),
-        }
+        self.entry
+            .has_metadata()
+            .then(|| (*self.entry).clone().into())
     }
 
-    /// Which input suggestion icon to use for this suggestion, if any.
-    fn icon_type(&self) -> Option<ItemIconType> {
-        match self {
-            HistoryInputSuggestion::Command { .. } => None,
-            HistoryInputSuggestion::AIQuery { .. } => Some(ItemIconType::AIQuery),
-        }
+    pub fn cmp(&self, other: &Self, current_session_id: Option<SessionId>) -> Ordering {
+        self.history_order(current_session_id)
+            .cmp(&other.history_order(current_session_id))
+            .then_with(|| {
+                self.entry
+                    .start_ts
+                    .unwrap_or_default()
+                    .cmp(&other.entry.start_ts.unwrap_or_default())
+            })
     }
 
-    /// True if this history item is for an AI query.
-    pub(crate) fn is_ai_query(&self) -> bool {
-        match self {
-            HistoryInputSuggestion::Command { .. } => false,
-            HistoryInputSuggestion::AIQuery { .. } => true,
-        }
-    }
-
-    pub fn cmp(
-        &self,
-        other: &Self,
-        current_session_id: Option<SessionId>,
-        all_live_session_ids: &HashSet<SessionId>,
-    ) -> Ordering {
-        let ordering = self
-            .history_order(current_session_id, all_live_session_ids)
-            .cmp(&other.history_order(current_session_id, all_live_session_ids));
-        if ordering == Ordering::Equal {
-            self.start_time().cmp(&other.start_time())
+    pub fn history_order(&self, current_session_id: Option<SessionId>) -> HistoryOrder {
+        if self.entry.is_for_restored_block
+            || current_session_id
+                .is_some_and(|session_id| self.entry.session_id == Some(session_id))
+        {
+            HistoryOrder::CurrentSession
         } else {
-            ordering
-        }
-    }
-
-    pub fn history_order(
-        &self,
-        current_session_id: Option<SessionId>,
-        _all_live_session_ids: &HashSet<SessionId>,
-    ) -> HistoryOrder {
-        match self {
-            HistoryInputSuggestion::Command { entry } => {
-                // Restored blocks are always treated as CurrentSession
-                if entry.is_for_restored_block {
-                    return HistoryOrder::CurrentSession;
-                }
-                // Check if this entry belongs to the current session
-                if let (Some(entry_session_id), Some(current_session_id)) =
-                    (entry.session_id, current_session_id)
-                    && entry_session_id == current_session_id
-                {
-                    return HistoryOrder::CurrentSession;
-                }
-                // Other live session, or past session
-                HistoryOrder::DifferentSession
-            }
-            HistoryInputSuggestion::AIQuery { entry } => entry.history_order,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct AIQueryHistoryEntryDetails {
-    /// The time the input was sent.
-    pub(crate) start_time: DateTime<Local>,
-
-    /// The status of the output streaming from the AI API.
-    pub(crate) output_status: AIQueryHistoryOutputStatus,
-
-    /// The working directory when the AI query was submitted.
-    pub(crate) working_directory: Option<String>,
-}
-
-impl From<&AIQueryHistory> for AIQueryHistoryEntryDetails {
-    fn from(value: &AIQueryHistory) -> Self {
-        Self {
-            start_time: value.start_time,
-            output_status: value.output_status.clone(),
-            working_directory: value.working_directory.clone(),
+            HistoryOrder::DifferentSession
         }
     }
 }

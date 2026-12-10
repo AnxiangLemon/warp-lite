@@ -269,8 +269,8 @@ impl Differ {
         );
         common = cmp::min(common, count_leading(first_tags.split_at(common).0, ' '));
         common = cmp::min(common, count_leading(first_tags.split_at(common).0, ' '));
-        first_tags = first_tags.split_at(common).1.trim_right();
-        second_tags = second_tags.split_at(common).1.trim_right();
+        first_tags = first_tags.split_at(common).1.trim_end();
+        second_tags = second_tags.split_at(common).1.trim_end();
         let mut s = format!("- {}", first_line);
         res.push(s);
         if first_tags != "" {

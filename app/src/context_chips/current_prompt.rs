@@ -12,7 +12,6 @@ use warp_errors::report_error;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
     AppContext, Entity, ModelAsRef, ModelContext, ModelHandle, SingletonEntity, ViewHandle,
-    WeakModelHandle,
 };
 
 use super::context_chip::{
@@ -23,20 +22,14 @@ use super::context_chip::{
 use super::logging::{ChipCommandLogEntry, PromptChipExecutionPhase, PromptChipLogger};
 use super::prompt::Prompt;
 use super::{ChipResult, ChipValue, ContextChipKind, chips_to_string};
-use crate::code_review::git_repo_model::{GitRepoStatusEvent, GitRepoStatusModel};
-use crate::code_review::github_repo_model::{GitHubRepoEvent, GitHubRepoModel};
-use crate::context_chips::display_chip::GitLineChanges;
 use crate::editor::EditorView;
-use crate::features::FeatureFlag;
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::settings::{InputSettings, WarpPromptSeparator};
 use crate::terminal::event::{BlockType, UserBlockCompleted};
 use crate::terminal::model::block::{Block, BlockMetadata};
 use crate::terminal::model::session::{ExecuteCommandOptions, Session, Sessions, SessionsEvent};
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::terminal::session_settings::{
-    SessionSettings, SessionSettingsChangedEvent, ToolbarChipSelection,
-};
+use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
 use crate::terminal::view::{ContextMenuAction, PromptPart, PromptPosition, TerminalAction};
 
 #[cfg(test)]
@@ -65,7 +58,6 @@ enum ChipUpdateStatus {
 #[derive(Clone, Debug, Default)]
 pub struct ChipState {
     last_computed_value: Option<ChipValue>,
-    last_on_click_values: Option<Vec<String>>,
     last_fingerprint: Option<ChipFingerprint>,
     /// The fingerprint from the last fetch that failed. When the current fingerprint matches,
     /// chips with `suppress_on_failure` skip re-execution.
@@ -76,8 +68,6 @@ pub struct ChipState {
     refresh_handle: Option<SpawnedFutureHandle>,
     /// Future handle for asynchronous generators.
     generator_handle: Option<SpawnedFutureHandle>,
-    /// Future handle for asynchronous on-click generators.
-    on_click_generator_handle: Option<SpawnedFutureHandle>,
     /// Whether the chip should render or not.
     should_render: bool,
     /// Monotonic counter incremented when a user command matching this chip's
@@ -94,10 +84,6 @@ impl Drop for ChipState {
         if let Some(generator_handle) = self.generator_handle.take() {
             generator_handle.abort();
         }
-
-        if let Some(generator_handle) = self.on_click_generator_handle.take() {
-            generator_handle.abort();
-        }
     }
 }
 
@@ -105,14 +91,12 @@ impl ChipState {
     fn new(kind: &ContextChipKind) -> Self {
         Self {
             last_computed_value: None,
-            last_on_click_values: None,
             last_fingerprint: None,
             last_failure_fingerprint: None,
             availability: ChipAvailability::Enabled,
             update_status: ChipUpdateStatus::Idle,
             refresh_handle: None,
             generator_handle: None,
-            on_click_generator_handle: None,
             should_render: kind.should_render("", &Default::default()),
             invalidating_command_count: 0,
         }
@@ -125,14 +109,10 @@ impl ChipState {
         if let Some(generator_handle) = self.generator_handle.take() {
             generator_handle.abort();
         }
-        if let Some(generator_handle) = self.on_click_generator_handle.take() {
-            generator_handle.abort();
-        }
     }
 
     fn clear_cache(&mut self) {
         self.last_computed_value = None;
-        self.last_on_click_values = None;
         self.last_fingerprint = None;
         self.last_failure_fingerprint = None;
         self.availability = ChipAvailability::Enabled;
@@ -156,14 +136,6 @@ pub struct CurrentPrompt {
     sessions: ModelHandle<Sessions>,
     prompt_chip_logger: PromptChipLogger,
     update_tx: async_channel::Sender<()>,
-
-    /// When set, branch, branch status, and diff stats are populated from
-    /// `GitRepoStatusModel` filesystem events.
-    git_repo_status: Option<WeakModelHandle<GitRepoStatusModel>>,
-
-    /// When set, the `GithubPullRequest` chip value is populated from
-    /// `GitHubRepoModel` for the current repository.
-    github_repo_model: Option<WeakModelHandle<GitHubRepoModel>>,
 }
 
 /// Context about the current terminal session, needed to update the prompt.
@@ -233,8 +205,6 @@ impl CurrentPrompt {
             update_tx,
             same_line_prompt_enabled: prompt.as_ref(ctx).same_line_prompt_enabled(),
             separator: prompt.as_ref(ctx).separator(),
-            git_repo_status: None,
-            github_repo_model: None,
         }
     }
 
@@ -249,11 +219,9 @@ impl CurrentPrompt {
         let weak_editor_handle = editor.downgrade();
         ctx.subscribe_to_view(&editor, move |me, _, _, ctx| {
             // CurrentPrompt exists and this fn is called even if we're not using warp prompt.
-            // We don't need to do anything if we're honoring PS1 unless universal developer input
-            // or AgentView is enabled (agent view needs chips regardless of PS1 setting).
+            // Universal developer input can still render chips when PS1 is enabled.
             if *SessionSettings::as_ref(ctx).honor_ps1
                 && !InputSettings::as_ref(ctx).is_universal_developer_input_enabled(ctx)
-                && !FeatureFlag::AgentView.is_enabled()
             {
                 return;
             }
@@ -293,21 +261,6 @@ impl CurrentPrompt {
             .collect()
     }
 
-    pub fn on_click_snapshot(&self) -> HashMap<ContextChipKind, Vec<String>> {
-        self.states
-            .iter()
-            .filter_map(|(kind, state)| {
-                if matches!(state.availability, ChipAvailability::Hidden) {
-                    return None;
-                }
-                state
-                    .last_on_click_values
-                    .clone()
-                    .map(|values| (kind.clone(), values))
-            })
-            .collect()
-    }
-
     /// Whether same line prompt is enabled for the Warp prompt.
     pub fn same_line_prompt_enabled(&self) -> bool {
         self.same_line_prompt_enabled
@@ -325,20 +278,6 @@ impl CurrentPrompt {
         {
             state.last_computed_value = value;
             state.update_status = ChipUpdateStatus::Ready;
-            let _ = self.update_tx.try_send(());
-        }
-    }
-
-    fn update_on_click_value(&mut self, chip_kind: &ContextChipKind, value: Option<Vec<String>>) {
-        log::debug!("Updating prompt on_click value of {chip_kind:?} to {value:?}");
-        let filter_values = match chip_kind {
-            ContextChipKind::ShellGitBranch | ContextChipKind::GitBranchStatus => {
-                self.filter_git_branch_on_click_values(value)
-            }
-            _ => value,
-        };
-        if let Some(state) = self.states.get_mut(chip_kind) {
-            state.last_on_click_values = filter_values;
             let _ = self.update_tx.try_send(());
         }
     }
@@ -420,9 +359,6 @@ impl CurrentPrompt {
                         .active_block_metadata
                         .current_working_directory()
                         .hash(&mut hasher);
-                }
-                ChipFingerprintInput::GitBranch => {
-                    context.current_environment.git_branch().hash(&mut hasher);
                 }
                 ChipFingerprintInput::PythonVirtualenv => {
                     context
@@ -607,13 +543,6 @@ impl CurrentPrompt {
         }
     }
 
-    fn filter_git_branch_on_click_values(
-        &self,
-        values_opt: Option<Vec<String>>,
-    ) -> Option<Vec<String>> {
-        super::git_branch_on_click::filter_git_branch_on_click_values(values_opt)
-    }
-
     /// Perform a single update of the given chip.
     ///
     /// If the chip's generator runs asynchronously, this will update its generator future handle.
@@ -621,7 +550,6 @@ impl CurrentPrompt {
         &mut self,
         chip_kind: &ContextChipKind,
         generator: &PromptGenerator,
-        on_click_generator: Option<PromptGenerator>,
         allow_fingerprint_skip: bool,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -656,16 +584,12 @@ impl CurrentPrompt {
             .unwrap_or((ChipAvailability::Enabled, None));
         self.set_chip_availability(chip_kind, availability.clone());
         if !availability.is_enabled() {
-            if let Some(state) = self.states.get_mut(chip_kind) {
-                if let Some(handle) = state.generator_handle.take() {
-                    handle.abort();
-                }
-                if let Some(handle) = state.on_click_generator_handle.take() {
-                    handle.abort();
-                }
+            if let Some(state) = self.states.get_mut(chip_kind)
+                && let Some(handle) = state.generator_handle.take()
+            {
+                handle.abort();
             }
             self.update_chip_value(chip_kind, None);
-            self.update_on_click_value(chip_kind, None);
             self.set_chip_update_status(chip_kind, ChipUpdateStatus::Disabled);
             return;
         }
@@ -683,7 +607,6 @@ impl CurrentPrompt {
             && state.last_failure_fingerprint.as_ref() == Some(current_fp)
         {
             self.update_chip_value(chip_kind, None);
-            self.update_on_click_value(chip_kind, None);
             self.set_chip_update_status(chip_kind, ChipUpdateStatus::Cached);
             return;
         }
@@ -692,7 +615,6 @@ impl CurrentPrompt {
                 let Some(exec_ctx) = self.prepare_shell_command_context(cmd, ctx) else {
                     log::warn!("Generator for {chip_kind:?}: could not prepare execution context");
                     self.update_chip_value(chip_kind, None);
-                    self.update_on_click_value(chip_kind, None);
                     self.set_chip_update_status(chip_kind, ChipUpdateStatus::Error);
                     return;
                 };
@@ -710,7 +632,6 @@ impl CurrentPrompt {
 
                 let timeout = chip.runtime_policy().shell_command_timeout();
                 let suppress_on_failure = chip.runtime_policy().suppress_on_failure();
-                let allow_empty_value = chip.allow_empty_value();
                 let chip_title = chip.title().to_owned();
                 let current_fingerprint = fingerprint;
                 let logger = self.prompt_chip_logger.clone();
@@ -737,17 +658,6 @@ impl CurrentPrompt {
                             output: value.as_ref(),
                             timed_out,
                         });
-                        // GitDiffStats has two value sources that can race when entering a repo:
-                        // this shell fallback (`git diff --shortstat HEAD`, tracked changes only)
-                        // and a repo-status watcher that also counts untracked files. If the
-                        // watcher attached while this fallback was in flight, drop the fallback's
-                        // result
-                        if matches!(chip_kind, ContextChipKind::GitDiffStats)
-                            && me.is_updated_externally(&chip_kind)
-                        {
-                            return;
-                        }
-
                         if timed_out {
                             if suppress_on_failure
                                 && let Some(state) = me.states.get_mut(&chip_kind)
@@ -765,11 +675,7 @@ impl CurrentPrompt {
                             {
                                 let output = command_output.to_string().ok().and_then(|mut s| {
                                     s.truncate(s.trim_end().len());
-                                    if allow_empty_value || !s.is_empty() {
-                                        Some(s)
-                                    } else {
-                                        None
-                                    }
+                                    if !s.is_empty() { Some(s) } else { None }
                                 });
                                 (output, ChipUpdateStatus::Ready, false)
                             }
@@ -801,121 +707,11 @@ impl CurrentPrompt {
                 self.set_chip_update_status(chip_kind, ChipUpdateStatus::Ready);
             }
         }
-
-        if let Some(on_click_gen) = on_click_generator {
-            self.refresh_on_click_values(chip_kind, on_click_gen, ctx);
-        }
-    }
-
-    /// Re-run the branch-list (on-click) generator for a git branch chip so
-    /// its branch-switcher dropdown stays in sync with the repository.
-    fn refresh_git_branch_dropdown(
-        &mut self,
-        chip_kind: ContextChipKind,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let Some(chip) = chip_kind.to_chip()
-            && let Some(on_click_gen) = chip.on_click_generator().cloned()
-        {
-            self.refresh_on_click_values(&chip_kind, on_click_gen, ctx);
-        }
-    }
-
-    /// Run only the on-click generator for the given chip, updating the
-    /// `last_on_click_values` in state when the command completes.
-    fn refresh_on_click_values(
-        &mut self,
-        chip_kind: &ContextChipKind,
-        on_click_generator: PromptGenerator,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let PromptGenerator::ShellCommand(on_click_cmd) = on_click_generator else {
-            return;
-        };
-
-        if !self
-            .states
-            .get(chip_kind)
-            .is_some_and(|state| state.availability.is_enabled())
-        {
-            return;
-        }
-
-        let chip_kind = chip_kind.clone();
-        let Some(exec_ctx) = self.prepare_shell_command_context(&on_click_cmd, ctx) else {
-            return;
-        };
-
-        let Some(chip) = chip_kind.to_chip() else {
-            return;
-        };
-
-        let Some(state) = self.states.get_mut(&chip_kind) else {
-            log::warn!("Tried to run on-click generator for {chip_kind:?}, but state was missing");
-            return;
-        };
-
-        if let Some(handle) = state.on_click_generator_handle.take() {
-            handle.abort();
-        }
-
-        let timeout = chip.runtime_policy().shell_command_timeout();
-        let chip_title = chip.title().to_owned();
-        let logger = self.prompt_chip_logger.clone();
-        let handle = ctx.spawn(
-            async move {
-                let (value, timed_out) = Self::execute_session_command_with_timeout(
-                    exec_ctx.session.clone(),
-                    exec_ctx.command.clone(),
-                    exec_ctx.current_dir_path.clone(),
-                    exec_ctx.environment_variables.clone(),
-                    timeout,
-                )
-                .await;
-                (value, timed_out, chip_kind, exec_ctx, chip_title)
-            },
-            move |me, (on_click_value, timed_out, chip_kind, exec_ctx, chip_title), _ctx| {
-                logger.log_shell_command(&ChipCommandLogEntry {
-                    chip_kind: &chip_kind,
-                    chip_title: &chip_title,
-                    phase: PromptChipExecutionPhase::OnClick,
-                    shell_type: exec_ctx.shell_type,
-                    working_directory: exec_ctx.current_dir_path.as_deref(),
-                    command: &exec_ctx.command,
-                    output: on_click_value.as_ref(),
-                    timed_out,
-                });
-
-                if timed_out {
-                    me.update_on_click_value(&chip_kind, None);
-                    return;
-                }
-
-                let on_click_output = match on_click_value {
-                    Some(command_output) if command_output.status == CommandExitStatus::Success => {
-                        match command_output.to_string() {
-                            Ok(string) => string
-                                .split('\n')
-                                .map(|s| s.trim().to_string())
-                                .collect_vec(),
-                            Err(_) => Vec::new(),
-                        }
-                    }
-                    _ => Vec::new(),
-                };
-
-                me.update_on_click_value(&chip_kind, Some(on_click_output));
-            },
-        );
-
-        state.on_click_generator_handle = Some(handle);
     }
 
     fn fetch_chip_value_at_interval(
         &mut self,
         chip_kind: &ContextChipKind,
-        initial_value_generator: Option<PromptGenerator>,
-        on_click_generator: Option<PromptGenerator>,
         allow_fingerprint_skip: bool,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -931,15 +727,7 @@ impl CurrentPrompt {
             return;
         };
         if let RefreshConfig::Periodically { interval } = chip.refresh_config() {
-            let initial_value_generator =
-                initial_value_generator.as_ref().unwrap_or(chip.generator());
-            self.fetch_chip_value_once(
-                chip_kind,
-                initial_value_generator,
-                on_click_generator.clone(),
-                allow_fingerprint_skip,
-                ctx,
-            );
+            self.fetch_chip_value_once(chip_kind, chip.generator(), allow_fingerprint_skip, ctx);
             let interval = *interval;
             let chip_kind_clone = chip_kind.clone();
             let future = ctx.spawn(
@@ -948,7 +736,7 @@ impl CurrentPrompt {
                     chip_kind_clone
                 },
                 |me, chip_kind, ctx| {
-                    me.fetch_chip_value_at_interval(&chip_kind, None, None, true, ctx);
+                    me.fetch_chip_value_at_interval(&chip_kind, true, ctx);
                 },
             );
 
@@ -975,73 +763,17 @@ impl CurrentPrompt {
                 let state = ChipState::new(chip_kind);
                 self.states.insert(chip_kind.clone(), state);
             }
-            if self.is_updated_externally(chip_kind) {
-                // For chips updated externally (e.g. by the per-repo git status
-                // filesystem watcher), avoid running the shell-based fallback
-                // generator. Doing so can briefly overwrite the structured
-                // watcher value with one that uses different semantics (for
-                // example, the `GitDiffStats` shell fallback runs `git diff
-                // --shortstat HEAD`, which excludes untracked files, whereas
-                // the watcher counts untracked files as changes), causing the
-                // chip to flicker between the tracked-only count and the
-                // all-files count when untracked files are present.
-                //
-                // If a chip provides an `initial_value_generator` that sources
-                // from the prompt context (rather than running a shell
-                // command), use it for a fast initial value until the watcher
-                // emits a metadata-changed event.
-                if let Some(initial_gen) = chip_kind.initial_value_generator() {
-                    self.fetch_chip_value_once(
-                        chip_kind,
-                        &initial_gen,
-                        chip.on_click_generator().cloned(),
-                        true,
-                        ctx,
-                    );
-                } else {
-                    // Externally-updated chips without an `initial_value_generator`
-                    // are left blank after a state rebuild (`states.clear()` in
-                    // `handle_prompt_changed`, or `clear_cache()` on a session
-                    // change) until their backing model emits a change event.
-                    // `GithubPullRequest` only emits when cached PR info actually
-                    // changes, so after a rebuild there may be no event to restore
-                    // the already-cached value until the next periodic refresh.
-                    if matches!(chip_kind, ContextChipKind::GithubPullRequest) {
-                        self.sync_pr_chip_from_model(ctx);
-                    }
-                }
-                return;
-            }
-
             match chip.refresh_config() {
                 RefreshConfig::OnDemandOnly => {
-                    self.fetch_chip_value_once(
-                        chip_kind,
-                        chip.generator(),
-                        chip.on_click_generator().cloned(),
-                        true,
-                        ctx,
-                    );
+                    self.fetch_chip_value_once(chip_kind, chip.generator(), true, ctx);
                 }
                 RefreshConfig::Periodically { .. } => {
-                    self.fetch_chip_value_at_interval(
-                        chip_kind,
-                        chip_kind.initial_value_generator(),
-                        chip.on_click_generator().cloned(),
-                        true,
-                        ctx,
-                    );
+                    self.fetch_chip_value_at_interval(chip_kind, true, ctx);
                 }
                 RefreshConfig::OnFileChanges { filepath } => {
                     log::debug!("Unimplemented: would've watched changes to filepath: {filepath}");
                     // fall back to OnDemandOnly behavior instead
-                    self.fetch_chip_value_once(
-                        chip_kind,
-                        chip.generator(),
-                        chip.on_click_generator().cloned(),
-                        true,
-                        ctx,
-                    );
+                    self.fetch_chip_value_once(chip_kind, chip.generator(), true, ctx);
                 }
             };
         });
@@ -1058,38 +790,6 @@ impl CurrentPrompt {
             .collect()
     }
 
-    /// Chips whose values we should actively maintain in state.
-    ///
-    /// When Agent View is enabled, the footer chips should not depend on prompt chip
-    /// customization/ordering/visibility, so we keep their backing values up to date even if they
-    /// are not present in the prompt configuration.
-    fn chips_to_run(&self, ctx: &AppContext) -> Vec<ContextChipKind> {
-        let mut chips = self.configured_chips(ctx);
-
-        if FeatureFlag::AgentView.is_enabled() {
-            let footer_chips = SessionSettings::as_ref(ctx)
-                .agent_footer_chip_selection
-                .all_chips();
-            for chip_kind in footer_chips {
-                if !chips.contains(&chip_kind) {
-                    chips.push(chip_kind);
-                }
-            }
-
-            // Also include chips configured for the CLI agent footer.
-            let cli_footer_chips = SessionSettings::as_ref(ctx)
-                .cli_agent_footer_chip_selection
-                .all_chips();
-            for chip_kind in cli_footer_chips {
-                if !chips.contains(&chip_kind) {
-                    chips.push(chip_kind);
-                }
-            }
-        }
-
-        chips
-    }
-
     /// Resets states (including terminating any in progress spawned operations), and updates the
     /// existing states map with new information.
     /// This is called when the context gets updated (ie. a new block metadata is received).
@@ -1098,7 +798,7 @@ impl CurrentPrompt {
         self.clear_chips();
 
         // 2. Running chips with new context
-        self.run_chips(self.chips_to_run(ctx), ctx);
+        self.run_chips(self.configured_chips(ctx), ctx);
     }
 
     /// Resets states (including terminating any in progress spawned operations), and updates the
@@ -1109,7 +809,7 @@ impl CurrentPrompt {
         self.clear_chips_and_cache();
 
         // 2. Running chips with new context
-        self.run_chips(self.chips_to_run(ctx), ctx);
+        self.run_chips(self.configured_chips(ctx), ctx);
     }
 
     /// Handles prompt updates (ie. configuration changes).
@@ -1159,21 +859,6 @@ impl CurrentPrompt {
                 session_settings.saved_prompt.same_line_prompt_enabled();
             self.separator = session_settings.saved_prompt.separator();
         }
-
-        if let SessionSettingsChangedEvent::AgentToolbarChipSelectionSetting { .. } = event {
-            // Recompute which chips to run when the agent footer config changes.
-            self.update_states_with_new_context(ctx);
-        }
-        if let SessionSettingsChangedEvent::GithubPrChipDefaultValidation { .. } = event {
-            // Re-resolve the default prompt's chip list (which gates the
-            // PR chip on `is_suppressed()`) and re-run chips with the new
-            // suppression state.
-            self.update_states_with_new_context(ctx);
-        }
-
-        if let SessionSettingsChangedEvent::CLIAgentToolbarChipSelectionSetting { .. } = event {
-            self.update_states_with_new_context(ctx);
-        }
     }
 
     fn clear_chips(&mut self) {
@@ -1203,13 +888,7 @@ impl CurrentPrompt {
         let chip_futures = self
             .states
             .values()
-            .flat_map(|state| {
-                [
-                    state.generator_handle.as_ref(),
-                    state.on_click_generator_handle.as_ref(),
-                ]
-            })
-            .flatten()
+            .filter_map(|state| state.generator_handle.as_ref())
             .map(|handle| ctx.await_spawned_future(handle.future_id()))
             .collect_vec();
 
@@ -1226,13 +905,7 @@ impl CurrentPrompt {
     pub fn are_any_generators_running(&self) -> bool {
         self.states
             .values()
-            .flat_map(|state| {
-                [
-                    state.generator_handle.as_ref(),
-                    state.on_click_generator_handle.as_ref(),
-                ]
-            })
-            .flatten()
+            .filter_map(|state| state.generator_handle.as_ref())
             .any(|handle| !handle.abort_handle().is_aborted())
     }
 
@@ -1323,7 +996,7 @@ impl CurrentPrompt {
                     .states
                     .get(&chip_kind)
                     .is_some_and(|state| state.last_computed_value.is_some());
-                if has_value && chip_kind.is_copyable() {
+                if has_value {
                     if let Some(chip) = chip_kind.to_chip() {
                         Some(
                             MenuItemFields::new(crate::lite_i18n::copy_label(chip.title()))
@@ -1363,7 +1036,6 @@ impl CurrentPrompt {
         Some(ChipResult {
             kind: chip_kind.clone(),
             value: state.last_computed_value.clone(),
-            on_click_values: state.last_on_click_values.clone().unwrap_or_default(),
         })
     }
 
@@ -1375,206 +1047,19 @@ impl CurrentPrompt {
                 .into_iter()
                 .filter_map(|chip_kind| {
                     let value = &self.states.get(&chip_kind)?.last_computed_value;
-                    let on_click_value = self.states.get(&chip_kind)?.last_on_click_values.clone();
                     let chip_result = ChipResult {
                         kind: chip_kind,
                         value: value.clone(),
-                        on_click_values: on_click_value.unwrap_or_default(),
                     };
                     Some(chip_result)
                 }),
         )
     }
 
-    /// Set the per-repo git status model handle. When `Some`, subscribes to
-    /// metadata events so git-backed prompt chips are updated from the
-    /// per-repo status model. PR info is handled separately by
-    /// [`Self::set_github_repo_model`].
-    pub fn set_git_repo_status(
-        &mut self,
-        handle: Option<WeakModelHandle<GitRepoStatusModel>>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        // Unsubscribe from the previous model, if any.
-        if let Some(old_weak) = self.git_repo_status.take()
-            && let Some(old_strong) = old_weak.upgrade(ctx)
-        {
-            ctx.unsubscribe_from_model(&old_strong);
-        }
-
-        // Repo detached, clear git chips that require repository metadata.
-        if handle.is_none() {
-            for chip_kind in [
-                ContextChipKind::GitDiffStats,
-                ContextChipKind::GitBranchStatus,
-            ] {
-                if let Some(state) = self.states.get_mut(&chip_kind) {
-                    state.clear_abort_handlers();
-                    state.clear_cache();
-                }
-            }
-            let _ = self.update_tx.try_send(());
-            return;
-        }
-
-        if let Some(weak) = handle
-            && let Some(strong) = weak.upgrade(ctx)
-        {
-            self.git_repo_status = Some(weak);
-            ctx.subscribe_to_model(&strong, |me, _, event, ctx| match event {
-                GitRepoStatusEvent::MetadataChanged => {
-                    me.apply_git_repo_metadata(ctx);
-                }
-            });
-
-            // Eagerly populate chips if metadata is already available (the
-            // initial `refresh_metadata` in `GitRepoStatusModel::new` may
-            // have completed before we subscribed). If it hasn't finished
-            // yet, the subscription above will catch the `MetadataChanged`
-            // event when it does.
-            if strong.as_ref(ctx).metadata(ctx).is_some() {
-                self.apply_git_repo_metadata(ctx);
-            }
-        }
-    }
-
-    /// Set the per-repo GitHub-info model handle. When `Some`, subscribes to
-    /// its events so the `GithubPullRequest` chip value is updated.
-    pub fn set_github_repo_model(
-        &mut self,
-        handle: Option<WeakModelHandle<GitHubRepoModel>>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        // Unsubscribe from the previous model, if any.
-        if let Some(old_weak) = self.github_repo_model.take()
-            && let Some(old_strong) = old_weak.upgrade(ctx)
-        {
-            ctx.unsubscribe_from_model(&old_strong);
-        }
-
-        if handle.is_none() {
-            // GitHub-info handle detached: clear any stale PR chip state.
-            if let Some(state) = self.states.get_mut(&ContextChipKind::GithubPullRequest) {
-                state.clear_abort_handlers();
-                state.clear_cache();
-            }
-            let _ = self.update_tx.try_send(());
-            return;
-        }
-
-        if let Some(weak) = handle
-            && let Some(strong) = weak.upgrade(ctx)
-        {
-            self.github_repo_model = Some(weak);
-            // Only PR info drives the chip value; repository name/owner
-            // changes don't affect it.
-            ctx.subscribe_to_model(&strong, |me, _, event, ctx| match event {
-                GitHubRepoEvent::PrInfoChanged => {
-                    me.sync_pr_chip_from_model(ctx);
-                }
-                GitHubRepoEvent::RepositoryInfoChanged => {}
-            });
-
-            // Eagerly populate the PR chip if PR info has already landed.
-            self.sync_pr_chip_from_model(ctx);
-        }
-    }
-
-    /// Read the current `GitRepoStatusModel` metadata and push it into the
-    /// git-backed chip states.
-    fn apply_git_repo_metadata(&mut self, ctx: &mut ModelContext<Self>) {
-        let metadata = self
-            .git_repo_status
-            .as_ref()
-            .and_then(|w| w.upgrade(ctx))
-            .and_then(|h| h.as_ref(ctx).metadata(ctx).cloned());
-
-        let Some(metadata) = metadata else {
-            return;
-        };
-
-        // Update ShellGitBranch.
-        let new_branch = ChipValue::Text(metadata.current_branch_name.clone());
-        let current_branch = self
-            .latest_chip_value(&ContextChipKind::ShellGitBranch)
-            .cloned();
-        if current_branch.as_ref() != Some(&new_branch) {
-            self.update_chip_value(&ContextChipKind::ShellGitBranch, Some(new_branch));
-            // Refresh the branch dropdown so it stays in sync.
-            self.refresh_git_branch_dropdown(ContextChipKind::ShellGitBranch, ctx);
-        }
-
-        let new_branch_status = ChipValue::GitBranchStatus(metadata.branch_tracking_status.clone());
-        let current_branch_status = self
-            .latest_chip_value(&ContextChipKind::GitBranchStatus)
-            .cloned();
-        if current_branch_status.as_ref() != Some(&new_branch_status) {
-            // Only a branch change affects the dropdown's branch list;
-            // ahead/behind count updates don't warrant re-running it.
-            let branch_changed = !matches!(
-                current_branch_status.as_ref(),
-                Some(ChipValue::GitBranchStatus(current))
-                    if current.branch == metadata.branch_tracking_status.branch
-            );
-            self.update_chip_value(&ContextChipKind::GitBranchStatus, Some(new_branch_status));
-            if branch_changed {
-                self.refresh_git_branch_dropdown(ContextChipKind::GitBranchStatus, ctx);
-            }
-        }
-
-        // Update GitDiffStats with structured data directly.
-        let new_diff_stats = ChipValue::GitDiffStats(GitLineChanges::from_diff_stats(
-            &metadata.stats_against_head,
-        ));
-        let current_diff_stats = self
-            .latest_chip_value(&ContextChipKind::GitDiffStats)
-            .cloned();
-        if current_diff_stats.as_ref() != Some(&new_diff_stats) {
-            self.update_chip_value(&ContextChipKind::GitDiffStats, Some(new_diff_stats));
-        }
-    }
-
-    /// Reads PR info from the per-repo `GitHubRepoModel` and updates the
-    /// `GithubPullRequest` chip value if it differs from the current one.
-    fn sync_pr_chip_from_model(&mut self, ctx: &AppContext) {
-        let new_pr_value = self
-            .github_repo_model
-            .as_ref()
-            .and_then(|w| w.upgrade(ctx))
-            .and_then(|h| {
-                h.as_ref(ctx)
-                    .pr_info(ctx)
-                    .map(|info| ChipValue::Text(info.url.clone()))
-            });
-        let current_pr = self
-            .latest_chip_value(&ContextChipKind::GithubPullRequest)
-            .cloned();
-        if current_pr != new_pr_value {
-            self.update_chip_value(&ContextChipKind::GithubPullRequest, new_pr_value);
-        }
-    }
-
-    /// Returns `true` when the given chip's value is updated externally
-    /// (e.g. by a filesystem watcher) and the periodic timer should be skipped.
-    fn is_updated_externally(&self, chip_kind: &ContextChipKind) -> bool {
-        match chip_kind {
-            ContextChipKind::ShellGitBranch
-            | ContextChipKind::GitBranchStatus
-            | ContextChipKind::GitDiffStats => self.git_repo_status.is_some(),
-            ContextChipKind::GithubPullRequest => self.github_repo_model.is_some(),
-            _ => false,
-        }
-    }
-
     /// Whether or not context chips are active. If this is false, we can skip running them.
     fn active(&self, ctx: &AppContext) -> bool {
-        // Context chips are active when:
-        // 1. PS1 is not honored (normal case), OR
-        // 2. Universal developer input is enabled (overrides PS1 behavior), OR
-        // 3. AgentView feature is enabled (agent view needs chips regardless of PS1)
         !*SessionSettings::as_ref(ctx).honor_ps1
             || InputSettings::as_ref(ctx).is_universal_developer_input_enabled(ctx)
-            || FeatureFlag::AgentView.is_enabled()
     }
 }
 

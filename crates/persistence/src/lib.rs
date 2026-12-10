@@ -1,6 +1,12 @@
+use diesel::Connection;
+use diesel::connection::SimpleConnection;
+use diesel::result::QueryResult;
+use diesel::sqlite::SqliteConnection;
+
 pub mod model;
 pub mod schema;
 
-#[cfg(feature = "local_fs")]
-pub const MIGRATIONS: diesel_migrations::EmbeddedMigrations =
-    diesel_migrations::embed_migrations!("migrations");
+/// Creates the terminal database schema atomically.
+pub fn initialize_schema(conn: &mut SqliteConnection) -> QueryResult<()> {
+    conn.transaction(|conn| conn.batch_execute(include_str!("../schema.sql")))
+}

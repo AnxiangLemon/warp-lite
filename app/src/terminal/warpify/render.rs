@@ -1,25 +1,20 @@
-use pathfinder_color::ColorU;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
-use warp_core::ui::theme::{Fill, WarpTheme};
+use warp_core::ui::theme::{AnsiColorIdentifier, Fill, WarpTheme};
 use warpui::elements::{
     Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex, FormattedTextElement,
     Icon, ParentElement, Radius, Rect, Shrinkable, Stack, Text,
 };
 use warpui::fonts::{FamilyId, Properties, Weight};
-use warpui::ui_components::components::UiComponent as _;
 use warpui::{Element, PaintContext};
 
 use super::SubshellSource;
-use crate::ai::blocklist::inline_action::inline_action_icons;
 use crate::ui_components::blended_colors;
 
 const SUBSHELL_FLAG_HORIZONTAL_PADDING: f32 = 8.;
 const SUBSHELL_FLAG_VERTICAL_PADDING: f32 = 1.;
 
-// TODO(liam): remove this once figuring out how to get theme color in layout()
-const WARP_DRIVE_ENV_VAR_COLLECTION_ICON_COLOR: u32 = 0xC464FFFF;
 const ICON_MARGIN: f32 = 4.;
 const TERMINAL_ICON: &str = "bundled/svg/terminal.svg";
 pub const HORIZONTAL_TEXT_MARGIN: f32 = 20.;
@@ -62,7 +57,10 @@ pub fn build_header_row(
 }
 
 fn green_check_icon(appearance: &Appearance, size: f32) -> Box<dyn Element> {
-    ConstrainedBox::new(inline_action_icons::green_check_icon(appearance).finish())
+    let color =
+        AnsiColorIdentifier::Green.to_ansi_color(&appearance.theme().terminal_colors().normal);
+    let icon = Icon::new(crate::ui_components::icons::Icon::Check.into(), color);
+    ConstrainedBox::new(icon.finish())
         .with_max_height(size)
         .with_max_width(size)
         .finish()
@@ -105,10 +103,6 @@ pub fn build_command_row(
 
 fn get_subshell_flag_info(subshell_source: &SubshellSource, theme: &WarpTheme) -> (String, Fill) {
     match subshell_source {
-        SubshellSource::EnvVarCollection(environment_name) => (
-            environment_name.to_string(),
-            Fill::Solid(ColorU::from_u32(WARP_DRIVE_ENV_VAR_COLLECTION_ICON_COLOR)),
-        ),
         SubshellSource::Command(command) => (command.to_string(), theme.subshell_background()),
     }
 }

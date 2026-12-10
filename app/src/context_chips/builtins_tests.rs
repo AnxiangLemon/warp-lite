@@ -20,7 +20,7 @@ fn test_working_directory() {
             current_environment: &Default::default(),
         })
         .as_ref()
-        .and_then(|v| v.as_text()),
+        .map(|v| v.as_text()),
         Some("~/projects")
     );
 
@@ -33,7 +33,7 @@ fn test_working_directory() {
             current_environment: &Default::default(),
         })
         .as_ref()
-        .and_then(|v| v.as_text()),
+        .map(|v| v.as_text()),
         Some("/etc")
     );
 }
@@ -63,27 +63,19 @@ fn test_remote_sessions() {
 
     // The Username and Hostname chips are always present.
     assert_eq!(
-        super::username(&local_ctx)
-            .as_ref()
-            .and_then(|v| v.as_text()),
+        super::username(&local_ctx).as_ref().map(|v| v.as_text()),
         Some("local:user")
     );
     assert_eq!(
-        super::username(&remote_ctx)
-            .as_ref()
-            .and_then(|v| v.as_text()),
+        super::username(&remote_ctx).as_ref().map(|v| v.as_text()),
         Some("remote-user")
     );
     assert_eq!(
-        super::hostname(&local_ctx)
-            .as_ref()
-            .and_then(|v| v.as_text()),
+        super::hostname(&local_ctx).as_ref().map(|v| v.as_text()),
         Some("local:host")
     );
     assert_eq!(
-        super::hostname(&remote_ctx)
-            .as_ref()
-            .and_then(|v| v.as_text()),
+        super::hostname(&remote_ctx).as_ref().map(|v| v.as_text()),
         Some("remote-host")
     );
 
@@ -92,7 +84,7 @@ fn test_remote_sessions() {
     assert_eq!(
         super::ssh_session(&remote_ctx)
             .as_ref()
-            .and_then(|v| v.as_text()),
+            .map(|v| v.as_text()),
         Some("remote-user@remote-host")
     );
 }
@@ -129,7 +121,7 @@ fn test_node_version() {
     assert_eq!(
         super::node_version(&ctx_with_node)
             .as_ref()
-            .and_then(|v| v.as_text()),
+            .map(|v| v.as_text()),
         Some("v18.0.0")
     );
 }

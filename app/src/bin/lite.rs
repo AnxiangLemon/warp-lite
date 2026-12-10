@@ -2,10 +2,8 @@
 
 use anyhow::Result;
 use warp_core::AppId;
-use warp_core::channel::{Channel, ChannelConfig, ChannelState, OzConfig, WarpServerConfig};
+use warp_core::channel::{Channel, ChannelConfig, ChannelState};
 
-/// Local-only terminal build. Uses the real Warp terminal stack but points every
-/// server-backed subsystem at loopback, so no login, cloud, or telemetry is used.
 fn main() -> Result<()> {
     if std::env::args().any(|arg| arg == "--version") {
         println!("Warp Lite 0.1.0");
@@ -17,12 +15,6 @@ fn main() -> Result<()> {
         ChannelConfig {
             app_id: AppId::new("dev", "warp", "WarpLite"),
             logfile_name: "warp-lite.log".into(),
-            server_config: WarpServerConfig::local_only(),
-            oz_config: OzConfig::local_only(),
-            telemetry_config: None,
-            crash_reporting_config: None,
-            autoupdate_config: None,
-            mcp_static_config: None,
         },
     );
     ChannelState::set(state);
@@ -35,16 +27,14 @@ fn main() -> Result<()> {
 #[cfg(windows)]
 mod portable {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use warp_core::channel::ChannelState;
     use warp_core::paths;
 
     /// Keeps sessions, settings and logs in a `data` folder next to `warp-lite.exe`.
     ///
-    /// The first time a folder is used, the previous per-user data is copied in so existing tabs
-    /// and settings carry over. Nothing is ever overwritten or deleted. If the folder is not
-    /// writable, the per-user directories stay in use.
+    /// Falls back to user profile storage if the folder is not writable.
     pub(super) fn use_data_directory_beside_executable() {
         let Some(exe_dir) = std::env::current_exe()
             .ok()
@@ -65,18 +55,7 @@ mod portable {
             return;
         }
 
-        let legacy = [
-            (paths::config_local_dir(), "config"),
-            (paths::state_dir(), "state"),
-            (paths::data_dir(), "user"),
-        ];
-        let first_use = legacy.iter().all(|(_, name)| !root.join(name).exists());
-        paths::set_portable_root(root.clone());
-        if first_use {
-            for (source, name) in legacy {
-                copy_missing(&source, &root.join(name));
-            }
-        }
+        paths::set_portable_root(root);
     }
 
     fn ensure_writable(root: &Path) -> std::io::Result<()> {
@@ -84,28 +63,6 @@ mod portable {
         let probe = root.join(".write-check");
         fs::write(&probe, b"")?;
         fs::remove_file(probe)
-    }
-
-    /// Recursively copies files from `source` into `target`, skipping logs and existing files.
-    fn copy_missing(source: &Path, target: &PathBuf) {
-        let Ok(entries) = fs::read_dir(source) else {
-            return;
-        };
-        if fs::create_dir_all(target).is_err() {
-            return;
-        }
-        for entry in entries.filter_map(Result::ok) {
-            let from = entry.path();
-            let to = target.join(entry.file_name());
-            if entry.file_name() == paths::WARP_LOGS_DIR {
-                continue;
-            }
-            if from.is_dir() {
-                copy_missing(&from, &to);
-            } else if !to.exists() {
-                let _ = fs::copy(&from, &to);
-            }
-        }
     }
 }
 

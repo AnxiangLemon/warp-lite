@@ -8,15 +8,14 @@ use std::str::FromStr;
 
 use ::local_control::protocol::{
     Direction as ControlDirection, DirectionParams, FileOpenParams, PageQueryParams, QueryParams,
-    ResizeParams, TabActivateParams, TabActivationMode, TabCreateParams, TabTarget, TabType,
-    TargetSelector, TextParams,
+    ResizeParams, TabActivateParams, TabActivationMode, TabCreateParams, TabTarget, TargetSelector,
+    TextParams,
 };
 use ::local_control::{ActionKind, ControlError, ErrorCode, InstanceId};
 use serde_json::json;
 use warp_util::path::LineAndColumnArg;
-use warpui::{AppContext, ModelContext, SingletonEntity, TypedActionView};
+use warpui::{AppContext, ModelContext, TypedActionView};
 
-use crate::code::editor_management::CodeSource;
 use crate::local_control::LocalControlBridge;
 use crate::local_control::handlers::ack;
 use crate::local_control::handlers::layout::create_tab;
@@ -28,11 +27,9 @@ use crate::local_control::resolver::{
 };
 use crate::palette::PaletteMode;
 use crate::pane_group::{ActivationReason, Direction, PaneGroupAction};
-use crate::server::telemetry::PaletteSource;
 use crate::settings_view::SettingsSection;
-use crate::util::file::external_editor::EditorSettings;
-use crate::util::openable_file_type::{EditorLayout, resolve_file_target_to_open_in_warp};
-use crate::workspace::{CommandSearchOptions, InitContent, PaneViewLocator, WorkspaceAction};
+use crate::util::openable_file_type::FileTarget;
+use crate::workspace::{CommandSearchOptions, InitContent, PaletteSource, WorkspaceAction};
 
 const MAX_PANE_RESIZE_STEPS: u32 = 1_000;
 
@@ -74,22 +71,6 @@ pub(crate) fn handle(
             target,
             ctx,
         ),
-        ActionKind::SurfaceWarpDriveOpen => surface_workspace_action(
-            instance_id,
-            action,
-            SurfaceDestination::WarpDrive,
-            WorkspaceAction::OpenWarpDrive,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceAgentManagementOpen => surface_workspace_action(
-            instance_id,
-            action,
-            SurfaceDestination::AgentManagement,
-            WorkspaceAction::OpenAgentManagementView,
-            target,
-            ctx,
-        ),
         ActionKind::SessionNext => workspace_action(
             instance_id,
             action,
@@ -113,65 +94,10 @@ pub(crate) fn handle(
             surface_command_search_open(instance_id, params, target, ctx)
         }
         ActionKind::SurfaceThemePickerOpen => surface_theme_picker_open(instance_id, target, ctx),
-        ActionKind::SurfaceWarpDriveToggle => workspace_action(
-            instance_id,
-            action,
-            WorkspaceAction::ToggleWarpDrive,
-            target,
-            ctx,
-        ),
         ActionKind::SurfaceResourceCenterToggle => workspace_action(
             instance_id,
             action,
             WorkspaceAction::ToggleResourceCenter,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceAiAssistantToggle => workspace_action(
-            instance_id,
-            action,
-            WorkspaceAction::ToggleAIAssistant,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceCodeReviewOpen => surface_code_review_open(instance_id, target, ctx),
-        ActionKind::SurfaceCodeReviewToggle | ActionKind::SurfaceRightPanelToggle => {
-            workspace_action(
-                instance_id,
-                action,
-                WorkspaceAction::ToggleRightPanel,
-                target,
-                ctx,
-            )
-        }
-        ActionKind::SurfaceProjectExplorerOpen => surface_workspace_action(
-            instance_id,
-            action,
-            SurfaceDestination::ProjectExplorer,
-            WorkspaceAction::OpenProjectExplorer,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceGlobalSearchOpen => surface_workspace_action(
-            instance_id,
-            action,
-            SurfaceDestination::GlobalSearch,
-            WorkspaceAction::OpenGlobalSearch,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceConversationListOpen => surface_workspace_action(
-            instance_id,
-            action,
-            SurfaceDestination::ConversationList,
-            WorkspaceAction::OpenConversationListView,
-            target,
-            ctx,
-        ),
-        ActionKind::SurfaceLeftPanelToggle => workspace_action(
-            instance_id,
-            action,
-            WorkspaceAction::ToggleLeftPanel,
             target,
             ctx,
         ),
@@ -228,16 +154,7 @@ fn window_create(
             || target.session.is_some(),
         "target selectors",
     )?;
-    let params = decode_params::<TabCreateParams>(params)?;
-    match params.tab_type {
-        None | Some(TabType::Terminal | TabType::Default) => {}
-        Some(TabType::Agent | TabType::CloudAgent) => {
-            return Err(ControlError::new(
-                ErrorCode::UnsupportedAction,
-                "window.create only supports terminal or default window types",
-            ));
-        }
-    }
+    decode_params::<TabCreateParams>(params)?;
     ctx.dispatch_global_action("root_view:open_new", ());
     Ok(ack(instance_id, ActionKind::WindowCreate))
 }
@@ -284,42 +201,6 @@ fn surface_theme_picker_open(
         }
     });
     Ok(ack(instance_id, action))
-}
-
-fn surface_code_review_open(
-    instance_id: &Option<InstanceId>,
-    target: &TargetSelector,
-    ctx: &mut ModelContext<LocalControlBridge>,
-) -> Result<serde_json::Value, ControlError> {
-    let action = ActionKind::SurfaceCodeReviewOpen;
-    ensure_surface_available(action, SurfaceDestination::CodeReview, ctx)?;
-    let workspace = target_workspace(action, target, ctx)?;
-    activate_target(&workspace, action, target, ctx)?;
-    {
-        let pane_group = target_pane_group(action, target, ctx)?;
-        let pane_id = target_pane_id(action, target, &pane_group, ctx)?;
-        let has_repository = pane_group.read(ctx, |pane_group, ctx| {
-            pane_group
-                .terminal_view_from_pane_id(pane_id, ctx)
-                .is_some_and(|terminal| terminal.as_ref(ctx).current_repo_path().is_some())
-        });
-        if !has_repository {
-            return Err(ControlError::new(
-                ErrorCode::TargetStateConflict,
-                "surface.code_review.open requires an active terminal in a repository",
-            ));
-        }
-        workspace.update(ctx, |workspace, ctx| {
-            workspace.handle_action(
-                &WorkspaceAction::OpenCodeReviewPanel(PaneViewLocator {
-                    pane_group_id: pane_group.id(),
-                    pane_id,
-                }),
-                ctx,
-            );
-        });
-        Ok(ack(instance_id, action))
-    }
 }
 
 fn ensure_surface_available(
@@ -666,19 +547,12 @@ fn surface_settings_open(
 }
 
 fn settings_section(page: String) -> Result<SettingsSection, ControlError> {
-    let section = SettingsSection::from_str(&page).map_err(|_| {
+    SettingsSection::from_str(&page).map_err(|_| {
         ControlError::new(
             ErrorCode::InvalidParams,
             format!("surface.settings.open cannot resolve settings page {page:?}"),
         )
-    })?;
-    if section == SettingsSection::WarpDrive {
-        return Err(ControlError::new(
-            ErrorCode::UnsupportedAction,
-            "surface.settings.open does not open Warp Drive settings",
-        ));
-    }
-    Ok(section)
+    })
 }
 
 fn surface_palette_open(
@@ -743,21 +617,8 @@ fn file_open(
     activate_target(&workspace, ActionKind::FileOpen, target, ctx)?;
     {
         let path = PathBuf::from(params.path);
-        let layout = params.new_tab.then_some(EditorLayout::NewTab);
-        let file_target =
-            resolve_file_target_to_open_in_warp(&path, EditorSettings::as_ref(ctx), layout);
         workspace.update(ctx, |workspace, ctx| {
-            workspace.open_file_with_target(
-                path.clone(),
-                file_target,
-                line_and_column,
-                CodeSource::Link {
-                    path,
-                    range_start: None,
-                    range_end: None,
-                },
-                ctx,
-            );
+            workspace.open_file_with_target(path, FileTarget::SystemDefault, line_and_column, ctx);
         });
         Ok(ack(instance_id, ActionKind::FileOpen))
     }

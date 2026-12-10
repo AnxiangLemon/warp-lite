@@ -22,18 +22,17 @@ use nix::sys::termios::{self, InputFlags, SetArg};
 use serde::{Deserialize, Serialize};
 use signal_hook_mio::v1_0::Signals;
 use warp_core::channel::ChannelState;
-use warp_core::cli_agent_protocol::{WARP_CLI_AGENT_PROTOCOL_VERSION_ENV, WARP_CLIENT_VERSION_ENV};
-use warp_core::features::FeatureFlag;
 use warp_core::safe_error;
 use warp_errors::report_if_error;
 use warpui::{AppContext, SingletonEntity};
 
 use super::event_loop::{PTY_TOKEN, SIGNALS_TOKEN};
 use super::spawner::{PtyHandle, PtySpawnInfo, PtySpawner};
-use super::{ChildEvent, EventedPty, EventedReadWrite, PtyOptions, SizeInfo};
+use super::{
+    ChildEvent, EventedPty, EventedReadWrite, PtyOptions, SizeInfo, WARP_CLIENT_VERSION_ENV,
+};
 use crate::ASSETS;
 use crate::terminal::bootstrap::raw_init_shell_script_for_shell;
-use crate::terminal::cli_agent_sessions::event::current_protocol_version;
 use crate::terminal::local_tty::docker_sandbox::{
     DOCKER_SANDBOX_HOME_DIR, DockerSandboxShellStarter,
 };
@@ -382,16 +381,6 @@ fn build_host_shell_command(
     // logic if this flag is set.
     builder.env("WARP_IS_LOCAL_SHELL_SESSION", "1");
 
-    // Only advertise the protocol version when the HOA notifications feature is enabled.
-    // Without it, Warp can't render structured CLI agent notifications,
-    // so the plugin should fall back to legacy notifications.
-    if FeatureFlag::HOANotifications.is_enabled() {
-        builder.env(
-            WARP_CLI_AGENT_PROTOCOL_VERSION_ENV,
-            current_protocol_version().to_string(),
-        );
-    }
-
     if shell_debug_mode {
         builder.env("WARP_SHELL_DEBUG_MODE", "1");
     }
@@ -480,10 +469,6 @@ fn spawn_command_in_pty(
         let _ = termios::tcsetattr(leader, SetArg::TCSANOW, &termios);
     }
 
-    // Detect isolation platform outside pre_exec, since detect() is not async-signal-safe.
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let is_isolated = warp_isolation_platform::detect().is_some();
-
     unsafe {
         let fdlimit = libc::sysconf(libc::_SC_OPEN_MAX) as i32;
 
@@ -548,33 +533,6 @@ fn spawn_command_in_pty(
                 }
             }
 
-            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            if is_isolated {
-                // If running in a sandbox on Linux, adjust the OOM score
-                // to make the child process more likely to be killed than the parent process
-                // in case of OOM. If the Warp process is killed while hosting an ambient
-                // agent, its shared session will abruptly end with no user-visible error.
-                // Instead, we want to kill whatever process the agent spawned that's using
-                // lots of memory. This gives the agent a chance to gracefully fail.
-                //
-                // Try to open /proc/self/oom_score_adj and set it to a positive value.
-                // Valid values are between -1000 and 1000, where lower values are less likely
-                // to be killed. Don't propagate errors, as this is best-effort.
-                //
-                // For Docker sandbox sessions this is effectively a no-op: the
-                // container enforces memory limits via its own cgroup, so this
-                // rebias on the host-side `sbx` process does not influence the
-                // in-container OOM killer. We leave it in the shared path anyway
-                // so the fork-side setup stays identical across session types.
-                let oom_score_path = c"/proc/self/oom_score_adj";
-                let fd = libc::open(oom_score_path.as_ptr(), libc::O_WRONLY);
-                if fd >= 0 {
-                    let score = b"500\n";
-                    libc::write(fd, score.as_ptr() as *const libc::c_void, score.len());
-                    libc::close(fd);
-                }
-            }
-
             Ok(())
         });
     }
@@ -591,11 +549,7 @@ fn spawn_command_in_pty(
 
 impl Pty {
     /// Create a new pty and return a handle to interact with it.
-    pub fn new(
-        options: PtyOptions,
-        is_crash_reporting_enabled: bool,
-        ctx: &mut AppContext,
-    ) -> Result<Self> {
+    pub fn new(options: PtyOptions, ctx: &mut AppContext) -> Result<Self> {
         let size = options.size;
         let shell = options.shell_starter.shell_type();
 
@@ -604,9 +558,7 @@ impl Pty {
             .context("error preparing signal handling")?;
 
         let (PtySpawnResult { pid, leader_fd }, pty_handle) = PtySpawner::handle(ctx)
-            .update(ctx, |pty_spawner, ctx| {
-                pty_spawner.spawn_pty(options, is_crash_reporting_enabled, ctx)
-            })?;
+            .update(ctx, |pty_spawner, ctx| pty_spawner.spawn_pty(options, ctx))?;
 
         log::info!(
             "Successfully spawned child {} process with pid {}",
@@ -891,39 +843,6 @@ fn build_docker_sandbox_command(
     );
     builder.env("SSH_SOCKET_DIR", ssh_socket_dir());
     builder.env("WARP_IS_LOCAL_SHELL_SESSION", "1");
-    if FeatureFlag::HOANotifications.is_enabled() {
-        builder.env(
-            WARP_CLI_AGENT_PROTOCOL_VERSION_ENV,
-            current_protocol_version().to_string(),
-        );
-    }
-    if shell_debug_mode {
-        builder.env("WARP_SHELL_DEBUG_MODE", "1");
-    }
-    builder.env("WARP_HONOR_PS1", if honor_ps1 { "1" } else { "0" });
-    builder.env(
-        "WARP_PROMPT_NODE_VERSION_ENABLED",
-        if node_version_chip_enabled { "1" } else { "0" },
-    );
-    let path_append = extra_path_entries()
-        .map(|p| p.to_string_lossy().into_owned())
-        .join(":");
-    builder.env("WARP_PATH_APPEND", path_append);
-    // Sandbox shell is always bash (per the container image convention),
-    // matching the host-shell path's behavior for bash shells.
-    builder.env("HISTFILESIZE", BASH_HISTORY_SIZE_SENTINEL);
-    builder.env("HISTSIZE", BASH_HISTORY_SIZE_SENTINEL);
-    builder.env("WARP_INITIAL_HISTFILESIZE", BASH_HISTORY_SIZE_SENTINEL);
-    builder.env("WARP_INITIAL_HISTSIZE", BASH_HISTORY_SIZE_SENTINEL);
-    // Intentionally do NOT set `WARP_INITIAL_WORKING_DIR` for sandboxes:
-    // the container's init script cds into the sandbox home dir, not
-    // the host's startup dir.
-
-    // Apply any caller-provided environment overrides last, so they win.
-    for (key, value) in env_vars {
-        builder.env(key, value);
-    }
-
     builder.current_dir(home_dir);
 
     builder

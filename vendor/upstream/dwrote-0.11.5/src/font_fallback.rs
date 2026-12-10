@@ -59,6 +59,7 @@ impl FontFallback {
         base_style: FontStyle,
         base_stretch: FontStretch,
     ) -> FallbackResult {
+        let mut base_family = base_family.map(|name| name.to_wide_null());
         unsafe {
             let mut font = null_mut();
             let mut mapped_length = 0;
@@ -69,8 +70,8 @@ impl FontFallback {
                 text_length,
                 base_font.as_ptr(),
                 base_family
-                    .map(|s| s.to_wide_null().as_mut_ptr())
-                    .unwrap_or(null_mut()),
+                    .as_mut()
+                    .map_or(null_mut(), |name| name.as_mut_ptr()),
                 base_weight.t(),
                 base_style.t(),
                 base_stretch.t(),

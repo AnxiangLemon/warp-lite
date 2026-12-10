@@ -127,9 +127,7 @@ fn stability_test(background: bool) -> Builder {
                                 app.dispatch_typed_action(
                                     window_id,
                                     &[workspace.id()],
-                                    &WorkspaceAction::AddTerminalTab {
-                                        hide_homepage: true,
-                                    },
+                                    &WorkspaceAction::AddTerminalTab,
                                 );
                             })
                             .add_named_assertion("Tab added", assert_tab_count(tab + 1)),

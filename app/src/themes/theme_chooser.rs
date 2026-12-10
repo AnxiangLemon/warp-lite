@@ -3,15 +3,15 @@ use settings::Setting as _;
 use warp_editor::editor::NavigationKey;
 use warp_errors::report_if_error;
 use warpui::accessibility::{AccessibilityContent, WarpA11yRole};
+#[cfg(feature = "integration_tests")]
+use warpui::elements::SavePosition;
 use warpui::elements::{
-    Align, ChildAnchor, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon,
-    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-    ParentElement, ParentOffsetBounds, Radius, Rect, SavePosition, ScrollStateHandle, Scrollable,
-    ScrollableElement, ScrollbarWidth, Shrinkable, Stack, Text, UniformList, UniformListState,
+    Align, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, DispatchEventResult,
+    Element, Empty, EventHandler, Fill, Flex, Hoverable, Icon, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, ScrollStateHandle, Scrollable, ScrollableElement,
+    ScrollbarWidth, Shrinkable, Text, UniformList, UniformListState,
 };
 use warpui::fonts::{FamilyId, Weight};
-use warpui::geometry::vector::vec2f;
 use warpui::keymap::FixedBinding;
 use warpui::platform::{Cursor, SystemTheme};
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
@@ -27,18 +27,14 @@ use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,
 };
-use crate::referral_theme_status::ReferralThemeStatus;
 use crate::resource_center::{
     Tip, TipAction, TipsCompleted, mark_feature_used_and_write_to_user_defaults,
 };
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{ThemeSettings, respect_system_theme};
 use crate::themes::theme::{
     RespectSystemTheme, SelectedSystemThemes, ThemeKind, WarpTheme, WarpThemeConfig,
 };
-use crate::ui_components::buttons::{close_button, icon_button};
-use crate::ui_components::icons;
+use crate::ui_components::buttons::close_button;
 use crate::ui_components::window_focus_dimming::WindowFocusDimming;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent, load_theme_configs, themes_dir};
 use crate::util::traffic_lights::{TrafficLightData, TrafficLightSide, traffic_light_data};
@@ -46,30 +42,23 @@ use crate::window_settings::WindowSettings;
 use crate::workspace::PANEL_HEADER_HEIGHT;
 
 // All units in px
-const THEME_CHOOSER_TITLE: &str = crate::lite_i18n::choose("Themes", "主题");
+const THEME_CHOOSER_TITLE: &str = "主题";
 const CLOSE_BUTTON_MARGIN_RIGHT: f32 = 6.;
 const TITLE_FONT_SIZE: f32 = 16.;
 const TITLE_MARGIN: f32 = 12.;
 const SCROLLBAR_WIDTH: ScrollbarWidth = ScrollbarWidth::Auto;
 const THEME_NAME_FONT_SIZE: f32 = 14.;
 const THEME_NAME_MARGIN_LEFT: f32 = 16.;
-const DELETE_BUTTON_LINE_WIDTH: f32 = 10.;
-const DELETE_BUTTON_LINE_HEIGHT: f32 = 1.33;
-const DELETE_BUTTON_SIZE: f32 = 16.;
-const DELETE_BUTTON_MARGIN_RIGHT: f32 = 16.;
 const THEME_CHOOSER_ITEM_PADDING: f32 = 16.;
 
 #[derive(Default)]
 struct MouseStateHandles {
-    create_theme_button_hover_state: MouseStateHandle,
     close_button_mouse_state: MouseStateHandle,
 }
 
 pub enum ThemeChooserEvent {
     Click,
     Close(ThemeChooserMode),
-    OpenThemeCreatorModal,
-    OpenThemeDeletionModal(ThemeKind),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,24 +103,15 @@ impl ThemeChooserMode {
 
     fn render_hint_text(&self, appearance: &Appearance) -> Box<dyn Element> {
         let hint_text = match self {
-            ThemeChooserMode::SystemAgnostic => appearance.ui_builder().paragraph(
-                crate::lite_i18n::choose("Change your current theme.", "选择终端的配色主题。")
-                    .to_owned(),
-            ),
-            ThemeChooserMode::SystemLight => appearance.ui_builder().paragraph(
-                crate::lite_i18n::choose(
-                    "Pick a theme for when your system is in light mode.",
-                    "选择系统浅色模式下使用的主题。",
-                )
-                .to_owned(),
-            ),
-            ThemeChooserMode::SystemDark => appearance.ui_builder().paragraph(
-                crate::lite_i18n::choose(
-                    "Pick a theme for when your system is in dark mode.",
-                    "选择系统深色模式下使用的主题。",
-                )
-                .to_owned(),
-            ),
+            ThemeChooserMode::SystemAgnostic => appearance
+                .ui_builder()
+                .paragraph("选择终端的配色主题。".to_owned()),
+            ThemeChooserMode::SystemLight => appearance
+                .ui_builder()
+                .paragraph("选择系统浅色模式下使用的主题。".to_owned()),
+            ThemeChooserMode::SystemDark => appearance
+                .ui_builder()
+                .paragraph("选择系统深色模式下使用的主题。".to_owned()),
         };
         hint_text
             .build()
@@ -151,7 +131,6 @@ pub struct ThemeChooser {
     filtered_themes: Tracked<Option<Vec<ThemeChooserItem>>>,
     mode: ThemeChooserMode,
     search_editor: ViewHandle<EditorView>,
-    referral_theme_status: ModelHandle<ReferralThemeStatus>,
     tips_completed: ModelHandle<TipsCompleted>,
     window_id: warpui::WindowId,
 }
@@ -163,8 +142,6 @@ pub enum ThemeChooserAction {
     Click(ThemeKind),
     Up,
     Down,
-    OpenThemeCreator,
-    OpenThemeDeletionModal(ThemeKind),
 }
 
 pub fn init(app: &mut AppContext) {
@@ -178,21 +155,14 @@ pub fn init(app: &mut AppContext) {
     ]);
 }
 
-fn theme_chooser_items(
-    referral_theme_status: &ReferralThemeStatus,
-    theme_config: &WarpThemeConfig,
-) -> Vec<ThemeChooserItem> {
-    let sent_referral_theme_active = referral_theme_status.sent_referral_theme_active();
-    let received_referral_theme_active = referral_theme_status.received_referral_theme_active();
-
+fn theme_chooser_items(theme_config: &WarpThemeConfig) -> Vec<ThemeChooserItem> {
     let mut theme_items: Vec<ThemeChooserItem> = theme_config
         .theme_items()
-        .filter(|(key, _)| match key {
-            // Only show the referral reward themes if they are active
-            ThemeKind::SentReferralReward => sent_referral_theme_active,
-            ThemeKind::ReceivedReferralReward => received_referral_theme_active,
-            // All other themes should show up always
-            _ => true,
+        .filter(|(kind, _)| {
+            !matches!(
+                kind,
+                ThemeKind::SentReferralReward | ThemeKind::ReceivedReferralReward
+            )
         })
         .map(|(key, theme)| ThemeChooserItem::new(key.clone(), theme.clone()))
         .collect();
@@ -201,11 +171,7 @@ fn theme_chooser_items(
 }
 
 impl ThemeChooser {
-    pub fn new(
-        referral_theme_status: ModelHandle<ReferralThemeStatus>,
-        ctx: &mut ViewContext<Self>,
-        tips_completed: ModelHandle<TipsCompleted>,
-    ) -> Self {
+    pub fn new(ctx: &mut ViewContext<Self>, tips_completed: ModelHandle<TipsCompleted>) -> Self {
         let search_editor = {
             ctx.add_typed_action_view(|ctx| {
                 let appearance = Appearance::as_ref(ctx);
@@ -216,20 +182,13 @@ impl ThemeChooser {
                     ..Default::default()
                 };
                 let mut editor = EditorView::single_line(options, ctx);
-                editor.set_placeholder_text(
-                    crate::lite_i18n::choose("Search themes…", "搜索主题…"),
-                    ctx,
-                );
+                editor.set_placeholder_text("搜索主题…", ctx);
                 editor
             })
         };
 
         ctx.subscribe_to_view(&search_editor, move |me, _, event, ctx| {
             me.handle_editor_event(event, ctx);
-        });
-
-        ctx.subscribe_to_model(&referral_theme_status, |me, _, _, ctx| {
-            me.update_themes(ctx);
         });
 
         let warp_config_handle = WarpConfig::handle(ctx);
@@ -253,10 +212,7 @@ impl ThemeChooser {
             }
         });
 
-        let themes = theme_chooser_items(
-            referral_theme_status.as_ref(ctx),
-            WarpConfig::as_ref(ctx).theme_config(),
-        );
+        let themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
 
         Self {
             themes: Tracked::new(themes),
@@ -268,7 +224,6 @@ impl ThemeChooser {
             filtered_themes: Tracked::new(None),
             mode: ThemeChooserMode::for_active_theme(ctx),
             search_editor,
-            referral_theme_status,
             tips_completed,
             window_id: ctx.window_id(),
         }
@@ -313,19 +268,6 @@ impl ThemeChooser {
                 // choosing a theme for an inactive mode.
             }
         }
-    }
-
-    pub fn reload_and_set_custom_theme(&mut self, theme: ThemeKind, ctx: &mut ViewContext<Self>) {
-        ctx.spawn(
-            async move { load_theme_configs(&themes_dir()) },
-            move |theme_chooser, loaded_themes, ctx| {
-                ctx.update_model(&WarpConfig::handle(ctx), move |warp_config, ctx| {
-                    warp_config.update_theme_config(loaded_themes, ctx);
-                });
-                theme_chooser.update_themes(ctx);
-                theme_chooser.select_and_save_theme(&theme, ctx);
-            },
-        );
     }
 
     pub fn reload_and_set_latest_theme(&mut self, ctx: &mut ViewContext<Self>) {
@@ -373,11 +315,6 @@ impl ThemeChooser {
         }
     }
 
-    pub fn record_open_theme(&mut self, ctx: &mut ViewContext<Self>) -> bool {
-        send_telemetry_from_ctx!(TelemetryEvent::OpenThemeChooser, ctx);
-        true
-    }
-
     pub fn set_mode(&mut self, mode: ThemeChooserMode) {
         self.mode = mode;
     }
@@ -419,13 +356,6 @@ impl ThemeChooser {
         ctx: &mut ViewContext<Self>,
     ) {
         self.select_theme(selected_kind.clone(), ctx);
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ThemeSelection {
-                theme: selected_kind.to_string(),
-                entrypoint: "theme_chooser".to_string()
-            },
-            ctx
-        );
         let theme_settings = ThemeSettings::handle(ctx);
 
         let selected_themes = respect_system_theme(theme_settings.as_ref(ctx))
@@ -518,10 +448,7 @@ impl ThemeChooser {
     }
 
     fn update_themes(&mut self, ctx: &mut ViewContext<Self>) {
-        *self.themes = theme_chooser_items(
-            self.referral_theme_status.as_ref(ctx),
-            WarpConfig::as_ref(ctx).theme_config(),
-        );
+        *self.themes = theme_chooser_items(WarpConfig::as_ref(ctx).theme_config());
     }
 
     fn up(&mut self, ctx: &mut ViewContext<Self>) {
@@ -639,7 +566,7 @@ impl ThemeChooser {
     }
 
     fn render_title_row(&self, appearance: &Appearance) -> Box<dyn Element> {
-        let mut title_row = Flex::row()
+        let title_row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(
                 Shrinkable::new(
@@ -662,29 +589,6 @@ impl ThemeChooser {
                 )
                 .finish(),
             );
-
-        // Custom themes are only supported on desktop platforms currently.
-        if true && !true {
-            let create_theme_button = SavePosition::new(
-                icon_button(
-                    appearance,
-                    icons::Icon::Plus,
-                    false,
-                    self.button_mouse_states
-                        .create_theme_button_hover_state
-                        .clone(),
-                )
-                .build()
-                .on_click(|ctx, _, _| {
-                    ctx.dispatch_typed_action(ThemeChooserAction::OpenThemeCreator)
-                })
-                .finish(),
-                "create_theme_button",
-            )
-            .finish();
-
-            title_row = title_row.with_child(create_theme_button);
-        }
 
         Container::new(title_row.finish())
             .with_margin_bottom(6.)
@@ -753,10 +657,7 @@ impl ThemeChooser {
                 .with_child(
                     appearance
                         .ui_builder()
-                        .span(
-                            crate::lite_i18n::choose("No matching themes!", "未找到匹配的主题")
-                                .to_owned(),
-                        )
+                        .span("未找到匹配的主题".to_owned())
                         .build()
                         .finish(),
                 )
@@ -845,8 +746,6 @@ impl TypedActionView for ThemeChooser {
             Click(kind) => self.click(kind.clone(), ctx),
             Close => self.close(ctx),
             Enter => self.enter(ctx),
-            OpenThemeCreator => {}
-            OpenThemeDeletionModal(kind) => {}
         }
     }
 }
@@ -915,7 +814,7 @@ impl ThemeChooserItem {
         text_color: ColorU,
         selected_background_color: ColorU,
     ) -> Box<dyn Element> {
-        Hoverable::new(self.mouse_state.clone(), |state| {
+        Hoverable::new(self.mouse_state.clone(), |_| {
             let thumbnail = self.render_thumbnail(monospace_font_family);
 
             let name_text = Shrinkable::new(
@@ -938,65 +837,16 @@ impl ThemeChooserItem {
             )
             .finish();
 
-            let mut name_with_delete = Flex::row()
+            let name_row = Flex::row()
                 .with_child(name_text)
                 .with_main_axis_size(MainAxisSize::Max)
                 .with_main_axis_alignment(MainAxisAlignment::SpaceBetween);
-
-            // Only show deletion button if custom theme and on hover
-            if !true && matches!(self.kind, ThemeKind::Custom(_)) && state.is_hovered() {
-                let horizontal_line = ConstrainedBox::new(
-                    Rect::new()
-                        .with_background_color(ColorU::from_u32(0x000000ff))
-                        .finish(),
-                )
-                .with_width(DELETE_BUTTON_LINE_WIDTH)
-                .with_height(DELETE_BUTTON_LINE_HEIGHT)
-                .finish();
-
-                let delete_theme_button_circle = ConstrainedBox::new(
-                    Rect::new()
-                        .with_background(ColorU::from_u32(0xFF8272FF))
-                        .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)))
-                        .finish(),
-                )
-                .with_height(DELETE_BUTTON_SIZE)
-                .with_width(DELETE_BUTTON_SIZE)
-                .finish();
-
-                let mut stack = Stack::new().with_child(delete_theme_button_circle);
-                stack.add_positioned_child(
-                    horizontal_line,
-                    OffsetPositioning::offset_from_parent(
-                        vec2f(0., 0.),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::Center,
-                        ChildAnchor::Center,
-                    ),
-                );
-
-                let theme_kind = self.kind.clone();
-                name_with_delete.add_child(
-                    EventHandler::new(
-                        Container::new(stack.finish())
-                            .with_margin_right(DELETE_BUTTON_MARGIN_RIGHT)
-                            .finish(),
-                    )
-                    .on_left_mouse_down(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(ThemeChooserAction::OpenThemeDeletionModal(
-                            theme_kind.clone(),
-                        ));
-                        DispatchEventResult::StopPropagation
-                    })
-                    .finish(),
-                );
-            }
 
             let mut container = Container::new(
                 Flex::column()
                     .with_child(thumbnail)
                     .with_child(
-                        Container::new(name_with_delete.finish())
+                        Container::new(name_row.finish())
                             .with_margin_top(8.)
                             .finish(),
                     )

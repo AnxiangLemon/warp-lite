@@ -4,6 +4,7 @@ members = [
   "app",
 ]
 exclude = [
+  "crates/command-signatures-v2", # Old checkouts may still contain ignored Node build files.
   "vendor/upstream/command-corrections-0.0.0",
   "vendor/upstream/core-foundation-0.10.1",
   "vendor/upstream/core-foundation-sys-0.8.7",
@@ -15,7 +16,6 @@ exclude = [
   "vendor/upstream/difflib-0.4.0",
   "vendor/upstream/dpi-0.1.1",
   "vendor/upstream/dwrote-0.11.5",
-  "vendor/upstream/email_address-0.2.3",
   "vendor/upstream/file-id-0.2.2",
   "vendor/upstream/font-kit-0.12.0",
   "vendor/upstream/mermaid_to_svg-0.1.0",
@@ -24,18 +24,11 @@ exclude = [
   "vendor/upstream/notify-types-2.0.0",
   "vendor/upstream/objc-0.2.7",
   "vendor/upstream/pathfinder_simd-0.5.4",
-  "vendor/upstream/session-sharing-protocol-0.0.0",
-  "vendor/upstream/tink-core-0.3.0",
-  "vendor/upstream/tink-hybrid-0.3.0",
-  "vendor/upstream/tink-proto-0.3.0",
   "vendor/upstream/utf8parse-0.2.1",
   "vendor/upstream/vte-0.13.0",
   "vendor/upstream/vte_generate_state_changes-0.1.1",
   "vendor/upstream/warp-command-signatures-0.0.0",
   "vendor/upstream/warp-completion-metadata-0.0.0",
-  "vendor/upstream/warp-workflows-0.1.0",
-  "vendor/upstream/warp-workflows-types-0.1.0",
-  "vendor/upstream/warp_multi_agent_api-0.0.0",
   "vendor/upstream/winit-0.30.13",
   "vendor/upstream/yaml-rust-0.4.5",
 ]
@@ -47,7 +40,6 @@ default-members = [
   "crates/channel_versions",
   "crates/command",
   "crates/editor",
-  "crates/graphql",
   "crates/markdown_parser",
   "crates/sum_tree",
   "crates/warpui",
@@ -63,41 +55,17 @@ publish = false
 
 [workspace.dependencies]
 # Local workspace crates. This lets us reference them in other crates without specifying a path.
-ai = { path = "crates/ai", default-features = false }
-app-installation-detection = { path = "crates/app-installation-detection" }
 asset_cache = { path = "crates/asset_cache", default-features = false }
 asset_macro = { path = "crates/asset_macro" }
-build_cache = { path = "crates/build_cache" }
 channel_versions = { path = "crates/channel_versions", default-features = false }
 command = { path = "crates/command" }
-command-signatures-v2 = { path = "crates/command-signatures-v2" }
-cloud_objects = { path = "crates/cloud_objects" }
-cloud_object_client = { path = "crates/cloud_object_client" }
-cloud_object_persistence = { path = "crates/cloud_object_persistence" }
-cloud_object_models = { path = "crates/cloud_object_models" }
-computer_use = { path = "crates/computer_use" }
-field_mask = { path = "crates/field_mask" }
-firebase = { path = "crates/firebase" }
 fuzzy_match = { path = "crates/fuzzy_match" }
 handlebars = { path = "crates/handlebars" }
-http_client = { path = "crates/http_client", default-features = false }
-http_server = { path = "crates/http_server" }
-input_classifier = { path = "crates/input_classifier" }
-integration = { path = "crates/integration" }
-ipc = { path = "crates/ipc" }
 ipynb_parser = { path = "crates/ipynb_parser" }
-jsonrpc = { path = "crates/jsonrpc" }
 languages = { path = "crates/languages", default-features = false }
 local_control = { path = "crates/local_control" }
-lsp = { path = "crates/lsp", default-features = false }
 markdown_parser = { path = "crates/markdown_parser", default-features = false }
-mcp = { path = "crates/mcp", default-features = false }
-natural_language_detection = { path = "crates/natural_language_detection" }
-node_runtime = { path = "crates/node_runtime", default-features = false }
-onboarding = { path = "crates/onboarding" }
 persistence = { path = "crates/persistence" }
-prevent_sleep = { path = "crates/prevent_sleep" }
-remote_server = { path = "crates/remote_server" }
 repo_metadata = { path = "crates/repo_metadata" }
 settings = { path = "crates/settings" }
 settings_value = { path = "crates/settings_value", default-features = false }
@@ -109,8 +77,6 @@ syntax_tree = { path = "crates/syntax_tree", default-features = false }
 ui_components = { path = "crates/ui_components" }
 vim = { path = "crates/vim" }
 virtual-fs = { path = "crates/virtual_fs" }
-voice_input = { path = "crates/voice_input" }
-warp = { path = "app" }
 warp_assets = { path = "crates/warp_assets" }
 warp_cli = { path = "crates/warp_cli" }
 warp_completer = { path = "crates/warp_completer", default-features = false }
@@ -118,18 +84,8 @@ warp_core = { path = "crates/warp_core" }
 warp_editor = { path = "crates/editor", default-features = false }
 warp_errors = { path = "crates/warp_errors" }
 warp_features = { path = "crates/warp_features" }
-warp_files = { path = "crates/warp_files" }
-warp_graphql = { path = "crates/graphql", default-features = false }
-warp_graphql_schema = { path = "crates/warp_graphql_schema" }
-warp_isolation_platform = { path = "crates/isolation_platform" }
-warp_js = { path = "crates/warp_js" }
 warp_logging = { path = "crates/warp_logging" }
-warp_managed_secrets = { path = "crates/managed_secrets", default-features = false }
-warp_multi_agent_client = { path = "crates/warp_multi_agent_client" }
-warp_ripgrep = { path = "crates/warp_ripgrep" }
 warp_search_core = { path = "crates/warp_search_core", default-features = false }
-warp_server_auth = { path = "crates/warp_server_auth" }
-warp_server_client = { path = "crates/warp_server_client", default-features = false }
 warp_terminal = { path = "crates/warp_terminal" }
 warp_util = { path = "crates/warp_util" }
 warp_web_event_bus = { path = "crates/warp_web_event_bus" }
@@ -137,7 +93,6 @@ warpui = { path = "crates/warpui" }
 warpui_core = { path = "crates/warpui_core" }
 warpui_extras = { path = "crates/warpui_extras", default-features = false }
 watcher = { path = "crates/watcher" }
-websocket = { path = "crates/websocket", default-features = false }
 
 # Workspace-level dependencies used by multiple crates. Prefer adding dependencies
 # here to copying-and-pasting versions.
@@ -146,7 +101,6 @@ anyhow = "1.0"
 arboard = { version = "3.6.1", default-features = false }
 arrayvec = "0.7.4"
 async-broadcast = "0.7.2"
-ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
 async-channel = "2.3.1"
 async-compat = "0.2.5"
 async-io = "2.4.0"
@@ -174,9 +128,7 @@ chrono = { version = "0.4.38", features = ["serde"] }
 clap = { version = "4.5", features = ["derive"] }
 cocoa = "=0.26.0"
 ctrlc = "3.4.7"
-crc = "3.4.0"
 cynic = { version = "3" }
-cynic-codegen = { version = "3", features = ["rkyv"] }
 dashmap = "6.1.0"
 derive_more = "0.99.17"
 diesel = { version = "2.3.8", default-features = false }
@@ -192,21 +144,17 @@ font-kit = { path = "vendor/upstream/font-kit-0.12.0", default-features = false,
 futures = { version = "0.3", features = ["executor", "thread-pool"] }
 futures-lite = "1.13.0"
 futures-util = { version = "0.3", default-features = false }
-fs4 = { version = "0.13.1", features = ["sync"] }
 get-size = { version = "0.1.4", features = ["derive"] }
-globset = "0.4.18"
 gloo = { version = "0.11.0", default-features = false, features = [
   "events",
   "futures",
   "utils",
 ] }
-graphql-ws-client = { version = "0.11.1", default-features = false }
 hex = "0.4.3"
 # This matches the version of hyper used by reqwest.
 hyper = "1.6.0"
 html5ever = "0.35.0"
 http = "1.1.0"
-humantime = "2.1.0"
 image = { version = "0.25.9", default-features = false, features = [
   "rayon",
   "jpeg",
@@ -215,16 +163,12 @@ image = { version = "0.25.9", default-features = false, features = [
   "webp",
 ] }
 instant = { version = "0.1.12", features = ["wasm-bindgen"] }
-iso8601-duration = { version = "0.2.0", features = ["chrono", "serde"] }
 itertools = "0.14.0"
-jaq-json = { version = "2.0", features = ["serde"] }
 # Disabling the default `formats` feature is intended to avoid pulling in
 # CBOR/TOML/XML/YAML support, but `jaq-all` currently depends on `jaq-fmts`
 # with its default features enabled, which re-enables all those parsers transitively.
 # The long-term fix is https://github.com/01mf02/jaq/issues/431.
-jaq-all = { version = "0.1", default-features = false }
 jsonschema = { version = "0.45", default-features = false }
-lasso = { version = "0.7.3", features = ["multi-threaded"] }
 lazy_static = "1.4.0"
 libc = "0.2.81"
 libtest-mimic = "0.8.2"
@@ -237,16 +181,6 @@ nix = { version = "0.26.4", default-features = false, features = ["signal"] }
 notify-debouncer-full = { path = "vendor/upstream/notify-debouncer-full-0.5.0" }
 nom = "7.1.1"
 num-traits = "0.2"
-oauth2 = { version = "5.0.0", default-features = false }
-opentelemetry = { version = "0.32.0", default-features = false, features = ["trace"] }
-opentelemetry-http = "0.32.0"
-opentelemetry-otlp = { version = "0.32.0", default-features = false, features = [
-  "gzip-http",
-  "http-proto",
-  "trace",
-  "zstd-http",
-] }
-opentelemetry_sdk = { version = "0.32.1", default-features = false, features = ["trace"] }
 openh264 = "0.8"
 static_assertions = "1.1.0"
 url = "2.5.4"
@@ -255,9 +189,7 @@ mockall = "0.13.1"
 objc = "0.2"
 objc2 = "0.6.3"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSScreen", "objc2-core-foundation"] }
-objc2-av-foundation = { version = "0.3.2", default-features = false }
 objc2-core-foundation = "0.3.2"
-objc2-core-graphics = "0.3.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-metal = { version = "0.3.2", default-features = false }
 objc2-quartz-core = { version = "0.3.2", default-features = false }
@@ -268,12 +200,9 @@ parking_lot = "0.12.1"
 pathfinder_color = "0.5"
 pathfinder_geometry = "0.5.1"
 pin-project = "1.0.10"
-pprof = "0.15.0"
 prost = "0.14.3"
 prost-build = "0.14.3"
-prost-reflect = "0.16.3"
 prost-types = "0.14.3"
-qrcode = { version = "0.14.1", default-features = false }
 rand = "0.8.6"
 rangemap = "1.3.0"
 reqwest = { version = "0.13", default-features = false, features = [
@@ -286,7 +215,6 @@ reqwest = { version = "0.13", default-features = false, features = [
   "query",
   "stream",
 ] }
-reqwest-eventsource = { package = "aha-reqwest-eventsource", version = "0.1" }
 resvg = "0.47.0"
 rust-embed = { version = "8.7.0", features = ["include-exclude"] }
 rustc-hash = "2.1.1"
@@ -310,12 +238,10 @@ serde_json = { version = "1.0", features = ["raw_value"] }
 serde_urlencoded = "0.7"
 serde_with = "^3.21"
 serde_yaml = "0.8"
-session-sharing-protocol = { path = "vendor/upstream/session-sharing-protocol-0.0.0" }
 similar = { version = "2.7", features = ["inline"] }
 simplelog = "0.12.2"
 smallvec = "1.6.1"
 smol_str = "0.2.2"
-strsim = "0.11"
 strum = "0.27"
 strum_macros = "0.27"
 tempfile = "3.8.0"
@@ -323,15 +249,7 @@ thiserror = "2.0.17"
 tokio = "1.47.1"
 tokio-util = { version = "0.7", features = ["io"] }
 toml_edit = "0.25.5"
-tower = "0.5.2"
-tower-http = "0.6.6"
 tracing = "0.1.40"
-tracing-futures = "0.2.5"
-tracing-opentelemetry = { version = "0.33.0", default-features = false }
-tracing-subscriber = { version = "0.3.22", default-features = false, features = [
-  "registry",
-  "std",
-] }
 arborium = { version = "2", default-features = false }
 unicode-general-category = "1.1.0"
 unicode-linebreak = "0.1.5"
@@ -342,8 +260,6 @@ vec1 = { version = "1.8.0", features = ["serde"] }
 version-compare = "0.1"
 vte = { path = "vendor/upstream/vte-0.13.0", default-features = false }
 walkdir = "2"
-warp-workflows = { path = "vendor/upstream/warp-workflows-0.1.0" }
-warp_multi_agent_api = { path = "vendor/upstream/warp_multi_agent_api-0.0.0" }
 wasm-bindgen = "0.2.89"
 wasm-bindgen-futures = "0.4.42"
 web-sys = { version = "0.3.69", features = [
@@ -382,7 +298,6 @@ memo-map = "0.3.1"
 async-recursion = "1.0.0"
 getset = "0.1.1"
 regex = "1.11.1"
-rquickjs = { version = "0.3.1" }
 dirs = "6.0.0"
 rayon = "1.10.0"
 sha2 = "0.10"
@@ -390,7 +305,6 @@ shellexpand = "3.1.1"
 warp-command-signatures = { path = "vendor/upstream/warp-command-signatures-0.0.0", default-features = false }
 winit = { path = "vendor/upstream/winit-0.30.13" }
 x11rb = "0.13.0"
-mockito = "1.7.0"
 sysinfo = { version = "0.37.0", default-features = false, features = [
   "system",
   "multithread",
@@ -412,10 +326,7 @@ windows-registry = { version = "0.2.0" }
 windows-result = { version = "0.2.0" }
 winreg = "0.55.0"
 typed-path = "0.10.0"
-streaming-iterator = "0.1.0"
 derivative = "2.2.0"
-parquet = { version = "55.0.0", features = ["arrow"] }
-rmcp = { version = "1.6", default-features = false, features = ["base64", "client"] }
 
 [profile.release]
 # Use line-tables-only (debug = 1) rather than full debuginfo (debug = 2 /
@@ -443,24 +354,9 @@ split-debuginfo = "unpacked"
 [profile.dev.package]
 # Improve the performance of core terminal logic.
 warp_terminal.opt-level = 3
-# Minimize the runtime overhead of CPU profiling at the cost of a small
-# increase in compile time for this crate.
-backtrace.opt-level = 3
-# Minimize the runtime overhead of CPU profiling at the cost of a small
-# increase in compile time for this crate.
-pprof.opt-level = 3
-# Ensure jemalloc is optimized for performance.
-tikv-jemallocator.opt-level = 3
-tikv-jemalloc-sys.opt-level = 3
-jemalloc_pprof.opt-level = 3
-pprof_util.opt-level = 3
 # Vastly improve runtime performance of some font and text layout logic
 # at the cost of a small increase in compile time for this crate.
 ttf-parser.opt-level = 3
-# Improve the performance of Agent Mode diff application, particularly in tests.
-strsim.opt-level = 3
-# Improve performance of SSE stream parsing.
-eventsource-stream.opt-level = 3
 memchr.opt-level = 3
 nom.opt-level = 3
 # Improve performance of core runtime components slightly.
@@ -575,7 +471,3 @@ core-text = { path = "vendor/upstream/core-text-21.1.0" }
 objc = { path = "vendor/upstream/objc-0.2.7" }
 pathfinder_simd = { path = "vendor/upstream/pathfinder_simd-0.5.4" }
 yaml-rust = { path = "vendor/upstream/yaml-rust-0.4.5" }
-
-tink-core = { path = "vendor/upstream/tink-core-0.3.0" }
-tink-proto = { path = "vendor/upstream/tink-proto-0.3.0" }
-tink-hybrid = { path = "vendor/upstream/tink-hybrid-0.3.0" }

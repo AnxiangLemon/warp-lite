@@ -89,14 +89,7 @@ pub(crate) fn create_tab(
 fn tab_create_action(params: &serde_json::Value) -> Result<WorkspaceAction, ControlError> {
     let params = decode_params::<TabCreateParams>(params)?;
     match params.tab_type {
-        None | Some(TabType::Terminal) => Ok(WorkspaceAction::AddTerminalTab {
-            hide_homepage: false,
-        }),
-        Some(TabType::Agent) => Ok(WorkspaceAction::AddAgentTab),
+        None | Some(TabType::Terminal) => Ok(WorkspaceAction::AddTerminalTab),
         Some(TabType::Default) => Ok(WorkspaceAction::AddDefaultTab),
-        Some(TabType::CloudAgent) => Err(ControlError::new(
-            ErrorCode::UnsupportedAction,
-            "tab.create does not support cloud-agent tabs",
-        )),
     }
 }

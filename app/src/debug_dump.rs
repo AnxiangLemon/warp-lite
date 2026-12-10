@@ -1,4 +1,4 @@
-//! This module contains the code path for the [`warp_cli::Command::DumpDebugInfo`] subcommand.
+//! Handles the `--dump-debug-info` flag.
 //!
 //! This is intended to never be used by a vast majority of users. This is only intended for users
 //! who are unable to run Warp and want to provide us, the dev team, with useful debugging
@@ -16,12 +16,6 @@ pub(crate) fn run() -> anyhow::Result<()> {
         let uname = collect_output_or_suggest_install("uname -a");
         println!("uname(1) output: {}", uname.trim_end());
     }
-
-    #[cfg(target_os = "linux")]
-    println!(
-        "Package type: {:?}",
-        crate::autoupdate::linux::UpdateMethod::detect()
-    );
 
     #[cfg_attr(windows, expect(unused_mut))]
     #[cfg_attr(target_os = "macos", expect(unused))]

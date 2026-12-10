@@ -1,15 +1,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-#[cfg(test)]
-use std::sync::Arc;
-#[cfg(not(test))]
-use std::sync::OnceLock;
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 
 use chrono::{Local, SecondsFormat};
-#[cfg(test)]
-use parking_lot::Mutex;
 use warp_completer::completer::{CommandExitStatus, CommandOutput};
 use warp_errors::report_error;
 
@@ -33,14 +27,12 @@ pub(crate) struct ChipCommandLogEntry<'a> {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PromptChipExecutionPhase {
     Value,
-    OnClick,
 }
 
 impl PromptChipExecutionPhase {
     fn as_str(self) -> &'static str {
         match self {
             Self::Value => "value",
-            Self::OnClick => "on_click",
         }
     }
 }
@@ -48,13 +40,8 @@ impl PromptChipExecutionPhase {
 #[derive(Clone)]
 pub(crate) enum PromptChipLogger {
     Disabled,
-    Runtime {
-        sender: mpsc::Sender<String>,
-    },
-    #[cfg(test)]
-    TestBuffer {
-        entries: Arc<Mutex<Vec<String>>>,
-    },
+
+    Runtime { sender: mpsc::Sender<String> },
 }
 
 impl Default for PromptChipLogger {
@@ -65,32 +52,19 @@ impl Default for PromptChipLogger {
 
 impl PromptChipLogger {
     pub(crate) fn shared() -> Self {
-        cfg_if::cfg_if! {
-            if #[cfg(test)] {
-                Self::Disabled
-            } else {
-                static SHARED_LOGGER: OnceLock<PromptChipLogger> = OnceLock::new();
-                SHARED_LOGGER.get_or_init(Self::init_runtime).clone()
-            }
+        if cfg!(test) {
+            return Self::Disabled;
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_test_buffer(entries: Arc<Mutex<Vec<String>>>) -> Self {
-        Self::TestBuffer { entries }
+        static SHARED_LOGGER: OnceLock<PromptChipLogger> = OnceLock::new();
+        SHARED_LOGGER.get_or_init(Self::init_runtime).clone()
     }
 
     pub(crate) fn log_shell_command(&self, entry: &ChipCommandLogEntry<'_>) {
-        let formatted = format_log_entry(entry);
-
         match self {
             Self::Disabled => {}
+
             Self::Runtime { sender } => {
-                let _ = sender.send(formatted);
-            }
-            #[cfg(test)]
-            Self::TestBuffer { entries } => {
-                entries.lock().push(formatted);
+                let _ = sender.send(format_log_entry(entry));
             }
         }
     }

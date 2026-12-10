@@ -14,10 +14,9 @@ ADDITIONAL_LICENSES = [
     ("Hack Font", "MIT", "app/assets/bundled/fonts/hack/LICENSE.md"),
     ("Roboto Font", "OFL-1.1", "app/assets/bundled/fonts/roboto/LICENSE.txt"),
     ("bash-preexec", "MIT", "app/assets/bundled/bootstrap/bash-preexec-LICENSE.md"),
-    ("rudder-sdk-rust", "MIT", "app/src/server/telemetry/LICENSE-RUDDER-SDK-RUST.txt"),
     ("Windows Terminal / OpenConsole / ConPTY", "MIT", "app/assets/windows/LICENSE-WINDOWS-TERMINAL"),
     ("DirectX Shader Compiler", "NCSA", "app/assets/windows/LICENSE-DXC"),
-    ("GitHub Desktop", "MIT", "app/src/code_review/GITHUB-DESKTOP-LICENSE"),
+    ("GitHub Desktop", "MIT", "app/src/util/file/external_editor/LICENSE-GITHUB-DESKTOP"),
 ]
 
 

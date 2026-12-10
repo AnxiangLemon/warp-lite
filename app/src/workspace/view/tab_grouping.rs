@@ -5,7 +5,6 @@ use warp_core::features::FeatureFlag;
 use warpui::{EntityId, UpdateView, ViewContext};
 
 use super::{Workspace, group_member_indices};
-use crate::lite_i18n::choose;
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::tab::{MOVE_TO_GROUP_LABEL, TabData};
 use crate::workspace::action::{TabContextMenuAnchor, WorkspaceAction};
@@ -38,7 +37,7 @@ impl Workspace {
                 }
             }
         }
-        choose("New Group", "新分组").to_string()
+        "新分组".to_string()
     }
 
     /// Clears the multi-selection on every tab.
@@ -490,7 +489,7 @@ impl Workspace {
     fn tab_selection_menu_items(&self) -> Vec<MenuItem<WorkspaceAction>> {
         let shared_group = self.selection_shared_group();
         let mut menu_items = vec![
-            MenuItemFields::new(choose("Create group from tabs", "将所选标签页加入新分组"))
+            MenuItemFields::new("将所选标签页加入新分组")
                 .with_on_select_action(WorkspaceAction::NewTabGroupFromSelectedTabs)
                 .into_item(),
         ];
@@ -498,7 +497,7 @@ impl Workspace {
         // Only single-group selections have an unambiguous group to leave.
         if shared_group.is_some() {
             menu_items.push(
-                MenuItemFields::new(choose("Remove from group", "从分组移除"))
+                MenuItemFields::new("从分组移除")
                     .with_on_select_action(WorkspaceAction::RemoveSelectedTabsFromGroup)
                     .into_item(),
             );
@@ -727,7 +726,7 @@ impl Workspace {
                     .tab_groups
                     .get(&group_id)
                     .and_then(|g| g.name.clone())
-                    .unwrap_or_else(|| choose("Untitled group", "未命名分组").to_string());
+                    .unwrap_or_else(|| "未命名分组".to_string());
                 let action = match tab_index {
                     Some(tab_index) => WorkspaceAction::MoveTabToGroup {
                         tab_index,

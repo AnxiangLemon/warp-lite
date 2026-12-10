@@ -36,7 +36,6 @@ fn content_height_for_row_count(count: f32, appearance: &Appearance) -> f32 {
 /// this positioner exclusively.
 pub struct InlineMenuPositioner {
     size_info: SizeInfo,
-    terminal_content_position_id: String,
     /// The save position ID for the input box (prompt, editor, message bar, padding)
     /// WITHOUT the inline menu. Used to measure the input height from the previous frame
     /// for pane-aware height capping.
@@ -51,7 +50,6 @@ pub struct InlineMenuPositioner {
 impl InlineMenuPositioner {
     pub fn new(
         suggestions_mode_model: &ModelHandle<InputSuggestionsModeModel>,
-        terminal_content_position_id: String,
         input_save_position_id: String,
         size_info: SizeInfo,
         window_id: WindowId,
@@ -64,7 +62,6 @@ impl InlineMenuPositioner {
 
         Self {
             size_info,
-            terminal_content_position_id,
             input_save_position_id,
             window_id,
             suggestions_mode_model: suggestions_mode_model.clone(),
@@ -186,11 +183,7 @@ impl InlineMenuPositioner {
         } else {
             0.
         };
-        if crate::terminal::input::inline_menu::agent_view_is_active(app) {
-            header_height
-        } else {
-            header_height + standard_message_bar_height(app) + INLINE_MENU_BORDER_WIDTH
-        }
+        header_height + standard_message_bar_height(app) + INLINE_MENU_BORDER_WIDTH
     }
 
     /// Applies a resize delta to the given menu type's content height, clamping to the

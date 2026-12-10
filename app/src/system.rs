@@ -1,5 +1,6 @@
+#[cfg(windows)]
 mod info;
-mod memory_footprint;
+#[cfg(windows)]
 pub use info::SystemInfo;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
@@ -30,9 +31,3 @@ impl Entity for SystemStats {
 }
 
 impl SingletonEntity for SystemStats {}
-
-pub fn long_os_version(ctx: &warpui::AppContext) -> Option<String> {
-    crate::system::SystemInfo::as_ref(ctx)
-        .long_os_version()
-        .map(ToOwned::to_owned)
-}

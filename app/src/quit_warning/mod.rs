@@ -1,89 +1,43 @@
-use std::fmt::Write;
-
 use itertools::Itertools;
-use settings::ToggleableSetting as _;
-use warp_errors::report_if_error;
 use warpui::modals::{AlertDialogWithCallbacks, AppModalCallback, ModalButton};
-use warpui::{
-    AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, WeakViewHandle, WindowId,
-};
+use warpui::{AppContext, WeakViewHandle, WindowId};
 
-use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
-use crate::code::view::CodeView;
-use crate::code_review::code_review_view::CodeReviewView;
-use crate::lite_i18n::choose;
-use crate::pane_group::{PaneGroup, PaneId, TerminalPane};
-use crate::server::telemetry::CloseTarget;
+use crate::pane_group::PaneGroup;
 use crate::session_management::{RunningSessionSummary, SessionNavigationData};
-use crate::settings::CodeSettings;
-use crate::terminal::general_settings::GeneralSettings;
 use crate::workspace::Workspace;
-use crate::{TelemetryEvent, send_telemetry_from_app_ctx};
 
 /// Scope of what's being quit/closed.
 #[derive(Clone)]
-enum QuitScope<'a> {
-    Pane {
-        pane_group: &'a PaneGroup,
-        pane_group_id: EntityId,
-        window_id: WindowId,
-        pane_id: PaneId,
-    },
+enum QuitScope {
     Tabs(Vec<WeakViewHandle<PaneGroup>>),
     Window(WindowId),
     App,
-    #[allow(dead_code)]
-    EditorTab {
-        file_name: Option<String>,
-        editor_status: Vec<CodeEditorStatus>,
-    }, // TODO: Include the "log out" confirmation modal too.
 }
 
 /// Summary of unsaved data and running processes to show the user before they quit.
-pub struct UnsavedStateSummary<'a> {
-    scope: QuitScope<'a>,
+pub struct UnsavedStateSummary {
+    scope: QuitScope,
 
     /// Total number of long-running commands.
     pub total_long_running_commands: usize,
-    /// Number of windows with long-running commands.
-    windows_with_long_running_commands: usize,
-    /// Number of tabs with long-running commands.
-    tabs_with_long_running_commands: usize,
 
     /// All terminal sessions in this scope.
     terminal_sessions: Vec<SessionNavigationData>,
-
-    /// The number of live shared sessions.
-    pub shared_sessions: usize,
-    /// Whether or not there are unsaved code changes.
-    unsaved_code_changes: bool,
 }
 
 /// Builder for a warning dialog that displays unsaved state.
 pub struct QuitWarningDialog<'a> {
-    state: &'a UnsavedStateSummary<'a>,
+    state: &'a UnsavedStateSummary,
 
     on_confirm: Option<AppModalCallback>,
     on_cancel: Option<AppModalCallback>,
     on_show_processes: Option<AppModalCallback>,
-    on_save_changes: Option<AppModalCallback>,
-    on_discard_changes: Option<AppModalCallback>,
 }
 
-impl QuitScope<'_> {
+impl QuitScope {
     /// All sessions in this scope.
     fn sessions(&self, ctx: &AppContext) -> Vec<SessionNavigationData> {
         match self {
-            Self::Pane {
-                pane_group,
-                pane_id,
-                pane_group_id,
-                window_id,
-            } => pane_group
-                .downcast_pane_by_id::<TerminalPane>(*pane_id)
-                .map(|pane| pane.session_navigation_data(*pane_group_id, *window_id, ctx))
-                .into_iter()
-                .collect_vec(),
             Self::Tabs(tabs) => {
                 // We can't use SessionNavigationData::all_sessions here, as the caller is likely
                 // updating the tab's Workspace. This temporarily removes it from the app context,
@@ -103,136 +57,11 @@ impl QuitScope<'_> {
                 .filter(|session| session.window_id() == *window_id)
                 .collect_vec(),
             Self::App => SessionNavigationData::all_sessions(ctx).collect_vec(),
-            Self::EditorTab { .. } => Vec::new(),
-        }
-    }
-
-    /// All code editors in this scope.
-    fn code_editors(&self, ctx: &AppContext) -> Vec<CodeEditorStatus> {
-        {
-            let _ = ctx;
-            Vec::new()
-        }
-    }
-
-    /// All code review views in this scope (from the panel, not panes).
-    fn code_review_views(&self, ctx: &AppContext) -> Vec<CodeEditorStatus> {
-        match self {
-            Self::Pane { .. } => {
-                vec![] // There cannot be a code review view in a pane.
-            }
-            Self::Tabs(tabs) => {
-                let window_ids: Vec<_> = tabs
-                    .iter()
-                    .filter_map(|tab| tab.upgrade(ctx))
-                    .map(|pane_group| pane_group.window_id(ctx))
-                    .unique()
-                    .collect();
-                window_ids
-                    .into_iter()
-                    .flat_map(|window_id| {
-                        CodeEditorStatus::code_review_views_in_window(window_id, ctx)
-                    })
-                    .collect_vec()
-            }
-            Self::Window(window_id) => {
-                CodeEditorStatus::code_review_views_in_window(*window_id, ctx).collect_vec()
-            }
-            Self::App => ctx
-                .window_ids()
-                .flat_map(|window_id| CodeEditorStatus::code_review_views_in_window(window_id, ctx))
-                .collect_vec(),
-            Self::EditorTab { .. } => vec![],
-        }
-    }
-
-    /// All code editor views (code panes) in this scope, as handles for saving.
-    fn code_view_handles(&self, ctx: &AppContext) -> Vec<ViewHandle<CodeView>> {
-        {
-            let _ = ctx;
-            Vec::new()
-        }
-    }
-
-    /// All code review views in this scope, as handles for saving.
-    fn code_review_view_handles(&self, ctx: &AppContext) -> Vec<ViewHandle<CodeReviewView>> {
-        match self {
-            Self::Pane { .. } | Self::EditorTab { .. } => Vec::new(),
-            Self::Tabs(tabs) => {
-                let window_ids: Vec<_> = tabs
-                    .iter()
-                    .filter_map(|tab| tab.upgrade(ctx))
-                    .map(|pane_group| pane_group.window_id(ctx))
-                    .unique()
-                    .collect();
-                window_ids
-                    .into_iter()
-                    .flat_map(|window_id| {
-                        ctx.views_of_type::<CodeReviewView>(window_id)
-                            .into_iter()
-                            .flatten()
-                    })
-                    .collect()
-            }
-            Self::Window(window_id) => ctx
-                .views_of_type::<CodeReviewView>(*window_id)
-                .into_iter()
-                .flatten()
-                .collect(),
-            Self::App => ctx
-                .window_ids()
-                .flat_map(|window_id| {
-                    ctx.views_of_type::<CodeReviewView>(window_id)
-                        .into_iter()
-                        .flatten()
-                })
-                .collect(),
-        }
-    }
-
-    /// Count of shared sessions in this scope.
-    fn shared_sessions(&self, ctx: &AppContext) -> usize {
-        match self {
-            Self::Pane {
-                pane_group,
-                pane_id,
-                ..
-            } => pane_group
-                .terminal_view_from_pane_id(*pane_id, ctx)
-                .filter(|view| view.as_ref(ctx).is_sharing_session())
-                .into_iter()
-                .count(),
-            Self::Tabs(tabs) => tabs
-                .iter()
-                .filter_map(|tab| tab.upgrade(ctx))
-                .map(|tab| tab.as_ref(ctx).number_of_shared_sessions(ctx))
-                .sum(),
-            Self::Window(window_id) => ctx
-                .views_of_type::<PaneGroup>(*window_id)
-                .map(|views| {
-                    views
-                        .into_iter()
-                        .map(|view| view.as_ref(ctx).number_of_shared_sessions(ctx))
-                        .sum()
-                })
-                .unwrap_or_default(),
-            Self::App => crate::session_management::num_shared_sessions(ctx),
-            Self::EditorTab { .. } => 0,
-        }
-    }
-
-    fn close_target(&self) -> CloseTarget {
-        match self {
-            Self::Pane { .. } => CloseTarget::Pane,
-            Self::Tabs(_) => CloseTarget::Tab,
-            Self::Window(_) => CloseTarget::Window,
-            Self::App => CloseTarget::App,
-            Self::EditorTab { .. } => CloseTarget::EditorTab,
         }
     }
 }
 
-impl UnsavedStateSummary<'static> {
+impl UnsavedStateSummary {
     pub fn for_app(ctx: &mut AppContext) -> Self {
         Self::for_scope(QuitScope::App, ctx)
     }
@@ -244,99 +73,22 @@ impl UnsavedStateSummary<'static> {
     pub fn for_tabs(tabs: Vec<WeakViewHandle<PaneGroup>>, ctx: &mut AppContext) -> Self {
         Self::for_scope(QuitScope::Tabs(tabs), ctx)
     }
-
-    #[allow(dead_code)]
-    pub fn for_editor_tab(
-        file_name: Option<String>,
-        editor_status: Vec<CodeEditorStatus>,
-        ctx: &mut AppContext,
-    ) -> Self {
-        Self::for_scope(
-            QuitScope::EditorTab {
-                file_name,
-                editor_status,
-            },
-            ctx,
-        )
-    }
 }
 
-impl<'a> UnsavedStateSummary<'a> {
-    pub fn for_pane(
-        pane_group: &'a PaneGroup,
-        pane_id: PaneId,
-        ctx: &mut ViewContext<PaneGroup>,
-    ) -> Self {
-        Self::for_scope(
-            QuitScope::Pane {
-                pane_group,
-                pane_id,
-                pane_group_id: ctx.view_id(),
-                window_id: ctx.window_id(),
-            },
-            ctx,
-        )
-    }
-
-    fn for_scope(scope: QuitScope<'a>, ctx: &mut AppContext) -> Self {
+impl UnsavedStateSummary {
+    fn for_scope(scope: QuitScope, ctx: &mut AppContext) -> Self {
         let sessions = scope.sessions(ctx);
         let sessions_summary = RunningSessionSummary::new(&sessions);
-
-        let code_editors = scope.code_editors(ctx);
-        let code_editor_summary = CodeEditorSummary::new(&code_editors);
-
-        let code_review_views = scope.code_review_views(ctx);
-        let code_review_summary = CodeEditorSummary::new(&code_review_views);
-
-        let num_shared_sessions = scope.shared_sessions(ctx);
 
         UnsavedStateSummary {
             scope,
             total_long_running_commands: sessions_summary.long_running_cmds.len(),
-            windows_with_long_running_commands: sessions_summary.windows_running().len(),
-            tabs_with_long_running_commands: sessions_summary.tabs_running().len(),
             terminal_sessions: sessions,
-            shared_sessions: num_shared_sessions,
-            unsaved_code_changes: !code_editor_summary.unsaved_changes.is_empty()
-                || !code_review_summary.unsaved_changes.is_empty(),
         }
     }
 
-    pub fn should_display_warning(&self, ctx: &AppContext) -> bool {
-        return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
-        *GeneralSettings::as_ref(ctx).show_warning_before_quitting
-            && (self.total_long_running_commands > 0
-                || self.shared_sessions > 0
-                || self.unsaved_code_changes)
-    }
-
-    /// Auto-save-aware variant of [`Self::should_display_warning`].
-    ///
-    /// When the auto-save setting is off, this behaves exactly like
-    /// `should_display_warning` (no side effects). When auto-save is on, it
-    /// flushes all saveable unsaved code editors in scope (silently, so no
-    /// "File saved." toast) and returns whether a warning is still warranted for
-    /// things auto-save can't handle: running processes, shared sessions, or
-    /// unsaved changes with no backing file (e.g. untitled buffers).
-    pub fn save_unsaved_code_and_should_warn(&self, ctx: &mut AppContext) -> bool {
-        return matches!(self.scope, QuitScope::App | QuitScope::Window(_));
-        if !*CodeSettings::as_ref(ctx).auto_save {
-            return self.should_display_warning(ctx);
-        }
-
-        let mut unsaveable_changes_remain = false;
-        for code_view in self.scope.code_view_handles(ctx) {
-            unsaveable_changes_remain |=
-                code_view.update(ctx, |view, ctx| view.auto_save_all_unsaved_tabs(ctx));
-        }
-        for review_view in self.scope.code_review_view_handles(ctx) {
-            review_view.update(ctx, |view, ctx| view.auto_save_all_unsaved_files(ctx));
-        }
-
-        *GeneralSettings::as_ref(ctx).show_warning_before_quitting
-            && (self.total_long_running_commands > 0
-                || self.shared_sessions > 0
-                || unsaveable_changes_remain)
+    pub fn should_display_warning(&self) -> bool {
+        matches!(self.scope, QuitScope::App | QuitScope::Window(_))
     }
 
     pub fn running_sessions(&self) -> RunningSessionSummary<'_> {
@@ -350,87 +102,26 @@ impl<'a> UnsavedStateSummary<'a> {
 
     /// Builds warning text describing what unsaved data there is.
     pub fn warning_text(&self) -> String {
-        {
-            let scope = match self.scope {
-                QuitScope::Tabs(ref tabs) if tabs.len() == 1 => "当前标签页",
-                QuitScope::Window(_) => "当前窗口",
-                QuitScope::Pane { .. } => "当前面板",
-                QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => "这些会话",
-            };
-            let mut lines = Vec::new();
-            if self.total_long_running_commands > 0 {
-                lines.push(format!(
-                    "{scope}中有 {} 个进程仍在运行，关闭后这些进程会结束。",
-                    self.total_long_running_commands
-                ));
-            }
-            if self.shared_sessions > 0 {
-                lines.push(format!("当前正在共享 {} 个会话。", self.shared_sessions));
-            }
-            if self.unsaved_code_changes {
-                lines.push("存在未保存的文件更改。".to_owned());
-            }
-            if lines.is_empty() {
-                lines.push(match self.scope {
-                    QuitScope::App => "退出后会结束所有终端会话。".to_owned(),
-                    QuitScope::Window(_) => "关闭后会结束此窗口中的终端会话。".to_owned(),
-                    QuitScope::Tabs(_) => "关闭后会结束所选标签页中的终端会话。".to_owned(),
-                    QuitScope::Pane { .. } => "关闭后会结束此分屏中的终端会话。".to_owned(),
-                    QuitScope::EditorTab { .. } => "是否关闭当前页面？".to_owned(),
-                });
-            }
-            return lines.join("\n");
-        }
-
-        let mut info_text_lines = Vec::<String>::new();
-
-        let scope_suffix = match self.scope {
-            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => " in this tab.",
-            QuitScope::Window(_) => " in this window.",
-            QuitScope::Pane { .. } => " in this pane.",
-            QuitScope::App | QuitScope::Tabs(_) | QuitScope::EditorTab { .. } => ".",
+        let scope = match self.scope {
+            QuitScope::Tabs(ref tabs) if tabs.len() == 1 => "当前标签页",
+            QuitScope::Window(_) => "当前窗口",
+            QuitScope::App | QuitScope::Tabs(_) => "这些会话",
         };
-
+        let mut lines = Vec::new();
         if self.total_long_running_commands > 0 {
-            let mut process_info_text = format!(
-                "You have {} {} running",
-                self.total_long_running_commands,
-                pluralize(self.total_long_running_commands, "process", "processes")
-            );
-            if self.windows_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} windows",
-                    self.windows_with_long_running_commands
-                );
-            } else if self.tabs_with_long_running_commands > 1 {
-                let _ = write!(
-                    &mut process_info_text,
-                    " in {} tabs",
-                    self.tabs_with_long_running_commands
-                );
-            }
-            process_info_text.push_str(scope_suffix);
-            info_text_lines.push(process_info_text);
-        }
-
-        if self.shared_sessions > 0 {
-            info_text_lines.push(format!(
-                "You are sharing {} {}{scope_suffix}",
-                self.shared_sessions,
-                pluralize(self.shared_sessions, "session", "sessions")
+            lines.push(format!(
+                "{scope}中有 {} 个进程仍在运行，关闭后这些进程会结束。",
+                self.total_long_running_commands
             ));
         }
-
-        if self.unsaved_code_changes {
-            if let QuitScope::EditorTab { ref file_name, .. } = self.scope {
-                info_text_lines.push(format!("Do you want to save the changes you made to {}? Your changes will be discarded if you don't save them.", file_name.clone().unwrap_or("this file".to_string())));
-            } else {
-                info_text_lines.push(format!("You have unsaved file changes{scope_suffix}"));
-            }
+        if lines.is_empty() {
+            lines.push(match self.scope {
+                QuitScope::App => "退出后会结束所有终端会话。".to_owned(),
+                QuitScope::Window(_) => "关闭后会结束此窗口中的终端会话。".to_owned(),
+                QuitScope::Tabs(_) => "关闭后会结束所选标签页中的终端会话。".to_owned(),
+            });
         }
-
-        info_text_lines.join("\n")
+        lines.join("\n")
     }
 }
 
@@ -441,8 +132,6 @@ impl<'a> QuitWarningDialog<'a> {
             on_confirm: None,
             on_cancel: None,
             on_show_processes: None,
-            on_save_changes: None,
-            on_discard_changes: None,
         }
     }
 
@@ -464,62 +153,29 @@ impl<'a> QuitWarningDialog<'a> {
         self
     }
 
-    #[allow(dead_code)]
-    /// Set the callback to invoke if the user wants to save changes before exiting an editor tab.
-    pub fn on_save_changes<F: FnOnce(&mut AppContext) + 'static>(mut self, f: F) -> Self {
-        self.on_save_changes = Some(Box::new(f));
-        self
-    }
-
-    #[allow(dead_code)]
-    /// Set the callback to invoke if the user wants to discard changes before exiting an editor tab.
-    pub fn on_discard_changes<F: FnOnce(&mut AppContext) + 'static>(mut self, f: F) -> Self {
-        self.on_discard_changes = Some(Box::new(f));
-        self
-    }
-
     pub fn build(self) -> AlertDialogWithCallbacks<AppModalCallback> {
         let QuitWarningDialog {
             state,
             on_confirm,
             on_cancel,
             on_show_processes,
-            on_save_changes,
-            on_discard_changes,
         } = self;
 
         let mut buttons = Vec::new();
 
         if let Some(callback) = on_confirm {
             let confirm_title = match state.scope {
-                QuitScope::Window(_) | QuitScope::Tabs(_) | QuitScope::Pane { .. } => {
-                    choose("Yes, close", "确认关闭")
-                }
-                QuitScope::App => choose("Yes, quit", "确认退出"),
+                QuitScope::App => "确认退出",
                 _ => "",
             };
             buttons.push(ModalButton::for_app(confirm_title.to_string(), callback));
-        }
-
-        if let Some(callback) = on_save_changes {
-            buttons.push(ModalButton::for_app(
-                choose("Save", "保存").to_string(),
-                callback,
-            ));
-        }
-
-        if let Some(callback) = on_discard_changes {
-            buttons.push(ModalButton::for_app(
-                choose("Don't Save", "不保存").to_string(),
-                callback,
-            ));
         }
 
         if let Some(callback) = on_show_processes
             && state.total_long_running_commands > 0
         {
             buttons.push(ModalButton::for_app(
-                choose("Show running processes", "查看进程").to_string(),
+                "查看进程".to_string(),
                 move |app| {
                     callback(app);
                 },
@@ -527,41 +183,22 @@ impl<'a> QuitWarningDialog<'a> {
         }
 
         if let Some(callback) = on_cancel {
-            buttons.push(ModalButton::for_app(
-                choose("Cancel", "取消").to_string(),
-                callback,
-            ));
+            buttons.push(ModalButton::for_app("取消".to_string(), callback));
         }
 
         let title = match &state.scope {
-            QuitScope::Pane { .. } => choose("Close pane?", "关闭面板？"),
-            QuitScope::Tabs(tabs) if tabs.len() == 1 => choose("Close tab?", "关闭标签页？"),
-            QuitScope::Tabs(_) => choose("Close tabs?", "关闭这些标签页？"),
-            QuitScope::Window(_) => choose("Close window?", "关闭窗口？"),
-            QuitScope::App => choose("Quit Warp?", "退出 Warp Lite？"),
-            QuitScope::EditorTab { .. } => choose("Save changes?", "保存更改？"),
+            QuitScope::Tabs(tabs) if tabs.len() == 1 => "关闭标签页？",
+            QuitScope::Tabs(_) => "关闭这些标签页？",
+            QuitScope::Window(_) => "关闭窗口？",
+            QuitScope::App => "退出 Warp Lite？",
         };
 
-        AlertDialogWithCallbacks::for_app(
-            title,
-            state.warning_text(),
-            buttons,
-            on_disable_warning_modal,
-        )
+        AlertDialogWithCallbacks::for_app(title, state.warning_text(), buttons, |_| {})
     }
 
     /// Show the quit warning dialog. This returns `true` if the dialog was shown, and `false` if
     /// the current platform doesn't support showing a modal.
     pub fn show(self, ctx: &mut AppContext) -> bool {
-        send_telemetry_from_app_ctx!(
-            TelemetryEvent::QuitModalShown {
-                running_processes: self.state.total_long_running_commands as u32,
-                shared_sessions: self.state.shared_sessions as u32,
-                modal_for: self.state.scope.close_target()
-            },
-            ctx
-        );
-
         let session_summary = self.state.running_sessions();
         let dialog = self.build();
         // We don't support showing a modal on all platforms.
@@ -592,21 +229,4 @@ impl<'a> QuitWarningDialog<'a> {
         }
         shown
     }
-}
-
-fn pluralize<'a>(count: usize, singular: &'a str, plural: &'a str) -> &'a str {
-    if count > 1 { plural } else { singular }
-}
-
-/// Callback to disable the quit warning modal.
-fn on_disable_warning_modal(ctx: &mut AppContext) {
-    return;
-    GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-        report_if_error!(
-            general_settings
-                .show_warning_before_quitting
-                .toggle_and_save_value(ctx)
-        );
-    });
-    send_telemetry_from_app_ctx!(TelemetryEvent::QuitModalDisabled, ctx);
 }

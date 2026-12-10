@@ -13,6 +13,8 @@ extern crate rustc_version;
 use rustc_version::Channel;
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(pf_rustc_nightly)");
+
     // Assert we haven't travelled back in time
     assert!(rustc_version::version().unwrap().major >= 1);
 

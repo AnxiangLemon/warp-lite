@@ -239,8 +239,6 @@ fn test_alias_expansion_path_skips_multiple_flags_before_subcommand() {
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn embedded_git_subcommands_remain_available() {
-    #[cfg(feature = "cli_signatures")]
-    warp_core::features::mark_initialized();
     let registry = CommandRegistry::global_instance();
 
     let signature = registry
@@ -253,8 +251,6 @@ fn embedded_git_subcommands_remain_available() {
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn embedded_powershell_options_remain_available() {
-    #[cfg(feature = "cli_signatures")]
-    warp_core::features::mark_initialized();
     let registry = CommandRegistry::global_instance();
 
     let signature = registry

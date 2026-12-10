@@ -22,8 +22,6 @@ use crate::editor::{
     EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions,
     TextOptions,
 };
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::{FindOption, TelemetryEvent};
 use crate::settings::InputModeSettings;
 use crate::themes::theme::Fill;
 use crate::ui_components::blended_colors;
@@ -39,16 +37,12 @@ pub const FIND_EDITOR_BORDER_RADIUS: f32 = 6.;
 pub(crate) const FIND_EDITOR_BORDER_WIDTH: f32 = 1.;
 const FIND_EDITOR_FONT_SIZE: f32 = 12.;
 
-pub const REGEX_TOGGLE_LABEL: &str = ". *";
-pub const REGEX_TOGGLE_TOOLTIP: &str = crate::lite_i18n::choose("Regex toggle", "正则表达式");
+pub const REGEX_TOGGLE_TOOLTIP: &str = "正则表达式";
 
-pub const CASE_SENSITIVE_LABEL: &str = "Aa";
-pub const CASE_SENSITIVE_TOOLTIP: &str =
-    crate::lite_i18n::choose("Case sensitive search", "区分大小写");
+pub const CASE_SENSITIVE_TOOLTIP: &str = "区分大小写";
 
-pub const FIND_WITHIN_BLOCK_TOOLTIP: &str =
-    crate::lite_i18n::choose("Find in selected block", "在所选命令块中查找");
-pub const FIND_PLACEHOLDER_TEXT: &str = crate::lite_i18n::choose("Find", "查找");
+pub const FIND_WITHIN_BLOCK_TOOLTIP: &str = "在所选命令块中查找";
+pub const FIND_PLACEHOLDER_TEXT: &str = "查找";
 
 // Moving FindEvent, FindModel implementations away from terminal/.
 pub enum FindEvent {
@@ -282,13 +276,6 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             FindWithinBlockState::Disabled => FindWithinBlockState::Enabled,
             _ => return,
         };
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleFindOption {
-                option: FindOption::FindInBlock,
-                enabled: self.display_find_within_block == FindWithinBlockState::Enabled,
-            },
-            ctx
-        );
         ctx.emit(Event::ToggleFindInBlock {
             value: self.display_find_within_block == FindWithinBlockState::Enabled,
         });
@@ -296,13 +283,6 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
 
     fn toggle_case_sensitivity(&mut self, ctx: &mut ViewContext<Self>) {
         self.case_sensitivity_enabled = !self.case_sensitivity_enabled;
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleFindOption {
-                option: FindOption::CaseSensitive,
-                enabled: self.case_sensitivity_enabled
-            },
-            ctx
-        );
         ctx.emit(Event::ToggleCaseSensitivity {
             is_case_sensitive: self.case_sensitivity_enabled,
         });
@@ -310,13 +290,6 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
 
     fn toggle_regex_search(&mut self, ctx: &mut ViewContext<Self>) {
         self.regex_search_enabled = !self.regex_search_enabled;
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleFindOption {
-                option: FindOption::Regex,
-                enabled: self.regex_search_enabled
-            },
-            ctx
-        );
         ctx.emit(Event::ToggleRegexSearch {
             is_regex_enabled: self.regex_search_enabled,
         });
@@ -331,7 +304,7 @@ impl<T: FindModel + Entity<Event = FindEvent> + 'static> Find<T> {
             let label = if match_count > 0 {
                 format!("{}+ ...", match_count)
             } else {
-                crate::lite_i18n::choose("Scanning...", "正在搜索…").to_string()
+                "正在搜索…".to_string()
             };
             return Text::new_inline(label, appearance.ui_font_family(), FIND_EDITOR_FONT_SIZE)
                 .with_color(blended_colors::text_sub(

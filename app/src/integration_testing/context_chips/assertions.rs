@@ -10,10 +10,10 @@ pub fn assert_working_dir_is_present(tab_index: usize) -> AssertionCallback {
         let terminal_view = single_terminal_view_for_tab(app, window_id, tab_index);
         terminal_view.read(app, |view, ctx| {
             let prompt = view.current_prompt();
-            prompt.read(ctx, |prompt, ctx| {
+            prompt.read(ctx, |prompt, _| {
                 async_assert!(
                     prompt
-                        .latest_chip_value(&ContextChipKind::WorkingDirectory, ctx)
+                        .latest_chip_value(&ContextChipKind::WorkingDirectory)
                         .is_some(),
                     "Working dir chip doesn't have a value"
                 )

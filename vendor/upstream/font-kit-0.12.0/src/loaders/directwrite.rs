@@ -129,7 +129,7 @@ impl Font {
     /// of the font to load from it. If the data represents a single font, pass 0 for `font_index`.
     pub fn from_bytes(font_data: Arc<Vec<u8>>, font_index: u32) -> Result<Font, FontLoadingError> {
         let font_file =
-            DWriteFontFile::new_from_data(font_data.clone()).ok_or(FontLoadingError::Parse)?;
+            DWriteFontFile::new_from_buffer(font_data.clone()).ok_or(FontLoadingError::Parse)?;
         Font::from_dwrite_font_file(font_file, font_index, Some(font_data))
     }
 
@@ -183,7 +183,7 @@ impl Font {
     /// Determines whether a blob of raw font data represents a supported font, and, if so, what
     /// type of font it is.
     pub fn analyze_bytes(font_data: Arc<Vec<u8>>) -> Result<FileType, FontLoadingError> {
-        match DWriteFontFile::analyze_data(font_data) {
+        match DWriteFontFile::analyze_buffer(font_data) {
             0 => Err(FontLoadingError::Parse),
             1 => Ok(FileType::Single),
             font_count => Ok(FileType::Collection(font_count)),
@@ -209,6 +209,7 @@ impl Font {
         }
     }
 
+    /// Returns whether DirectWrite reports color glyphs for this font.
     pub fn is_colored(&self) -> bool {
         unsafe {
             let font_face = self.dwrite_font_face.as_ptr().cast::<IDWriteFontFace2>();

@@ -1,48 +1,39 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ::settings::{Setting, ToggleableSetting};
 use lazy_static::lazy_static;
 use warp_core::channel::ChannelState;
-use warp_core::context_flag::ContextFlag;
-use warp_core::semantic_selection::{
-    SemanticSelection, SemanticSelectionChangedEvent, SmartSelectEnabled,
-};
+use warp_core::semantic_selection::{SemanticSelection, SemanticSelectionChangedEvent};
 use warp_errors::{report_error, report_if_error};
 use warpui::elements::{
-    Align, Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
+    Align, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss,
     DispatchEventResult, Element, Empty, EventHandler, Fill, Flex, Hoverable, MainAxisAlignment,
     MainAxisSize, MouseState, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
 use warpui::keymap::{ContextPredicate, FixedBinding, Keystroke};
-use warpui::platform::{Cursor, GraphicsBackend};
 use warpui::rendering::GPUPowerPreference;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
     Action, AppContext, DisplayIdx, Entity, EventContext, ModelHandle, SingletonEntity, Tracked,
-    TypedActionView, View, ViewContext, ViewHandle, WindowId,
+    TypedActionView, View, ViewContext, ViewHandle,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use {
-    crate::settings::ForceX11, crate::settings::LinuxAppConfiguration,
+    crate::settings::LinuxAppConfiguration,
     warpui::platform::linux::windowing_system_is_customizable,
 };
 
 use super::keybindings::KeyBindingModifyingState;
 use super::settings_page::{
-    AdditionalInfo, CONTENT_FONT_SIZE, Category, HEADER_PADDING, LocalOnlyIconState, MatchData,
-    PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
-    TOGGLE_BUTTON_RIGHT_PADDING, ToggleState, add_setting, build_reset_button,
-    build_toggle_element, render_body_item, render_body_item_label, render_dropdown_item,
-    render_local_only_icon, render_sub_sub_header,
+    AdditionalInfo, CONTENT_FONT_SIZE, Category, HEADER_PADDING, MatchData, PageType,
+    SettingsPageMeta, SettingsPageViewHandle, SettingsWidget, ToggleState, add_setting,
+    build_reset_button, render_body_item, render_dropdown_item, render_sub_sub_header,
 };
 use super::{
     DisplayCount, SettingsAction, SettingsSection, ToggleSettingActionPair, features, flags,
-    render_beta_chip,
 };
 use crate::appearance::Appearance;
 use crate::default_terminal::DefaultTerminal;
@@ -51,55 +42,30 @@ use crate::editor::{
     SingleLineEditorOptions, TextOptions,
 };
 use crate::features::FeatureFlag;
-use crate::gpu_state::{GPUState, GPUStateEvent};
 use crate::root_view::QuakeModePinPosition;
-use crate::search::command_search::settings::CommandSearchSettings;
-use crate::server::telemetry::TelemetryEvent;
-use crate::settings::ai::AISettings;
-use crate::settings::native_preference::{NativePreferenceSettings, UserNativePreference};
 use crate::settings::{
-    AliasExpansionEnabled, AliasExpansionSettings, AppEditorSettings, AtContextMenuInTerminalMode,
-    AutocompleteSymbols, AutosuggestionKeybindingHint, ChangelogSettings, CloudPreferencesSettings,
-    CodeEditorLineNumberMode, CodeEditorLineNumberModeSetting, CodeSettings, CommandCorrections,
-    CompletionsOpenWhileTyping, CopyOnSelect, CtrlTabBehavior, DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES,
-    DefaultSessionMode, EnableSlashCommandsInTerminal, ErrorUnderliningEnabled, ExtraMetaKeys,
-    GPUSettings, GlobalHotkeyMode, InputSettings, InputSettingsChangedEvent,
-    LinuxSelectionClipboard, MiddleClickPasteEnabled, MouseScrollMultiplier,
-    OutlineCodebaseSymbolsForAtContextMenu, PreferLowPowerGPU, PreferredGraphicsBackend,
-    QUAKE_WINDOW_AUTOHIDE_SUPPORTED, QuakeModeSettings, ScrollSettings, ScrollSettingsChangedEvent,
-    SelectionSettings, ShowAutosuggestionIgnoreButton, ShowChangelogAfterUpdate,
-    ShowTerminalInputMessageBar, SshSettings, SyntaxHighlighting, TabBehavior,
-    UserNativeRedirectPreference, VimModeEnabled, VimStatusBar, VimUnnamedSystemClipboard,
+    AliasExpansionSettings, AppEditorSettings, CtrlTabBehavior,
+    DEFAULT_QUAKE_MODE_SIZE_PERCENTAGES, GPUSettings, GlobalHotkeyMode, InputSettings,
+    InputSettingsChangedEvent, QUAKE_WINDOW_AUTOHIDE_SUPPORTED, QuakeModeSettings, ScrollSettings,
+    ScrollSettingsChangedEvent, SelectionSettings, SshSettings, TabBehavior,
 };
-use crate::terminal::alt_screen_reporting::{
-    AltScreenReporting, FocusReportingEnabled, MouseReportingEnabled, ScrollReportingEnabled,
-};
-use crate::terminal::general_settings::{
-    AutoOpenCodeReviewPaneOnFirstAgentChange, GeneralSettings, LinkTooltip, LoginItem,
-    QuitOnLastWindowClosed, RestoreSession, ShowWarningBeforeQuitting,
-};
+use crate::terminal::BlockListSettings;
+use crate::terminal::alt_screen_reporting::AltScreenReporting;
+use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::input::OPEN_COMPLETIONS_KEYBINDING_NAME;
-use crate::terminal::keys_settings::{
-    ActivationHotkeyEnabled, CtrlTabBehaviorSetting, KeysSettings, KeysSettingsChangedEvent,
-};
+use crate::terminal::keys_settings::{KeysSettings, KeysSettingsChangedEvent};
 use crate::terminal::session_settings::{
     Notifications, NotificationsMode, NotificationsSettings, SessionSettings,
-    SessionSettingsChangedEvent, ShouldConfirmCloseSession, StartupShellOverride,
-    WorkingDirectoryConfig,
+    SessionSettingsChangedEvent,
 };
-use crate::terminal::settings::{
-    AsyncFindEnabled, MaximumGridSize, Osc52ClipboardAccess, Osc52ClipboardAccessSetting,
-    ShowTerminalZeroStateBlock, TerminalSettings, TerminalSettingsChangedEvent, UseAudibleBell,
-};
-use crate::terminal::{BlockListSettings, PreserveInputFocusOnBlockSelection, SnackbarEnabled};
+use crate::terminal::settings::{TerminalSettings, TerminalSettingsChangedEvent};
 use crate::undo_close::UndoCloseSettings;
 use crate::util::bindings::{
     keybinding_name_to_display_string, reset_keybinding_to_default, set_custom_keybinding,
 };
-use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown};
+use crate::view_components::{Dropdown, DropdownItem};
 use crate::workspace::WorkspaceAction;
-use crate::workspace::tab_settings::{NewTabPlacement, TabSettings, TabSettingsChangedEvent};
-use crate::{GlobalResourceHandles, send_telemetry_from_ctx, themes};
+use crate::{GlobalResourceHandles, themes};
 
 cfg_if::cfg_if! {
     if #[cfg(target_os = "macos")] {
@@ -359,22 +325,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 
     toggle_binding_pairs.push(
         ToggleSettingActionPair::new(
-            "quit warning modal",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleShowWarningBeforeQuitting,
-            )),
-            context,
-            flags::QUIT_WARNING_MODAL,
-        )
-        .with_enabled(|| !true)
-        .is_supported_on_current_platform(
-            GeneralSettings::as_ref(app)
-                .show_warning_before_quitting
-                .is_supported_on_current_platform(),
-        ),
-    );
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
             "mouse reporting",
             builder(SettingsAction::FeaturesPageToggle(
                 FeaturesPageAction::ToggleMouseReporting,
@@ -417,22 +367,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         .is_supported_on_current_platform(
             SelectionSettings::as_ref(app)
                 .middle_click_paste_enabled
-                .is_supported_on_current_platform(),
-        ),
-    );
-
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
-            "code as default editor",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleCodeAsDefaultEditor,
-            )),
-            context,
-            flags::CODE_AS_DEFAULT_EDITOR,
-        )
-        .is_supported_on_current_platform(
-            CodeSettings::as_ref(app)
-                .code_as_default_editor
                 .is_supported_on_current_platform(),
         ),
     );
@@ -525,50 +459,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         context,
         flags::SMART_SELECT_FLAG,
     ));
-    if FeatureFlag::AgentView.is_enabled() && AISettings::as_ref(app).is_any_ai_enabled(app) {
-        toggle_binding_pairs.push(
-            ToggleSettingActionPair::new(
-                "help block in new sessions",
-                builder(SettingsAction::FeaturesPageToggle(
-                    FeaturesPageAction::ToggleShowTerminalZeroStateBlock,
-                )),
-                context,
-                flags::SHOW_TERMINAL_ZERO_STATE_BLOCK_FLAG,
-            )
-            .is_supported_on_current_platform(
-                TerminalSettings::as_ref(app)
-                    .show_terminal_zero_state_block
-                    .is_supported_on_current_platform(),
-            ),
-        );
-    }
-
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
-            "terminal input message line",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleShowTerminalInputMessageLine,
-            )),
-            context,
-            flags::SHOW_TERMINAL_INPUT_MESSAGE_LINE_FLAG,
-        )
-        .with_enabled(|| FeatureFlag::AgentView.is_enabled()),
-    );
-    toggle_binding_pairs.push(
-        ToggleSettingActionPair::new(
-            "'@' context menu in terminal mode",
-            builder(SettingsAction::FeaturesPageToggle(
-                FeaturesPageAction::ToggleAtContextMenuInTerminalMode,
-            )),
-            context,
-            flags::AT_CONTEXT_MENU_IN_TERMINAL_FLAG,
-        )
-        .is_supported_on_current_platform(
-            InputSettings::as_ref(app)
-                .at_context_menu_in_terminal_mode
-                .is_supported_on_current_platform(),
-        ),
-    );
 
     toggle_binding_pairs.push(ToggleSettingActionPair::new(
         "preserve input focus on block selection",
@@ -578,59 +468,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
         context,
         flags::PRESERVE_INPUT_FOCUS_ON_BLOCK_SELECTION_FLAG,
     ));
-
-    if FeatureFlag::AgentView.is_enabled() && AISettings::as_ref(app).is_any_ai_enabled(app) {
-        toggle_binding_pairs.push(
-            ToggleSettingActionPair::new(
-                "slash commands in terminal mode",
-                builder(SettingsAction::FeaturesPageToggle(
-                    FeaturesPageAction::ToggleSlashCommandsInTerminalMode,
-                )),
-                context,
-                flags::SLASH_COMMANDS_IN_TERMINAL_FLAG,
-            )
-            .is_supported_on_current_platform(
-                InputSettings::as_ref(app)
-                    .enable_slash_commands_in_terminal
-                    .is_supported_on_current_platform(),
-            ),
-        );
-    }
-    if FeatureFlag::AIContextMenuCode.is_enabled() {
-        toggle_binding_pairs.push(
-            ToggleSettingActionPair::new(
-                "codebase symbols in the '@' context menu",
-                builder(SettingsAction::FeaturesPageToggle(
-                    FeaturesPageAction::ToggleOutlineCodebaseSymbolsForAtContextMenu,
-                )),
-                context,
-                flags::OUTLINE_CODEBASE_SYMBOLS_FOR_AT_CONTEXT_MENU_FLAG,
-            )
-            .is_supported_on_current_platform(
-                InputSettings::as_ref(app)
-                    .outline_codebase_symbols_for_at_context_menu
-                    .is_supported_on_current_platform(),
-            ),
-        );
-    }
-
-    if GPUState::as_ref(app).is_low_power_gpu_available() {
-        toggle_binding_pairs.push(
-            ToggleSettingActionPair::new(
-                "integrated GPU rendering (low power)",
-                builder(SettingsAction::FeaturesPageToggle(
-                    FeaturesPageAction::TogglePreferLowPowerGPU,
-                )),
-                context,
-                flags::PREFER_LOW_POWER_GPU_FLAG,
-            )
-            .is_supported_on_current_platform(
-                GPUSettings::as_ref(app)
-                    .prefer_low_power_gpu
-                    .is_supported_on_current_platform(),
-            ),
-        );
-    }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
@@ -677,14 +514,11 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
 #[derive(Clone, Debug, PartialEq)]
 pub enum FeaturesPageAction {
     ToggleCopyOnSelect,
-    ToggleAsyncFind,
     ToggleNotifications,
     ToggleRestoreSession,
     ToggleAutocompleteSymbols,
     ToggleLinuxClipboardSelection,
-    ToggleOpenLinksInDesktopApp,
     ToggleSshReuseControlMaster,
-    ToggleSnackbar,
     ToggleLinkTooltip,
     ToggleCompletionsOpenWhileTyping,
     ToggleCommandCorrections,
@@ -692,10 +526,8 @@ pub enum FeaturesPageAction {
     ToggleSyntaxHighlighting,
     ToggleAliasExpansion,
     ToggleMiddleClickPaste,
-    ToggleCodeAsDefaultEditor,
     ToggleShowInputHintText,
     ToggleUseAudibleBell,
-    ToggleShowTerminalZeroStateBlock,
     TogglePreferLowPowerGPU,
     ToggleVimMode,
     ToggleVimUnnamedSystemClipboard,
@@ -715,52 +547,30 @@ pub enum FeaturesPageAction {
     QuakeEditorResetWidthHeight,
     QuakeEditorTogglePinWindow,
     OpenUrl(String),
-    SetExtraMetaKeys(ExtraMetaKeys),
     ToggleLeftMetaKey,
     ToggleRightMetaKey,
     ToggleMouseReporting,
-    ToggleGlobalWorkflowsInUniversalSearch,
     ToggleScrollReporting,
     ToggleFocusReporting,
     ToggleLongRunningNotifications,
     SetLongRunningNotificationThreshold,
-    /// Legacy. To be combined with `ToggleNeedsAttentionNotifications` when desktop notifs are unflagged.
-    TogglePasswordPromptNotifications,
-    ToggleAgentTaskCompletedNotifications,
     ToggleNeedsAttentionNotifications,
     ToggleNotificationSound,
-    SetNotificationToastDuration,
     ToggleShowWarningBeforeQuitting,
-    ToggleLoginItem,
-    ToggleQuitOnLastWindowClosed,
     ToggleSmartSelection,
     SetWordCharAllowlist,
     ResetWordCharAllowlist,
     SetGlobalHotkeyMode(GlobalHotkeyMode),
     SetTabBehavior(TabBehavior),
     SetCtrlTabBehavior(CtrlTabBehavior),
-    SetPreferredGraphicsBackend(Option<GraphicsBackend>),
-    SetNewTabPlacement(NewTabPlacement),
-    SetOsc52ClipboardAccess(Osc52ClipboardAccess),
-    SetDefaultSessionMode(DefaultSessionMode),
-    SetDefaultTabConfig(String),
     SearchForKeybinding(String),
     ToggleAutosuggestions,
-    ToggleConfirmCloseSession,
-    ToggleShowChangelogAfterUpdate,
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     ToggleForceX11,
     ToggleAutosuggestionKeybindingHint,
     ToggleShowAutosuggestionIgnoreButton,
-    ToggleAtContextMenuInTerminalMode,
-    ToggleSlashCommandsInTerminalMode,
-    ToggleOutlineCodebaseSymbolsForAtContextMenu,
-    ToggleAutoOpenCodeReviewPane,
-    ToggleShowTerminalInputMessageLine,
     TogglePreserveInputFocusOnBlockSelection,
-    ToggleAgentInAppNotifications,
     MakeWarpDefaultTerminal,
-    SetCodeEditorLineNumberMode(CodeEditorLineNumberMode),
 }
 
 lazy_static! {
@@ -811,503 +621,16 @@ fn max_max_grid_size() -> usize {
 }
 
 fn block_maximum_rows_description() -> String {
-    if true || !false {
-        let max_rows = if ChannelState::enable_debug_features() {
-            "1000 万"
-        } else {
-            "100 万"
-        };
-        return format!("单个命令块超过 10 万行可能影响性能，最多支持 {max_rows}行。");
-    }
     let max_rows = if ChannelState::enable_debug_features() {
-        "10 million"
+        "1000 万"
     } else {
-        "1 million"
+        "100 万"
     };
-
-    format!(
-        "Setting the limit above 100k lines may impact performance. Maximum rows supported is {max_rows}."
-    )
-}
-
-fn to_string(b: bool) -> String {
-    format!("{b}")
-}
-
-impl FeaturesPageAction {
-    fn telemetry_event(&self, ctx: &AppContext) -> TelemetryEvent {
-        let workflow_settings = CommandSearchSettings::as_ref(ctx);
-        let reporting_settings = AltScreenReporting::as_ref(ctx);
-        let selection_settings = SelectionSettings::as_ref(ctx);
-        let input_settings = InputSettings::as_ref(ctx);
-        let keys_settings = KeysSettings::as_ref(ctx);
-        match self {
-            Self::ToggleCopyOnSelect => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleCopyOnSelect".to_string(),
-                value: to_string(selection_settings.copy_on_select_enabled()),
-            },
-            Self::ToggleOpenLinksInDesktopApp => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleOpenLinksInDesktopApp".to_string(),
-                value: to_string(matches!(
-                    NativePreferenceSettings::as_ref(ctx)
-                        .user_native_redirect_preference
-                        .value(),
-                    UserNativePreference::Desktop
-                )),
-            },
-            Self::ToggleSnackbar => {
-                let settings = BlockListSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleSnackbar".to_string(),
-                    value: to_string(*settings.snackbar_enabled),
-                }
-            }
-            Self::ToggleGlobalWorkflowsInUniversalSearch => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleGlobalWorkflowsInUniversalSearch".to_string(),
-                value: to_string(*workflow_settings.show_global_workflows_in_universal_search),
-            },
-            Self::ToggleNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleNotifications".to_string(),
-                value: to_string(matches!(
-                    SessionSettings::as_ref(ctx).notifications.mode,
-                    NotificationsMode::Enabled
-                )),
-            },
-            Self::ToggleRestoreSession => {
-                TelemetryEvent::ToggleRestoreSession(*GeneralSettings::as_ref(ctx).restore_session)
-            }
-            Self::ToggleAutocompleteSymbols => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAutocompleteSymbols".to_string(),
-                value: to_string(*AppEditorSettings::as_ref(ctx).autocomplete_symbols),
-            },
-            Self::ToggleSshReuseControlMaster => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleSshReuseControlMaster".to_string(),
-                value: to_string(
-                    *SshSettings::as_ref(ctx)
-                        .reuse_existing_control_master
-                        .value(),
-                ),
-            },
-            Self::SetGlobalHotkeyMode(mode) => TelemetryEvent::FeaturesPageAction {
-                action: "SetGlobalHotkeyMode".to_string(),
-                value: format!("{mode:?}"),
-            },
-            Self::ToggleLinkTooltip => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleLinkTooltip".to_string(),
-                value: to_string(*GeneralSettings::as_ref(ctx).link_tooltip),
-            },
-            Self::ToggleCompletionsOpenWhileTyping => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleCompletionsOpenWhileTyping".to_string(),
-                value: to_string(*input_settings.completions_open_while_typing.value()),
-            },
-            Self::ToggleCommandCorrections => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleCommandCorrections".to_string(),
-                value: to_string(*input_settings.command_corrections.value()),
-            },
-            Self::ToggleErrorUnderlining => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleErrorUnderlining".to_string(),
-                value: to_string(*input_settings.error_underlining.value()),
-            },
-            Self::ToggleSyntaxHighlighting => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleSyntaxHighlighting".to_string(),
-                value: to_string(*input_settings.syntax_highlighting.value()),
-            },
-            Self::ToggleAliasExpansion => {
-                let settings = AliasExpansionSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleAliasExpansion".to_string(),
-                    value: to_string(*settings.alias_expansion_enabled),
-                }
-            }
-            Self::ToggleMiddleClickPaste => {
-                let settings = SelectionSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleMiddleClickPaste".to_string(),
-                    value: to_string(*settings.middle_click_paste_enabled),
-                }
-            }
-            Self::ToggleCodeAsDefaultEditor => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleCodeAsDefaultEditor".to_string(),
-                value: to_string(*CodeSettings::as_ref(ctx).code_as_default_editor.value()),
-            },
-            Self::ToggleShowInputHintText => {
-                let settings = InputSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleShowInputHintText".to_string(),
-                    value: to_string(*settings.show_hint_text),
-                }
-            }
-            Self::ToggleShowTerminalInputMessageLine => {
-                let settings = InputSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleShowTerminalInputMessageLine".to_string(),
-                    value: to_string(settings.is_terminal_input_message_bar_enabled()),
-                }
-            }
-            Self::ActivationKeybindEditorClicked => TelemetryEvent::FeaturesPageAction {
-                action: "ActivationKeybindEditorClicked".to_string(),
-                value: String::new(),
-            },
-            Self::ActivationKeybindEditorCancel => TelemetryEvent::FeaturesPageAction {
-                action: "ActivationKeybindEditorCancel".to_string(),
-                value: String::new(),
-            },
-            Self::ActivationKeybindEditorSave => TelemetryEvent::FeaturesPageAction {
-                action: "ActivationKeybindEditorSave".to_string(),
-                value: String::new(),
-            },
-            Self::ActivationKeystrokeDefined(keystroke) => TelemetryEvent::FeaturesPageAction {
-                action: "ActivationKeystrokeDefined".to_string(),
-                value: keystroke.normalized(),
-            },
-            Self::QuakeKeybindEditorClicked => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeKeybindEditorClicked".to_string(),
-                value: String::new(),
-            },
-            Self::QuakeKeystrokeDefined(keystroke) => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeKeystrokeDefined".to_string(),
-                value: keystroke.normalized(),
-            },
-            Self::QuakeKeybindEditorCancel => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeKeybindEditorCancel".to_string(),
-                value: String::new(),
-            },
-            Self::QuakeKeybindEditorSave => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeKeybindEditorSave".to_string(),
-                value: String::new(),
-            },
-            Self::OpenUrl(url) => TelemetryEvent::FeaturesPageAction {
-                action: "OpenUrl".to_string(),
-                value: url.clone(),
-            },
-            Self::SetExtraMetaKeys(extra_metas) => TelemetryEvent::FeaturesPageAction {
-                action: "SetExtraMetaKeys".to_string(),
-                value: format!("{extra_metas:?}"),
-            },
-            Self::ToggleLeftMetaKey => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleLeftMetaKey".to_string(),
-                value: to_string(keys_settings.extra_meta_keys.left_alt),
-            },
-            Self::ToggleRightMetaKey => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleRightMetaKey".to_string(),
-                value: to_string(keys_settings.extra_meta_keys.right_alt),
-            },
-            Self::ToggleMouseReporting => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleMouseReporting".to_string(),
-                value: to_string(*reporting_settings.mouse_reporting_enabled),
-            },
-            Self::ToggleScrollReporting => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleScrollReporting".to_string(),
-                value: to_string(*reporting_settings.scroll_reporting_enabled),
-            },
-            Self::ToggleFocusReporting => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleFocusReporting".to_string(),
-                value: to_string(*reporting_settings.focus_reporting_enabled),
-            },
-            Self::QuakeEditorSetPinPosition(position) => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeEditorSetPinPosition".to_string(),
-                value: format!("{position:?}"),
-            },
-            Self::QuakeEditorSetPinScreen(screen) => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeEditorSetPinScreen".to_string(),
-                value: screen
-                    .map(|idx| format!("{idx}"))
-                    .unwrap_or_else(|| "Active Screen".into()),
-            },
-            Self::QuakeEditorResetWidthHeight => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeEditorResetWidthHeight".to_string(),
-                value: String::new(),
-            },
-            Self::QuakeEditorSetWidthPercentage | Self::QuakeEditorSetHeightPercentage => {
-                TelemetryEvent::FeaturesPageAction {
-                    action: "QuakeEditorSetSizePercentage".to_string(),
-                    value: format!(
-                        "width: {:?}, height: {:?}",
-                        KeysSettings::handle(ctx)
-                            .as_ref(ctx)
-                            .quake_mode_settings
-                            .width_percentage(),
-                        KeysSettings::handle(ctx)
-                            .as_ref(ctx)
-                            .quake_mode_settings
-                            .height_percentage()
-                    ),
-                }
-            }
-            Self::QuakeEditorTogglePinWindow => TelemetryEvent::FeaturesPageAction {
-                action: "QuakeEditorTogglePinWindow".to_string(),
-                value: to_string(
-                    KeysSettings::as_ref(ctx)
-                        .quake_mode_settings
-                        .hide_window_when_unfocused,
-                ),
-            },
-            Self::ToggleLongRunningNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleLongRunningNotifications".to_string(),
-                value: to_string(
-                    SessionSettings::as_ref(ctx)
-                        .notifications
-                        .is_long_running_enabled,
-                ),
-            },
-            Self::SetLongRunningNotificationThreshold => TelemetryEvent::FeaturesPageAction {
-                action: "SetLongRunningNotificationThreshold".to_string(),
-                value: format!(
-                    "{}s",
-                    SessionSettings::handle(ctx)
-                        .as_ref(ctx)
-                        .notifications
-                        .long_running_threshold
-                        .as_secs_f32()
-                ),
-            },
-            Self::TogglePasswordPromptNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "TogglePasswordPromptNotifications".to_string(),
-                value: to_string(
-                    SessionSettings::as_ref(ctx)
-                        .notifications
-                        .is_password_prompt_enabled,
-                ),
-            },
-            Self::ToggleAgentTaskCompletedNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAgentTaskCompletedNotifications".to_string(),
-                value: to_string(
-                    SessionSettings::as_ref(ctx)
-                        .notifications
-                        .is_agent_task_completed_enabled,
-                ),
-            },
-            Self::ToggleNeedsAttentionNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleNeedsAttentionNotifications".to_string(),
-                value: to_string(
-                    SessionSettings::as_ref(ctx)
-                        .notifications
-                        .is_needs_attention_enabled,
-                ),
-            },
-            Self::ToggleNotificationSound => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleNotificationSound".to_string(),
-                value: to_string(
-                    SessionSettings::as_ref(ctx)
-                        .notifications
-                        .play_notification_sound,
-                ),
-            },
-            Self::ToggleShowWarningBeforeQuitting => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleShowWarningBeforeQuitting".to_string(),
-                value: to_string(
-                    *GeneralSettings::as_ref(ctx)
-                        .show_warning_before_quitting
-                        .value(),
-                ),
-            },
-            Self::ToggleLoginItem => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleLoginItem".to_string(),
-                value: to_string(*GeneralSettings::as_ref(ctx).add_app_as_login_item.value()),
-            },
-            Self::ToggleQuitOnLastWindowClosed => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleQuitOnLastWindowClosed".to_string(),
-                value: to_string(
-                    *GeneralSettings::as_ref(ctx)
-                        .quit_on_last_window_closed
-                        .value(),
-                ),
-            },
-            Self::ToggleSmartSelection => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleSmartSelection".to_string(),
-                value: to_string(SemanticSelection::as_ref(ctx).smart_select_enabled()),
-            },
-            Self::SetWordCharAllowlist => TelemetryEvent::FeaturesPageAction {
-                action: "SetWordCharAllowlist".to_string(),
-                value: SemanticSelection::as_ref(ctx).word_char_allowlist_string(),
-            },
-            Self::ResetWordCharAllowlist => TelemetryEvent::FeaturesPageAction {
-                action: "ResetWordCharAllowlist".to_string(),
-                value: String::new(),
-            },
-            Self::ToggleUseAudibleBell => {
-                let terminal_settings = TerminalSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleUseAudibleBell".to_string(),
-                    value: to_string(*terminal_settings.use_audible_bell),
-                }
-            }
-            Self::ToggleVimMode => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleVimMode".to_string(),
-                value: to_string(*AppEditorSettings::as_ref(ctx).vim_mode.value()),
-            },
-            Self::ToggleVimUnnamedSystemClipboard => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleVimUnnamedSystemClipboard".to_string(),
-                value: to_string(
-                    *AppEditorSettings::as_ref(ctx)
-                        .vim_unnamed_system_clipboard
-                        .value(),
-                ),
-            },
-            Self::ToggleVimStatusBar => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleVimStatusBar".to_string(),
-                value: to_string(*AppEditorSettings::as_ref(ctx).vim_status_bar.value()),
-            },
-            Self::SetCodeEditorLineNumberMode(mode) => TelemetryEvent::FeaturesPageAction {
-                action: "SetCodeEditorLineNumberMode".to_string(),
-                value: format!("{mode:?}"),
-            },
-            Self::SetTabBehavior(tab_behavior) => TelemetryEvent::FeaturesPageAction {
-                action: "SetTabBehavior".to_string(),
-                value: format!("{tab_behavior:?}"),
-            },
-            Self::SetCtrlTabBehavior(ctrl_tab_behavior) => TelemetryEvent::FeaturesPageAction {
-                action: "SetCtrlTabBehavior".to_string(),
-                value: format!("{ctrl_tab_behavior:?}"),
-            },
-            Self::SetNewTabPlacement(new_tab_placement) => TelemetryEvent::FeaturesPageAction {
-                action: "SetNewTabPlacement".to_string(),
-                value: format!("{new_tab_placement:?}"),
-            },
-            Self::SetOsc52ClipboardAccess(access) => TelemetryEvent::FeaturesPageAction {
-                action: "SetOsc52ClipboardAccess".to_string(),
-                value: format!("{access:?}"),
-            },
-            Self::SetDefaultSessionMode(mode) => TelemetryEvent::FeaturesPageAction {
-                action: "SetDefaultSessionMode".to_string(),
-                value: format!("{mode:?}"),
-            },
-            Self::SetDefaultTabConfig(path) => TelemetryEvent::FeaturesPageAction {
-                action: "SetDefaultTabConfig".to_string(),
-                value: path.clone(),
-            },
-            Self::SearchForKeybinding(page_name) => TelemetryEvent::FeaturesPageAction {
-                action: "SearchForKeybinding".to_string(),
-                value: page_name.clone(),
-            },
-            Self::ToggleAutosuggestions => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAutosuggestions".to_string(),
-                value: to_string(*AppEditorSettings::as_ref(ctx).enable_autosuggestions),
-            },
-            Self::ToggleAutosuggestionKeybindingHint => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleHideAutosuggestionKeybindingHint".to_string(),
-                value: to_string(
-                    *AppEditorSettings::as_ref(ctx)
-                        .autosuggestion_keybinding_hint
-                        .value(),
-                ),
-            },
-            Self::ToggleShowAutosuggestionIgnoreButton => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleShowAutosuggestionIgnoreButton".to_string(),
-                value: to_string(
-                    *AppEditorSettings::as_ref(ctx)
-                        .show_autosuggestion_ignore_button
-                        .value(),
-                ),
-            },
-            Self::TogglePreferLowPowerGPU => {
-                let gpu_settings = GPUSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "TogglePreferLowPowerGPU".to_string(),
-                    value: to_string(*gpu_settings.prefer_low_power_gpu.value()),
-                }
-            }
-            Self::SetPreferredGraphicsBackend(backend) => TelemetryEvent::FeaturesPageAction {
-                action: "SetPreferredGraphicsBackend".to_string(),
-                value: format!("{backend:?}"),
-            },
-            Self::ToggleConfirmCloseSession => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleConfirmCloseSession".to_string(),
-                value: to_string(*SessionSettings::as_ref(ctx).should_confirm_close_session),
-            },
-            Self::ToggleShowTerminalZeroStateBlock => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleShowTerminalZeroStateBlock".to_string(),
-                value: to_string(*TerminalSettings::as_ref(ctx).show_terminal_zero_state_block),
-            },
-            Self::ToggleShowChangelogAfterUpdate => {
-                let changelog_settings = ChangelogSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleShowChangelogAfterUpdate".to_string(),
-                    value: to_string(*changelog_settings.show_changelog_after_update),
-                }
-            }
-            Self::ToggleLinuxClipboardSelection => {
-                let selection_setting =
-                    SelectionSettings::as_ref(ctx).linux_selection_clipboard_enabled();
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleLinuxClipboardSelection".to_string(),
-                    value: to_string(selection_setting),
-                }
-            }
-            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            Self::ToggleForceX11 => {
-                let setting = *LinuxAppConfiguration::as_ref(ctx).force_x11.value();
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleForceX11".to_string(),
-                    value: to_string(setting),
-                }
-            }
-            Self::ToggleAtContextMenuInTerminalMode => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAtContextMenuInTerminalMode".to_string(),
-                value: to_string(
-                    *InputSettings::as_ref(ctx)
-                        .at_context_menu_in_terminal_mode
-                        .value(),
-                ),
-            },
-            Self::ToggleSlashCommandsInTerminalMode => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleSlashCommandsInTerminalMode".to_string(),
-                value: to_string(
-                    *InputSettings::as_ref(ctx)
-                        .enable_slash_commands_in_terminal
-                        .value(),
-                ),
-            },
-            Self::ToggleOutlineCodebaseSymbolsForAtContextMenu => {
-                TelemetryEvent::FeaturesPageAction {
-                    action: "ToggleOutlineCodebaseSymbolsForAtContextMenu".to_string(),
-                    value: to_string(
-                        *InputSettings::as_ref(ctx)
-                            .outline_codebase_symbols_for_at_context_menu
-                            .value(),
-                    ),
-                }
-            }
-            Self::MakeWarpDefaultTerminal => TelemetryEvent::FeaturesPageAction {
-                action: "MakeWarpDefaultTerminal".to_string(),
-                value: to_string(DefaultTerminal::as_ref(ctx).is_warp_default()),
-            },
-            Self::ToggleAutoOpenCodeReviewPane => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAutoOpenCodeReviewPane".to_string(),
-                value: to_string(
-                    *GeneralSettings::as_ref(ctx).auto_open_code_review_pane_on_first_agent_change,
-                ),
-            },
-            Self::TogglePreserveInputFocusOnBlockSelection => {
-                let settings = BlockListSettings::as_ref(ctx);
-                TelemetryEvent::FeaturesPageAction {
-                    action: "TogglePreserveInputFocusOnBlockSelection".to_string(),
-                    value: to_string(*settings.preserve_input_focus_on_block_selection),
-                }
-            }
-            Self::SetNotificationToastDuration => TelemetryEvent::FeaturesPageAction {
-                action: "SetNotificationToastDuration".to_string(),
-                value: format!(
-                    "{}s",
-                    *SessionSettings::as_ref(ctx).notification_toast_duration_secs
-                ),
-            },
-            Self::ToggleAgentInAppNotifications => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAgentInAppNotifications".to_string(),
-                value: to_string(*AISettings::as_ref(ctx).show_agent_notifications),
-            },
-            Self::ToggleAsyncFind => TelemetryEvent::FeaturesPageAction {
-                action: "ToggleAsyncFind".to_string(),
-                value: to_string(*TerminalSettings::as_ref(ctx).async_find_enabled),
-            },
-        }
-    }
+    format!("单个命令块超过 10 万行可能影响性能，最多支持 {max_rows}行。")
 }
 
 #[derive(Default)]
 struct MouseStateHandles {
-    local_only_icon_tooltip_states: RefCell<HashMap<String, MouseStateHandle>>,
-    tab_behavior_local_only_icon: MouseStateHandle,
     activation_hotkey_keybinding_editor: MouseStateHandle,
     activation_hotkey_save: MouseStateHandle,
     activation_hotkey_cancel: MouseStateHandle,
@@ -1317,12 +640,9 @@ struct MouseStateHandles {
     quake_mode_width_height_reset: MouseStateHandle,
     quake_mode_pin_window_check: MouseStateHandle,
     long_running_notifications_checkbox: MouseStateHandle,
-    agent_task_completed_notifications_checkbox: MouseStateHandle,
-    agent_needs_attention_notifications_checkbox: MouseStateHandle,
-    agent_in_app_notifications_switch: SwitchStateHandle,
+    password_prompt_notifications_checkbox: MouseStateHandle,
     #[cfg(target_os = "macos")]
     notification_sound_checkbox: MouseStateHandle,
-    change_keybinding: MouseStateHandle,
     global_hotkey_link: MouseStateHandle,
 }
 
@@ -1341,7 +661,6 @@ pub struct FeaturesPageView {
 
     button_mouse_states: MouseStateHandles,
     ctrl_tab_behavior_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-    code_editor_line_number_mode_dropdown: Option<ViewHandle<Dropdown<FeaturesPageAction>>>,
 
     global_hotkey_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
     activation_hotkey_keybinding_editor_state: KeybindingEditorState,
@@ -1354,7 +673,6 @@ pub struct FeaturesPageView {
     quake_mode_height_editor: ViewHandle<EditorView>,
 
     notifications_long_running_threshold_editor: ViewHandle<EditorView>,
-    notification_toast_duration_editor: ViewHandle<EditorView>,
 
     working_directory_view: ViewHandle<features::WorkingDirectoryView>,
     startup_shell_view: ViewHandle<features::StartupShellView>,
@@ -1366,24 +684,15 @@ pub struct FeaturesPageView {
     mouse_scroll_input_editor: ViewHandle<EditorView>,
     valid_mouse_scroll_multiplier: bool,
 
-    external_editor_view: Option<ViewHandle<features::ExternalEditorView>>,
     word_boundary_editor: ViewHandle<EditorView>,
 
     tab_behavior_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-    graphics_backend_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-    new_tab_placement_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-    osc52_clipboard_access_dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-    default_session_mode_dropdown: Option<ViewHandle<FilterableDropdown<FeaturesPageAction>>>,
     tab_behavior: Tracked<TabBehavior>,
     completions_keystroke: Tracked<String>,
     autosuggestions_keystroke: Tracked<String>,
 
-    window_id: WindowId,
-
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     force_x11_changed: bool,
-    gpu_power_preference_changed: bool,
-    graphics_backend_preference_changed: bool,
 }
 
 pub enum FeaturesSettingsPageEvent {
@@ -1415,54 +724,6 @@ impl TypedActionView for FeaturesPageView {
                 SelectionSettings::handle(ctx).update(ctx, |selection_settings, ctx| {
                     report_if_error!(selection_settings.copy_on_select.toggle_and_save_value(ctx));
                 });
-            }
-            ToggleSnackbar => {
-                BlockListSettings::handle(ctx).update(ctx, |blocklist_settings, ctx| {
-                    report_if_error!(
-                        blocklist_settings
-                            .snackbar_enabled
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleGlobalWorkflowsInUniversalSearch => {
-                CommandSearchSettings::handle(ctx).update(ctx, |workflow_settings, ctx| {
-                    report_if_error!(
-                        workflow_settings
-                            .show_global_workflows_in_universal_search
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleCodeAsDefaultEditor => {
-                CodeSettings::handle(ctx).update(ctx, |code_settings, ctx| {
-                    report_if_error!(
-                        code_settings
-                            .code_as_default_editor
-                            .toggle_and_save_value(ctx)
-                    );
-                })
-            }
-            ToggleOpenLinksInDesktopApp => {
-                NativePreferenceSettings::handle(ctx).update(
-                    ctx,
-                    |native_preference_settings, ctx| {
-                        let new_value = match native_preference_settings
-                            .user_native_redirect_preference
-                            .value()
-                        {
-                            UserNativePreference::Desktop => UserNativePreference::Web,
-                            UserNativePreference::NotSelected | UserNativePreference::Web => {
-                                UserNativePreference::Desktop
-                            }
-                        };
-                        report_if_error!(
-                            native_preference_settings
-                                .user_native_redirect_preference
-                                .set_value(new_value, ctx)
-                        );
-                    },
-                );
             }
             ToggleNotifications => {
                 ctx.dispatch_typed_action(&WorkspaceAction::ToggleNotifications);
@@ -1612,15 +873,6 @@ impl TypedActionView for FeaturesPageView {
                         )
                 });
             }
-            SetExtraMetaKeys(extra_meta_keys) => {
-                KeysSettings::handle(ctx).update(ctx, |keys_settings, ctx| {
-                    report_if_error!(
-                        keys_settings
-                            .extra_meta_keys
-                            .set_value(*extra_meta_keys, ctx)
-                    )
-                });
-            }
             ToggleLeftMetaKey => {
                 let current_meta_keys = *KeysSettings::as_ref(ctx).extra_meta_keys;
                 KeysSettings::handle(ctx).update(ctx, |keys_settings, ctx| {
@@ -1708,37 +960,6 @@ impl TypedActionView for FeaturesPageView {
                     });
                 }
             }
-            TogglePasswordPromptNotifications => {
-                let current_settings = SessionSettings::as_ref(ctx).notifications.value().clone();
-                let is_password_prompt_enabled = !current_settings.is_password_prompt_enabled;
-
-                SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let new_settings = NotificationsSettings {
-                        is_password_prompt_enabled,
-                        ..current_settings
-                    };
-                    if let Err(e) = settings.notifications.set_value(new_settings, ctx) {
-                        report_error!(e.context("Error persisting notifications setting"));
-                    }
-                });
-                ctx.notify();
-            }
-            ToggleAgentTaskCompletedNotifications => {
-                let current_settings = SessionSettings::as_ref(ctx).notifications.value().clone();
-                let is_agent_task_completed_enabled =
-                    !current_settings.is_agent_task_completed_enabled;
-
-                SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let new_settings = NotificationsSettings {
-                        is_agent_task_completed_enabled,
-                        ..current_settings
-                    };
-                    if let Err(e) = settings.notifications.set_value(new_settings, ctx) {
-                        report_error!(e.context("Error persisting notifications setting"));
-                    }
-                });
-                ctx.notify();
-            }
             ToggleNeedsAttentionNotifications => {
                 let current_settings = SessionSettings::as_ref(ctx).notifications.value().clone();
                 let is_agent_needs_attention_enabled = !current_settings.is_needs_attention_enabled;
@@ -1766,12 +987,6 @@ impl TypedActionView for FeaturesPageView {
                     if let Err(e) = settings.notifications.set_value(new_settings, ctx) {
                         report_error!(e.context("Error persisting notification sound setting"));
                     }
-                });
-                ctx.notify();
-            }
-            ToggleAgentInAppNotifications => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings.show_agent_notifications.toggle_and_save_value(ctx));
                 });
                 ctx.notify();
             }
@@ -1828,15 +1043,6 @@ impl TypedActionView for FeaturesPageView {
             ToggleShowInputHintText => {
                 InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
                     report_if_error!(input_settings.show_hint_text.toggle_and_save_value(ctx));
-                });
-            }
-            ToggleShowTerminalInputMessageLine => {
-                InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
-                    report_if_error!(
-                        input_settings
-                            .show_terminal_input_message_bar
-                            .toggle_and_save_value(ctx)
-                    );
                 });
             }
             ToggleLinkTooltip => {
@@ -1903,33 +1109,6 @@ impl TypedActionView for FeaturesPageView {
                 })
             }
             SetTabBehavior(tab_behavior) => self.set_tab_behavior_setting(tab_behavior, ctx),
-            SetNewTabPlacement(new_tab_placement) => {
-                self.set_new_tab_placement(new_tab_placement, ctx)
-            }
-            SetOsc52ClipboardAccess(access) => {
-                TerminalSettings::handle(ctx).update(ctx, |terminal_settings, ctx| {
-                    report_if_error!(
-                        terminal_settings
-                            .osc52_clipboard_access
-                            .set_value(*access, ctx)
-                    );
-                });
-            }
-            SetDefaultSessionMode(mode) => self.set_default_session_mode(mode, ctx),
-            SetDefaultTabConfig(path) => {
-                AISettings::handle(ctx).update(ctx, |ai_settings, ctx| {
-                    report_if_error!(
-                        ai_settings
-                            .default_session_mode_internal
-                            .set_value(DefaultSessionMode::TabConfig, ctx)
-                    );
-                    report_if_error!(
-                        ai_settings
-                            .default_tab_config_path
-                            .set_value(path.clone(), ctx)
-                    );
-                });
-            }
             SearchForKeybinding(query) => {
                 ctx.emit(FeaturesSettingsPageEvent::SearchForKeybinding(
                     query.clone(),
@@ -1975,45 +1154,6 @@ impl TypedActionView for FeaturesPageView {
                         GPUPowerPreference::default()
                     }
                 });
-                self.gpu_power_preference_changed = true;
-            }
-            SetPreferredGraphicsBackend(graphics_backend) => {
-                GPUSettings::handle(ctx).update(ctx, |gpu_settings, ctx| {
-                    report_if_error!(
-                        gpu_settings
-                            .preferred_backend
-                            .set_value(*graphics_backend, ctx)
-                    );
-                });
-                ctx.update_rendering_config(|config| config.backend_preference = *graphics_backend);
-                self.graphics_backend_preference_changed = true;
-            }
-            ToggleConfirmCloseSession => {
-                SessionSettings::handle(ctx).update(ctx, |session_settings, ctx| {
-                    session_settings
-                        .should_confirm_close_session
-                        .toggle_and_save_value(ctx)
-                        .expect("failed to serialize ShouldConfirmCloseSession");
-                    ctx.notify();
-                })
-            }
-            ToggleShowTerminalZeroStateBlock => {
-                TerminalSettings::handle(ctx).update(ctx, |terminal_settings, ctx| {
-                    report_if_error!(
-                        terminal_settings
-                            .show_terminal_zero_state_block
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleShowChangelogAfterUpdate => {
-                ChangelogSettings::handle(ctx).update(ctx, |changelog_settings, ctx| {
-                    report_if_error!(
-                        changelog_settings
-                            .show_changelog_after_update
-                            .toggle_and_save_value(ctx)
-                    );
-                })
             }
             ToggleLinuxClipboardSelection => {
                 SelectionSettings::handle(ctx).update(ctx, |selection_settings, ctx| {
@@ -2035,54 +1175,6 @@ impl TypedActionView for FeaturesPageView {
                 self.page.scroll_by(warpui::units::Pixels::new(40.));
                 ctx.notify();
             }
-            ToggleQuitOnLastWindowClosed => {
-                GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .quit_on_last_window_closed
-                            .toggle_and_save_value(ctx)
-                    );
-                })
-            }
-            ToggleLoginItem => GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
-                report_if_error!(settings.add_app_as_login_item.toggle_and_save_value(ctx));
-            }),
-            ToggleAtContextMenuInTerminalMode => {
-                InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
-                    report_if_error!(
-                        input_settings
-                            .at_context_menu_in_terminal_mode
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleSlashCommandsInTerminalMode => {
-                InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
-                    report_if_error!(
-                        input_settings
-                            .enable_slash_commands_in_terminal
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleOutlineCodebaseSymbolsForAtContextMenu => {
-                InputSettings::handle(ctx).update(ctx, |input_settings, ctx| {
-                    report_if_error!(
-                        input_settings
-                            .outline_codebase_symbols_for_at_context_menu
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
-            ToggleAutoOpenCodeReviewPane => {
-                GeneralSettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .auto_open_code_review_pane_on_first_agent_change
-                            .toggle_and_save_value(ctx)
-                    );
-                })
-            }
             TogglePreserveInputFocusOnBlockSelection => {
                 BlockListSettings::handle(ctx).update(ctx, |blocklist_settings, ctx| {
                     report_if_error!(
@@ -2092,54 +1184,12 @@ impl TypedActionView for FeaturesPageView {
                     );
                 });
             }
-            SetNotificationToastDuration => {
-                let user_input = self
-                    .notification_toast_duration_editor
-                    .as_ref(ctx)
-                    .buffer_text(ctx);
-
-                if let Ok(duration_secs) = user_input.parse::<u64>()
-                    && duration_secs > 0
-                {
-                    SessionSettings::handle(ctx).update(ctx, |settings, ctx| {
-                        if let Err(e) = settings
-                            .notification_toast_duration_secs
-                            .set_value(duration_secs, ctx)
-                        {
-                            report_error!(
-                                e.context("Error persisting notification toast duration")
-                            );
-                        }
-                    });
-                }
-            }
             MakeWarpDefaultTerminal => {
                 DefaultTerminal::handle(ctx).update(ctx, |default_terminal, ctx| {
                     default_terminal.make_warp_default(ctx);
                 });
             }
-            SetCodeEditorLineNumberMode(mode) => {
-                AppEditorSettings::handle(ctx).update(ctx, |editor_settings, ctx| {
-                    report_if_error!(
-                        editor_settings
-                            .code_editor_line_number_mode
-                            .set_value(*mode, ctx)
-                    );
-                    ctx.notify();
-                });
-            }
-            ToggleAsyncFind => {
-                TerminalSettings::handle(ctx).update(ctx, |terminal_settings, ctx| {
-                    report_if_error!(
-                        terminal_settings
-                            .async_find_enabled
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            }
         }
-
-        send_telemetry_from_ctx!(action.telemetry_event(ctx), ctx);
     }
 }
 
@@ -2164,21 +1214,7 @@ impl FeaturesPageView {
         );
 
         ctx.subscribe_to_model(&SelectionSettings::handle(ctx), |_, _, _, ctx| ctx.notify());
-        ctx.subscribe_to_model(&AltScreenReporting::handle(ctx), |_, _, _, ctx| {
-            ctx.notify()
-        });
         ctx.subscribe_to_model(&BlockListSettings::handle(ctx), |_, _, _, ctx| ctx.notify());
-        ctx.subscribe_to_model(&AliasExpansionSettings::handle(ctx), |_, _, _, ctx| {
-            ctx.notify()
-        });
-        ctx.subscribe_to_model(&ChangelogSettings::handle(ctx), |_, _, _, ctx| ctx.notify());
-        ctx.subscribe_to_model(&CommandSearchSettings::handle(ctx), |_, _, _, ctx| {
-            ctx.notify()
-        });
-        ctx.subscribe_to_model(&GPUSettings::handle(ctx), |me, _, _, ctx| {
-            me.refresh_preferred_graphics_backend_dropdown(ctx);
-            ctx.notify();
-        });
         ctx.subscribe_to_model(&InputSettings::handle(ctx), |me, _, event, ctx| {
             if matches!(
                 event,
@@ -2229,18 +1265,6 @@ impl FeaturesPageView {
                             );
                         });
                 }
-                SessionSettingsChangedEvent::NotificationToastDurationSecs { .. } => {
-                    me.notification_toast_duration_editor
-                        .update(ctx, |editor, ctx| {
-                            editor.set_buffer_text(
-                                &format!(
-                                    "{}",
-                                    *SessionSettings::as_ref(ctx).notification_toast_duration_secs
-                                ),
-                                ctx,
-                            );
-                        });
-                }
                 SessionSettingsChangedEvent::NewSessionShellOverride { .. } => {
                     use super::features::startup_shell::NewSessionShellAction;
                     use crate::terminal::session_settings::StartupShell;
@@ -2268,15 +1292,6 @@ impl FeaturesPageView {
                             ctx,
                         );
                     });
-                }
-                if matches!(
-                    event,
-                    TerminalSettingsChangedEvent::Osc52ClipboardAccessSetting { .. }
-                ) {
-                    Self::update_osc52_clipboard_access_dropdown(
-                        me.osc52_clipboard_access_dropdown.clone(),
-                        ctx,
-                    );
                 }
                 ctx.notify()
             },
@@ -2341,23 +1356,6 @@ impl FeaturesPageView {
             dropdown
         });
 
-        let new_tab_placement_dropdown = ctx.add_typed_action_view(Dropdown::new);
-        Self::update_new_tab_placement_dropdown(new_tab_placement_dropdown.clone(), ctx);
-
-        let osc52_clipboard_access_dropdown = ctx.add_typed_action_view(Dropdown::new);
-        Self::update_osc52_clipboard_access_dropdown(osc52_clipboard_access_dropdown.clone(), ctx);
-
-        ctx.subscribe_to_model(&TabSettings::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, TabSettingsChangedEvent::NewTabPlacement { .. }) {
-                Self::update_new_tab_placement_dropdown(me.new_tab_placement_dropdown.clone(), ctx);
-            }
-            ctx.notify();
-        });
-
-        let default_session_mode_dropdown = None;
-
-        let external_editor_view = None;
-
         let global_hotkey_mode =
             KeysSettings::handle(ctx).read(ctx, |settings, ctx| settings.global_hotkey_mode(ctx));
         let global_hotkey_dropdown = ctx.add_typed_action_view(|ctx| {
@@ -2372,8 +1370,6 @@ impl FeaturesPageView {
         let ctrl_tab_behavior_dropdown = ctx.add_typed_action_view(Dropdown::new);
         Self::update_ctrl_tab_behavior_dropdown(ctrl_tab_behavior_dropdown.clone(), ctx);
 
-        let code_editor_line_number_mode_dropdown = None;
-
         ctx.subscribe_to_model(&KeysSettings::handle(ctx), |me, _, event, ctx| {
             if matches!(
                 event,
@@ -2383,8 +1379,6 @@ impl FeaturesPageView {
             }
             ctx.notify();
         });
-
-        let graphics_backend_dropdown = ctx.add_typed_action_view(Dropdown::new);
 
         let working_directory_view = ctx.add_typed_action_view(features::WorkingDirectoryView::new);
 
@@ -2535,33 +1529,6 @@ impl FeaturesPageView {
             );
         });
 
-        let notification_toast_duration_editor = ctx.add_typed_action_view(|ctx| {
-            let options = SingleLineEditorOptions {
-                text: TextOptions {
-                    font_size_override: Some(appearance_handle.as_ref(ctx).ui_font_size() - 2.),
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            EditorView::single_line(options, ctx)
-        });
-        notification_toast_duration_editor.update(ctx, |editor, ctx| {
-            editor.set_buffer_text(
-                &format!(
-                    "{}",
-                    *SessionSettings::as_ref(ctx).notification_toast_duration_secs
-                ),
-                ctx,
-            );
-        });
-
-        ctx.subscribe_to_model(&GPUState::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, GPUStateEvent::LowPowerGPUAvailable) {
-                me.page = Self::build_page(ctx);
-                ctx.notify();
-            }
-        });
-
         let mut features_page_view = FeaturesPageView {
             page: Self::build_page(ctx),
             global_resource_handles,
@@ -2589,7 +1556,6 @@ impl FeaturesPageView {
             quake_mode_height_editor: height_editor,
 
             notifications_long_running_threshold_editor,
-            notification_toast_duration_editor,
 
             working_directory_view,
             startup_shell_view,
@@ -2598,28 +1564,18 @@ impl FeaturesPageView {
             max_block_size_input_editor: block_size_editor,
             valid_max_block_size: true,
 
-            external_editor_view,
             word_boundary_editor,
             global_hotkey_dropdown,
 
             tab_behavior_dropdown,
             ctrl_tab_behavior_dropdown,
-            code_editor_line_number_mode_dropdown,
-            graphics_backend_dropdown,
-            new_tab_placement_dropdown,
-            osc52_clipboard_access_dropdown,
-            default_session_mode_dropdown,
             tab_behavior: Default::default(),
-
-            window_id: ctx.window_id(),
 
             mouse_scroll_input_editor,
             valid_mouse_scroll_multiplier: true,
 
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             force_x11_changed: false,
-            gpu_power_preference_changed: false,
-            graphics_backend_preference_changed: false,
         };
 
         features_page_view.refresh_tab_behavior_state(ctx);
@@ -2628,359 +1584,6 @@ impl FeaturesPageView {
     }
 
     fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
-        if true || !false {
-            return Self::build_lite_page(ctx);
-        }
-        let mut general_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-
-        let native_preference_settings = NativePreferenceSettings::as_ref(ctx);
-        if !true
-            && native_preference_settings
-                .user_native_redirect_preference
-                .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(NativeRedirectWidget::default()));
-        }
-
-        let general_settings = &GeneralSettings::as_ref(ctx);
-        if general_settings
-            .restore_session
-            .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(SessionRestorationWidget::default()))
-        }
-
-        general_widgets.push(Box::new(SnackbarHeaderWidget::default()));
-        general_widgets.push(Box::new(LinkTooltipWidget::default()));
-
-        {
-            if !FeatureFlag::OpenWarpNewSettingsModes.is_enabled() {
-                let external_editor_settings =
-                    crate::util::file::external_editor::EditorSettings::as_ref(ctx);
-                if external_editor_settings
-                    .open_file_editor
-                    .is_supported_on_current_platform()
-                {
-                    general_widgets.push(Box::new(ExternalEditorWidget::default()));
-                }
-            }
-        }
-
-        if general_settings
-            .show_warning_before_quitting
-            .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(QuitWarningModalWidget::default()));
-        }
-
-        if general_settings
-            .quit_on_last_window_closed
-            .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(QuitWhenAllWindowsClosedWidget::default()));
-        }
-
-        if general_settings
-            .add_app_as_login_item
-            .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(LoginItemWidget::default()));
-        }
-
-        let changelog_settings = ChangelogSettings::as_ref(ctx);
-        if !true
-            && changelog_settings
-                .show_changelog_after_update
-                .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(ShowChangelogWidget::default()));
-        }
-
-        let scroll_settings = ScrollSettings::as_ref(ctx);
-        if scroll_settings
-            .mouse_scroll_multiplier
-            .is_supported_on_current_platform()
-        {
-            general_widgets.push(Box::new(MouseScrollMultiplierWidget::default()));
-        }
-
-        if !true
-            && FeatureFlag::AutoOpenCodeReviewPane.is_enabled()
-            && !FeatureFlag::OpenWarpNewSettingsModes.is_enabled()
-        {
-            general_widgets.push(Box::new(AutoOpenCodeReviewPaneWidget::default()));
-        }
-
-        if DefaultTerminal::can_warp_become_default() {
-            general_widgets.push(Box::new(DefaultTerminalWidget::default()));
-        }
-
-        // The widget is the opt-in surface for channels where `FeatureFlag::AsyncFind`
-        // is off. Channels with the flag on force the feature on and hide the toggle
-        // entirely; see `TerminalSettings::is_async_find_enabled`.
-        general_widgets.push(Box::new(AsyncFindWidget::default()));
-
-        let app_editor_settings = AppEditorSettings::as_ref(ctx);
-
-        let notifications_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            vec![Box::new(DesktopNotificationsWidget::default())];
-
-        let mut session_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-
-        session_widgets.push(Box::new(BlockLimitWidget::default()));
-
-        let session_settings = SessionSettings::as_ref(ctx);
-
-        {
-            if session_settings
-                .startup_shell_override
-                .is_supported_on_current_platform()
-            {
-                session_widgets.push(Box::new(StartupShellWidget::default()));
-            }
-            if session_settings
-                .working_directory_config
-                .is_supported_on_current_platform()
-            {
-                session_widgets.push(Box::new(WorkingDirectoryWidget::default()));
-            }
-        }
-
-        let undo_close_settings = UndoCloseSettings::as_ref(ctx);
-        if undo_close_settings
-            .enabled
-            .is_supported_on_current_platform()
-        {
-            session_widgets.push(Box::new(UndoCloseWidget::default()));
-        }
-
-        if FeatureFlag::CreatingSharedSessions.is_enabled()
-            && ContextFlag::CreateSharedSession.is_enabled()
-            && session_settings
-                .should_confirm_close_session
-                .is_supported_on_current_platform()
-        {
-            session_widgets.push(Box::new(ConfirmCloseSharedSessionWidget::default()));
-        }
-
-        let mut keys_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-        let keys_settings = KeysSettings::as_ref(ctx);
-        if keys_settings
-            .extra_meta_keys
-            .is_supported_on_current_platform()
-        {
-            keys_widgets.push(Box::new(ExtraMetaKeysWidget::default()))
-        }
-
-        if keys_settings
-            .ctrl_tab_behavior
-            .is_supported_on_current_platform()
-        {
-            keys_widgets.push(Box::new(CtrlTabBehaviorWidget::default()));
-        }
-
-        if keys_settings
-            .activation_hotkey_enabled
-            .is_supported_on_current_platform()
-        {
-            keys_widgets.push(Box::new(GlobalHotkeyWidget::default()));
-        }
-
-        let mut text_editing_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> =
-            vec![Box::new(AutocompleteSymbolsWidget::default())];
-        if !true
-            && app_editor_settings
-                .code_editor_line_number_mode
-                .is_supported_on_current_platform()
-        {
-            text_editing_widgets.push(Box::new(CodeEditorLineNumberModeWidget::default()));
-        }
-
-        if app_editor_settings
-            .vim_mode
-            .is_supported_on_current_platform()
-        {
-            text_editing_widgets.push(Box::new(VimModeWidget::default()));
-        }
-
-        let mut editor_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-
-        let input_settings = InputSettings::as_ref(ctx);
-        if input_settings
-            .error_underlining
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(ErrorUnderliningWidget::default()))
-        }
-        if input_settings
-            .syntax_highlighting
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(SyntaxHighlightingWidget::default()))
-        }
-        if input_settings
-            .completions_open_while_typing
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(CompletionsMenuWhileTypingWidget::default()));
-        }
-        if input_settings
-            .command_corrections
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(CommandCorrectionsWidget::default()));
-        }
-
-        let alias_expansion_settings = AliasExpansionSettings::as_ref(ctx);
-        if alias_expansion_settings
-            .alias_expansion_enabled
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(AliasExpansionWidget::default()));
-        }
-
-        let selection_settings = SelectionSettings::as_ref(ctx);
-        if selection_settings
-            .middle_click_paste_enabled
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(MiddleClickPasteWidget::default()));
-        }
-
-        editor_widgets.push(Box::new(AutosuggestionKeybindingHintWidget::default()));
-
-        if FeatureFlag::AllowIgnoringInputSuggestions.is_enabled() {
-            editor_widgets.push(Box::new(AutosuggestionIgnoreButtonWidget::default()));
-        }
-
-        if !true
-            && input_settings
-                .at_context_menu_in_terminal_mode
-                .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(AtContextMenuInTerminalModeWidget::default()));
-        }
-
-        if !true
-            && FeatureFlag::AgentView.is_enabled()
-            && input_settings
-                .enable_slash_commands_in_terminal
-                .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(SlashCommandsInTerminalModeWidget::default()));
-        }
-
-        if !true
-            && input_settings
-                .outline_codebase_symbols_for_at_context_menu
-                .is_supported_on_current_platform()
-            && FeatureFlag::AIContextMenuCode.is_enabled()
-        {
-            editor_widgets.push(Box::new(
-                OutlineCodebaseSymbolsForAtContextMenuWidget::default(),
-            ));
-        }
-
-        if !true && FeatureFlag::AgentView.is_enabled() {
-            editor_widgets.push(Box::new(ShowTerminalInputMessageLineWidget::default()));
-        }
-
-        editor_widgets.push(Box::new(TabKeyBehaviorWidget::default()));
-
-        let blocklist_settings = BlockListSettings::as_ref(ctx);
-        if blocklist_settings
-            .preserve_input_focus_on_block_selection
-            .is_supported_on_current_platform()
-        {
-            editor_widgets.push(Box::new(PreserveInputFocusOnBlockSelectionWidget::default()));
-        }
-
-        let mut terminal_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-
-        let reporting_settings = AltScreenReporting::as_ref(ctx);
-        if reporting_settings
-            .mouse_reporting_enabled
-            .is_supported_on_current_platform()
-        {
-            terminal_widgets.push(Box::new(MouseReportingWidget::default()));
-        }
-        if reporting_settings
-            .scroll_reporting_enabled
-            .is_supported_on_current_platform()
-        {
-            terminal_widgets.push(Box::new(ScrollReportingWidget::default()));
-        }
-        if reporting_settings
-            .focus_reporting_enabled
-            .is_supported_on_current_platform()
-        {
-            terminal_widgets.push(Box::new(FocusReportingWidget::default()));
-        }
-
-        let terminal_settings = TerminalSettings::as_ref(ctx);
-        if terminal_settings
-            .use_audible_bell
-            .is_supported_on_current_platform()
-        {
-            terminal_widgets.push(Box::new(AudibleBellWidget::default()));
-        }
-
-        if !true && FeatureFlag::AgentView.is_enabled() {
-            terminal_widgets.push(Box::new(ShowTerminalZeroStateBlockWidget::default()));
-        }
-
-        terminal_widgets.push(Box::new(SmartSelectWidget::default()));
-        terminal_widgets.push(Box::new(CopyOnSelectWidget::default()));
-        terminal_widgets.push(Box::new(Osc52ClipboardAccessWidget::default()));
-        terminal_widgets.push(Box::new(NewTabPlacementWidget::default()));
-
-        let mut system_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
-        let selection_settings = SelectionSettings::as_ref(ctx);
-        if selection_settings
-            .linux_selection_clipboard
-            .is_supported_on_current_platform()
-        {
-            system_widgets.push(Box::new(LinuxSelectionClipboardWidget::default()));
-        }
-
-        let gpu_settings = GPUSettings::as_ref(ctx);
-        if gpu_settings
-            .prefer_low_power_gpu
-            .is_supported_on_current_platform()
-            && GPUState::as_ref(ctx).is_low_power_gpu_available()
-        {
-            system_widgets.push(Box::new(GPUWidget::default()));
-        }
-
-        if gpu_settings
-            .preferred_backend
-            .is_supported_on_current_platform()
-        {
-            system_widgets.push(Box::new(GraphicsBackendWidget::default()));
-        }
-
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        {
-            if windowing_system_is_customizable(ctx) {
-                system_widgets.push(Box::new(WindowSystemWidget::default()));
-            }
-        }
-
-        let categories = vec![
-            Category::new("General", general_widgets),
-            Category::new("Session", session_widgets),
-            Category::new("Keys", keys_widgets),
-            Category::new("Text Editing", text_editing_widgets),
-            Category::new("Terminal Input", editor_widgets),
-            Category::new("Terminal", terminal_widgets),
-            Category::new("Notifications", notifications_widgets),
-            Category::new("System", system_widgets),
-        ];
-
-        PageType::new_categorized(categories, None)
-    }
-
-    fn build_lite_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
         let mut session: Vec<Box<dyn SettingsWidget<View = Self>>> =
             vec![Box::new(SessionRestorationWidget::default())];
         {
@@ -3072,43 +1675,6 @@ impl FeaturesPageView {
                         DropdownItem::new(
                             super::lite_i18n::text(val.as_dropdown_label()),
                             FeaturesPageAction::SetCtrlTabBehavior(val),
-                        )
-                    })
-                    .collect(),
-                ctx,
-            );
-            dropdown.set_selected_by_index(selected_index, ctx);
-        });
-    }
-
-    fn update_new_tab_placement_dropdown(
-        dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        dropdown.update(ctx, |dropdown, ctx| {
-            let values = vec![
-                NewTabPlacement::AfterCurrentTab,
-                NewTabPlacement::AfterAllTabs,
-            ];
-            let current_value = TabSettings::as_ref(ctx).new_tab_placement;
-
-            let selected_index = values
-                .iter()
-                .position(|val| *val == current_value)
-                .unwrap_or_else(|| {
-                    report_error!(
-                        "Could not find current NewTabPlacement value in dropdown option list"
-                    );
-                    0
-                });
-
-            dropdown.set_items(
-                values
-                    .into_iter()
-                    .map(|val| {
-                        DropdownItem::new(
-                            Self::new_tab_placement_dropdown_item_label(val),
-                            FeaturesPageAction::SetNewTabPlacement(val),
                         )
                     })
                     .collect(),
@@ -3451,36 +2017,6 @@ impl FeaturesPageView {
         }
     }
 
-    pub(super) fn refresh_preferred_graphics_backend_dropdown(
-        &mut self,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        return;
-        self.graphics_backend_dropdown.update(ctx, |dropdown, ctx| {
-            if let Some(window) = ctx.windows().platform_window(ctx.window_id()) {
-                let mut items = vec![DropdownItem::new(
-                    "Default",
-                    FeaturesPageAction::SetPreferredGraphicsBackend(None),
-                )];
-                items.extend(window.supported_backends().into_iter().map(|backend| {
-                    DropdownItem::new(
-                        backend.to_label(),
-                        FeaturesPageAction::SetPreferredGraphicsBackend(Some(backend)),
-                    )
-                }));
-                dropdown.set_items(items, ctx);
-            }
-            let gpu_settings = GPUSettings::as_ref(ctx);
-            dropdown.set_selected_by_name(
-                gpu_settings
-                    .preferred_backend
-                    .map(|backend| backend.to_label())
-                    .unwrap_or("Default"),
-                ctx,
-            );
-        });
-    }
-
     /// Updates the state of the tab behavior dropdown based on the current tab behavior.
     fn refresh_tab_behavior_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
         self.tab_behavior_dropdown.update(ctx, |dropdown, ctx| {
@@ -3570,66 +2106,6 @@ impl FeaturesPageView {
         }
 
         self.refresh_tab_behavior_state(ctx);
-    }
-
-    fn new_tab_placement_dropdown_item_label(val: NewTabPlacement) -> &'static str {
-        match val {
-            NewTabPlacement::AfterAllTabs => "After all tabs",
-            NewTabPlacement::AfterCurrentTab => "After current tab",
-        }
-    }
-
-    fn set_new_tab_placement(&mut self, value: &NewTabPlacement, ctx: &mut ViewContext<Self>) {
-        let _ = TabSettings::handle(ctx).update(ctx, |tab_settings, ctx| {
-            tab_settings.new_tab_placement.set_value(*value, ctx)
-        });
-    }
-
-    fn update_osc52_clipboard_access_dropdown(
-        dropdown: ViewHandle<Dropdown<FeaturesPageAction>>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        dropdown.update(ctx, |dropdown, ctx| {
-            let values = vec![
-                Osc52ClipboardAccess::Deny,
-                Osc52ClipboardAccess::WriteOnly,
-                Osc52ClipboardAccess::ReadWrite,
-            ];
-            let current_value = *TerminalSettings::as_ref(ctx).osc52_clipboard_access;
-
-            let selected_index = values
-                .iter()
-                .position(|val| *val == current_value)
-                .unwrap_or(0);
-
-            dropdown.set_items(
-                values
-                    .into_iter()
-                    .map(|val| {
-                        DropdownItem::new(
-                            val.as_dropdown_label(),
-                            FeaturesPageAction::SetOsc52ClipboardAccess(val),
-                        )
-                    })
-                    .collect(),
-                ctx,
-            );
-            dropdown.set_selected_by_index(selected_index, ctx);
-        });
-    }
-
-    fn set_default_session_mode(
-        &mut self,
-        value: &DefaultSessionMode,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        AISettings::handle(ctx).update(ctx, |ai_settings, ctx| {
-            report_if_error!(
-                ai_settings
-                    .default_session_mode_internal
-                    .set_value(*value, ctx)
-            );
-        });
     }
 
     /// This function renders the component that allows the user to record a keybinding for the
@@ -4199,81 +2675,6 @@ impl FeaturesPageView {
         .with_padding_bottom(10.)
         .finish()
     }
-
-    fn render_change_keybinding_button(
-        &self,
-        keybinding_name: &str,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        let keybinding_name = keybinding_name.to_string();
-        Hoverable::new(
-            self.button_mouse_states.change_keybinding.clone(),
-            |state| {
-                let button_color = appearance.theme().accent().into_solid();
-
-                let mut border = Border::bottom(1.);
-                if state.is_hovered() {
-                    border = border.with_border_color(button_color);
-                }
-
-                Container::new(
-                    Text::new_inline("Change keybinding", appearance.ui_font_family(), 12.)
-                        .with_color(button_color)
-                        .finish(),
-                )
-                .with_border(border)
-                .finish()
-            },
-        )
-        .on_click(move |ctx, _, _| {
-            ctx.dispatch_typed_action(FeaturesPageAction::SearchForKeybinding(
-                keybinding_name.clone(),
-            ));
-        })
-        .with_cursor(Cursor::PointingHand)
-        .finish()
-    }
-
-    fn render_setting_subgroup_item(
-        &self,
-        appearance: &Appearance,
-        local_only_icon_state: LocalOnlyIconState,
-        switch: Box<dyn Element>,
-        label_text: String,
-    ) -> Box<dyn Element> {
-        Container::new(
-            Flex::row()
-                .with_child(
-                    Shrinkable::new(
-                        1.0,
-                        Container::new(
-                            Align::new(render_body_item_label::<FeaturesPageAction>(
-                                label_text,
-                                None,
-                                None,
-                                local_only_icon_state,
-                                ToggleState::Enabled,
-                                appearance,
-                            ))
-                            .left()
-                            .finish(),
-                        )
-                        .with_padding_top(5.)
-                        .finish(),
-                    )
-                    .finish(),
-                )
-                .with_child(
-                    Container::new(switch)
-                        .with_padding_right(TOGGLE_BUTTON_RIGHT_PADDING)
-                        .finish(),
-                )
-                .finish(),
-        )
-        .with_padding_top(4.)
-        .with_padding_bottom(4.)
-        .finish()
-    }
 }
 
 impl SettingsPageMeta for FeaturesPageView {
@@ -4300,7 +2701,6 @@ impl SettingsPageMeta for FeaturesPageView {
         // since we last loaded this page.
         self.refresh_tab_behavior_state(ctx);
         self.refresh_tab_behavior_dropdown(ctx);
-        self.refresh_preferred_graphics_backend_dropdown(ctx);
     }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
@@ -4412,65 +2812,6 @@ fn init_display_count_dropdown(
 }
 
 #[derive(Default)]
-struct NativeRedirectWidget {
-    additional_info_link: MouseStateHandle,
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for NativeRedirectWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "link open desktop native redirect url intent deep link deeplink"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Open links in desktop app".into(),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: None,
-                secondary_text: None,
-                tooltip_override_text: Some(
-                    "Automatically open links in desktop app whenever possible.".into(),
-                ),
-            }),
-            LocalOnlyIconState::for_setting(
-                UserNativeRedirectPreference::storage_key(),
-                UserNativeRedirectPreference::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(matches!(
-                    NativePreferenceSettings::as_ref(app)
-                        .user_native_redirect_preference
-                        .value(),
-                    UserNativePreference::Desktop
-                ))
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleOpenLinksInDesktopApp);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
 struct SessionRestorationWidget {
     switch_state: SwitchStateHandle,
     additional_info_link: MouseStateHandle,
@@ -4486,7 +2827,7 @@ impl SettingsWidget for SessionRestorationWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4511,15 +2852,6 @@ impl SettingsWidget for SessionRestorationWidget {
                 secondary_text: None,
                 tooltip_override_text: None,
             }),
-            LocalOnlyIconState::for_setting(
-                RestoreSession::storage_key(),
-                RestoreSession::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             switch,
@@ -4567,323 +2899,6 @@ impl SettingsWidget for SessionRestorationWidget {
 }
 
 #[derive(Default)]
-struct SnackbarHeaderWidget {
-    switch_state: SwitchStateHandle,
-    additional_info_link: MouseStateHandle,
-}
-
-impl SettingsWidget for SnackbarHeaderWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "sticky command block header snackbar"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Show sticky command header".into(),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl(
-                    "https://docs.warp.dev/terminal/blocks/sticky-command-header".into(),
-                )),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
-            LocalOnlyIconState::for_setting(
-                SnackbarEnabled::storage_key(),
-                SnackbarEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*BlockListSettings::as_ref(app).snackbar_enabled)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleSnackbar)
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct LinkTooltipWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for LinkTooltipWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "link tooltip click open"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Show tooltip on click on links".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                LinkTooltip::storage_key(),
-                LinkTooltip::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*GeneralSettings::as_ref(app).link_tooltip)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleLinkTooltip);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct ExternalEditorWidget {}
-
-impl SettingsWidget for ExternalEditorWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "editor open files markdown AI conversations layout pane tab"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        _appearance: &Appearance,
-        _app: &AppContext,
-    ) -> Box<dyn Element> {
-        ChildView::new(
-            view.external_editor_view
-                .as_ref()
-                .expect("external editor settings are initialized"),
-        )
-        .finish()
-    }
-}
-
-#[derive(Default)]
-struct QuitWarningModalWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for QuitWarningModalWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "warning popup modal dialog quit logout log out close"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let general_settings = GeneralSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Show warning before quitting/logging out".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShowWarningBeforeQuitting::storage_key(),
-                ShowWarningBeforeQuitting::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*general_settings.show_warning_before_quitting)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleShowWarningBeforeQuitting);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct LoginItemWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for LoginItemWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "login item startup start mac windows app restart automatic"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let general_settings = GeneralSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        #[cfg(target_os = "macos")]
-        let label = "Start Warp at login (requires macOS 13+)";
-        #[cfg(not(target_os = "macos"))]
-        let label = "Start Warp at login";
-        render_body_item::<FeaturesPageAction>(
-            label.into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                LoginItem::storage_key(),
-                LoginItem::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*general_settings.add_app_as_login_item)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleLoginItem);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct QuitWhenAllWindowsClosedWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for QuitWhenAllWindowsClosedWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "quit all windows closed"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let general_settings = GeneralSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Quit when all windows are closed".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                QuitOnLastWindowClosed::storage_key(),
-                QuitOnLastWindowClosed::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*general_settings.quit_on_last_window_closed)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleQuitOnLastWindowClosed);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct ShowChangelogWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ShowChangelogWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "changelog updates"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let changelog_settings = ChangelogSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Show changelog toast after updates".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShowChangelogAfterUpdate::storage_key(),
-                ShowChangelogAfterUpdate::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*changelog_settings.show_changelog_after_update)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleShowChangelogAfterUpdate);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
 struct MouseScrollMultiplierWidget {
     additional_info_link: MouseStateHandle,
 }
@@ -4899,7 +2914,7 @@ impl SettingsWidget for MouseScrollMultiplierWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _: &AppContext,
     ) -> Box<dyn Element> {
         let border_color = match view.valid_mouse_scroll_multiplier {
             false => Some(themes::theme::Fill::error().into()),
@@ -4952,114 +2967,11 @@ impl SettingsWidget for MouseScrollMultiplierWidget {
                     "Supports floating point values between 1 and 20.".to_string(),
                 ),
             }),
-            LocalOnlyIconState::for_setting(
-                MouseScrollMultiplier::storage_key(),
-                MouseScrollMultiplier::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             input_column,
             None,
         )
-    }
-}
-
-#[derive(Default)]
-struct AutoOpenCodeReviewPaneWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AutoOpenCodeReviewPaneWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "oz auto open code review pane panel agent mode change first time accepted diff view conversation"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let general_settings = GeneralSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Auto open code review panel".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                AutoOpenCodeReviewPaneOnFirstAgentChange::storage_key(),
-                AutoOpenCodeReviewPaneOnFirstAgentChange::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*general_settings.auto_open_code_review_pane_on_first_agent_change)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleAutoOpenCodeReviewPane);
-                })
-                .finish(),
-            Some("When this setting is on, the code review panel will open on the first accepted diff of a conversation".into()),
-        )
-    }
-}
-
-#[derive(Default)]
-struct DefaultTerminalWidget {
-    link_state: MouseStateHandle,
-}
-
-impl SettingsWidget for DefaultTerminalWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "warp default terminal application"
-    }
-
-    fn render(
-        &self,
-        _view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let default_terminal = DefaultTerminal::as_ref(app);
-        if default_terminal.is_warp_default() {
-            ui_builder
-                .wrappable_text("Warp is the default terminal", true)
-                .with_style(UiComponentStyles {
-                    font_color: Some(appearance.theme().disabled_ui_text_color().into()),
-                    margin: Some(Coords::default().bottom(16.)),
-                    ..Default::default()
-                })
-                .build()
-                .finish()
-        } else {
-            ui_builder
-                .link(
-                    "Make Warp the default terminal".to_string(),
-                    None,
-                    Some(Box::new(|ctx| {
-                        ctx.dispatch_typed_action(FeaturesPageAction::MakeWarpDefaultTerminal);
-                    })),
-                    self.link_state.clone(),
-                )
-                .build()
-                .with_margin_bottom(16.)
-                .finish()
-        }
     }
 }
 
@@ -5077,7 +2989,7 @@ impl SettingsWidget for BlockLimitWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _: &AppContext,
     ) -> Box<dyn Element> {
         let border_color: Option<Fill> = match view.valid_max_block_size {
             false => Some(themes::theme::Fill::error().into()),
@@ -5104,15 +3016,6 @@ impl SettingsWidget for BlockLimitWidget {
         render_body_item::<FeaturesPageAction>(
             "Maximum rows in a block".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                MaximumGridSize::storage_key(),
-                MaximumGridSize::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             input_field,
@@ -5151,15 +3054,6 @@ impl SettingsWidget for DesktopNotificationsWidget {
                 secondary_text: None,
                 tooltip_override_text: None,
             }),
-            LocalOnlyIconState::for_setting(
-                Notifications::storage_key(),
-                Notifications::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -5187,14 +3081,10 @@ impl SettingsWidget for DesktopNotificationsWidget {
                 ),
                 view.render_notification_toggle(
                     session_settings.notifications.is_needs_attention_enabled,
-                    if true {
-                        "Notify when a command is waiting for a password"
-                    } else {
-                        "Notify when a command or agent needs your attention to continue"
-                    },
+                    "Notify when a command is waiting for a password",
                     FeaturesPageAction::ToggleNeedsAttentionNotifications,
                     view.button_mouse_states
-                        .agent_needs_attention_notifications_checkbox
+                        .password_prompt_notifications_checkbox
                         .clone(),
                     appearance,
                 ),
@@ -5212,88 +3102,6 @@ impl SettingsWidget for DesktopNotificationsWidget {
             ];
 
             column.add_child(render_group(toggles, appearance));
-        }
-
-        if false && FeatureFlag::HOANotifications.is_enabled() {
-            let ai_settings = AISettings::as_ref(app);
-            let show_agent_notifications = *ai_settings.show_agent_notifications;
-            column.add_child(render_body_item::<FeaturesPageAction>(
-                "Show in-app agent notifications".into(),
-                None,
-                LocalOnlyIconState::Hidden,
-                ToggleState::Enabled,
-                appearance,
-                ui_builder
-                    .switch(
-                        view.button_mouse_states
-                            .agent_in_app_notifications_switch
-                            .clone(),
-                    )
-                    .check(show_agent_notifications)
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(
-                            FeaturesPageAction::ToggleAgentInAppNotifications,
-                        );
-                    })
-                    .finish(),
-                None,
-            ));
-
-            if show_agent_notifications {
-                let theme = appearance.theme();
-                let font_size = appearance.ui_font_size() - 2.;
-                let font_color = theme.active_ui_text_color();
-
-                let editor_style = UiComponentStyles {
-                    width: Some(appearance.ui_font_size() * 3.),
-                    height: Some(appearance.ui_font_size() * 2.),
-                    padding: Some(Coords::uniform(5.)),
-                    background: Some(theme.surface_2().into()),
-                    ..Default::default()
-                };
-
-                let toast_duration_row = Flex::row()
-                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_child(
-                        Text::new_inline(
-                            "Toast notifications stay visible for",
-                            appearance.ui_font_family(),
-                            font_size,
-                        )
-                        .with_color(font_color.into())
-                        .finish(),
-                    )
-                    .with_child(
-                        Container::new(
-                            Dismiss::new(
-                                appearance
-                                    .ui_builder()
-                                    .text_input(view.notification_toast_duration_editor.clone())
-                                    .with_style(editor_style)
-                                    .build()
-                                    .finish(),
-                            )
-                            .on_dismiss(|ctx, _app| {
-                                ctx.dispatch_typed_action(
-                                    FeaturesPageAction::SetNotificationToastDuration,
-                                )
-                            })
-                            .finish(),
-                        )
-                        .with_margin_right(NOTIFICATION_EDITOR_MARGIN)
-                        .with_margin_left(NOTIFICATION_EDITOR_MARGIN)
-                        .finish(),
-                    )
-                    .with_child(
-                        Text::new_inline("seconds", appearance.ui_font_family(), font_size)
-                            .with_color(font_color.into())
-                            .finish(),
-                    )
-                    .finish();
-
-                column.add_child(render_group(vec![toast_duration_row], appearance));
-            }
         }
 
         column.finish()
@@ -5314,23 +3122,11 @@ impl SettingsWidget for StartupShellWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _: &AppContext,
     ) -> Box<dyn Element> {
         Flex::column()
             .with_children([
-                render_sub_sub_header(
-                    appearance,
-                    "Default shell for new sessions".to_string(),
-                    Some(LocalOnlyIconState::for_setting(
-                        StartupShellOverride::storage_key(),
-                        StartupShellOverride::sync_to_cloud(),
-                        &mut view
-                            .button_mouse_states
-                            .local_only_icon_tooltip_states
-                            .borrow_mut(),
-                        app,
-                    )),
-                ),
+                render_sub_sub_header(appearance, "Default shell for new sessions".to_string()),
                 ChildView::new(&view.startup_shell_view).finish(),
             ])
             .finish()
@@ -5351,23 +3147,11 @@ impl SettingsWidget for WorkingDirectoryWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _: &AppContext,
     ) -> Box<dyn Element> {
         Flex::column()
             .with_children([
-                render_sub_sub_header(
-                    appearance,
-                    "Working directory for new sessions".to_string(),
-                    Some(LocalOnlyIconState::for_setting(
-                        WorkingDirectoryConfig::storage_key(),
-                        WorkingDirectoryConfig::sync_to_cloud(),
-                        &mut view
-                            .button_mouse_states
-                            .local_only_icon_tooltip_states
-                            .borrow_mut(),
-                        app,
-                    )),
-                ),
+                render_sub_sub_header(appearance, "Working directory for new sessions".to_string()),
                 ChildView::new(&view.working_directory_view).finish(),
             ])
             .finish()
@@ -5391,125 +3175,6 @@ impl SettingsWidget for UndoCloseWidget {
         _app: &AppContext,
     ) -> Box<dyn Element> {
         ChildView::new(&view.undo_close_view).finish()
-    }
-}
-
-#[derive(Default)]
-struct ConfirmCloseSharedSessionWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ConfirmCloseSharedSessionWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "warning popup modal dialog shared session close"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let session_settings = SessionSettings::as_ref(app);
-        render_body_item::<FeaturesPageAction>(
-            "Confirm before closing shared session".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShouldConfirmCloseSession::storage_key(),
-                ShouldConfirmCloseSession::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*session_settings.should_confirm_close_session)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleConfirmCloseSession);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct ExtraMetaKeysWidget {
-    left_switch_state: SwitchStateHandle,
-    right_switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ExtraMetaKeysWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "extra meta key alt option"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let key_settings = KeysSettings::as_ref(app);
-        let mut tooltip_states = view
-            .button_mouse_states
-            .local_only_icon_tooltip_states
-            .borrow_mut();
-        Flex::column()
-            .with_child(render_body_item::<FeaturesPageAction>(
-                EXTRA_META_KEYS_LEFT_TEXT.into(),
-                None,
-                LocalOnlyIconState::for_setting(
-                    crate::terminal::keys_settings::ExtraMetaKeys::storage_key(),
-                    crate::terminal::keys_settings::ExtraMetaKeys::sync_to_cloud(),
-                    &mut tooltip_states,
-                    app,
-                ),
-                ToggleState::Enabled,
-                appearance,
-                ui_builder
-                    .switch(self.left_switch_state.clone())
-                    .check(key_settings.extra_meta_keys.left_alt)
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(FeaturesPageAction::ToggleLeftMetaKey);
-                    })
-                    .finish(),
-                None,
-            ))
-            .with_child(render_body_item::<FeaturesPageAction>(
-                EXTRA_META_KEYS_RIGHT_TEXT.into(),
-                None,
-                LocalOnlyIconState::for_setting(
-                    crate::terminal::keys_settings::ExtraMetaKeys::storage_key(),
-                    crate::terminal::keys_settings::ExtraMetaKeys::sync_to_cloud(),
-                    &mut tooltip_states,
-                    app,
-                ),
-                ToggleState::Enabled,
-                appearance,
-                ui_builder
-                    .switch(self.right_switch_state.clone())
-                    .check(key_settings.extra_meta_keys.right_alt)
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(FeaturesPageAction::ToggleRightMetaKey);
-                    })
-                    .finish(),
-                None,
-            ))
-            .finish()
     }
 }
 
@@ -5543,7 +3208,6 @@ impl SettingsWidget for GlobalHotkeyWidget {
                 "Global hotkey:".to_owned(),
                 None,
                 // Fine not to show local only icon state for this, as it's not a supported setting.
-                LocalOnlyIconState::Hidden,
                 ToggleState::Disabled,
                 appearance,
                 Flex::row()
@@ -5579,15 +3243,6 @@ impl SettingsWidget for GlobalHotkeyWidget {
                         "Global hotkey:",
                         None,
                         None,
-                        LocalOnlyIconState::for_setting(
-                            ActivationHotkeyEnabled::storage_key(),
-                            ActivationHotkeyEnabled::sync_to_cloud(),
-                            &mut view
-                                .button_mouse_states
-                                .local_only_icon_tooltip_states
-                                .borrow_mut(),
-                            app,
-                        ),
                         None,
                         &view.global_hotkey_dropdown,
                     )
@@ -5664,143 +3319,6 @@ impl SettingsWidget for GlobalHotkeyWidget {
 }
 
 #[derive(Default)]
-struct AutocompleteSymbolsWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AutocompleteSymbolsWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "autocomplete autoclose symbol bracket quote parentheses braces"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Autocomplete quotes, parentheses, and brackets".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                AutocompleteSymbols::storage_key(),
-                AutocompleteSymbols::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*AppEditorSettings::as_ref(app).autocomplete_symbols)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleAutocompleteSymbols);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct CodeEditorLineNumberModeWidget {}
-
-impl SettingsWidget for CodeEditorLineNumberModeWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "line number relative line vim gutter code editor"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let mut column = Flex::column();
-        add_setting(
-            &mut column,
-            &AppEditorSettings::as_ref(app).code_editor_line_number_mode,
-            || {
-                render_dropdown_item(
-                    appearance,
-                    "Code editor line numbers:",
-                    None,
-                    None,
-                    LocalOnlyIconState::for_setting(
-                        CodeEditorLineNumberModeSetting::storage_key(),
-                        CodeEditorLineNumberModeSetting::sync_to_cloud(),
-                        &mut view
-                            .button_mouse_states
-                            .local_only_icon_tooltip_states
-                            .borrow_mut(),
-                        app,
-                    ),
-                    None,
-                    view.code_editor_line_number_mode_dropdown
-                        .as_ref()
-                        .expect("agent settings dropdown is initialized"),
-                )
-            },
-        );
-        column.finish()
-    }
-}
-#[derive(Default)]
-struct ErrorUnderliningWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ErrorUnderliningWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "error underline editor"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Error underlining for commands".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ErrorUnderliningEnabled::storage_key(),
-                ErrorUnderliningEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*InputSettings::as_ref(app).error_underlining.value())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleErrorUnderlining);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
 struct SyntaxHighlightingWidget {
     switch_state: SwitchStateHandle,
 }
@@ -5814,7 +3332,7 @@ impl SettingsWidget for SyntaxHighlightingWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -5822,15 +3340,6 @@ impl SettingsWidget for SyntaxHighlightingWidget {
         render_body_item::<FeaturesPageAction>(
             "Syntax highlighting for commands".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                SyntaxHighlighting::storage_key(),
-                SyntaxHighlighting::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -5860,7 +3369,7 @@ impl SettingsWidget for CompletionsMenuWhileTypingWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -5868,15 +3377,6 @@ impl SettingsWidget for CompletionsMenuWhileTypingWidget {
         render_body_item::<FeaturesPageAction>(
             "Open completions menu as you type".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                CompletionsOpenWhileTyping::storage_key(),
-                CompletionsOpenWhileTyping::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -5889,99 +3389,6 @@ impl SettingsWidget for CompletionsMenuWhileTypingWidget {
                 .build()
                 .on_click(move |ctx, _, _| {
                     ctx.dispatch_typed_action(FeaturesPageAction::ToggleCompletionsOpenWhileTyping);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct CommandCorrectionsWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for CommandCorrectionsWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "suggest command corrections"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Suggest corrected commands".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                CommandCorrections::storage_key(),
-                CommandCorrections::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*InputSettings::as_ref(app).command_corrections.value())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleCommandCorrections);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct AliasExpansionWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AliasExpansionWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "expand alias expansion"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let alias_expansion_settings = AliasExpansionSettings::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Expand aliases as you type".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                AliasExpansionEnabled::storage_key(),
-                AliasExpansionEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*alias_expansion_settings.alias_expansion_enabled)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleAliasExpansion);
                 })
                 .finish(),
             None,
@@ -6003,7 +3410,7 @@ impl SettingsWidget for MiddleClickPasteWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -6012,15 +3419,6 @@ impl SettingsWidget for MiddleClickPasteWidget {
         render_body_item::<FeaturesPageAction>(
             "Middle-click to paste".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                MiddleClickPasteEnabled::storage_key(),
-                MiddleClickPasteEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -6037,562 +3435,7 @@ impl SettingsWidget for MiddleClickPasteWidget {
 }
 
 #[derive(Default)]
-struct VimModeWidget {
-    enabled_switch_state: SwitchStateHandle,
-    clipboard_switch_state: SwitchStateHandle,
-    status_bar_switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for VimModeWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "vim mode keybindings"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let mut column = Flex::column();
-
-        let app_editor_settings = AppEditorSettings::as_ref(app);
-        let vim_mode_enabled = *app_editor_settings.vim_mode.value();
-        column.add_child(render_body_item::<FeaturesPageAction>(
-            "Edit code and commands with Vim keybindings".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                VimModeEnabled::storage_key(),
-                VimModeEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.enabled_switch_state.clone())
-                .check(vim_mode_enabled)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleVimMode);
-                })
-                .finish(),
-            None,
-        ));
-
-        if vim_mode_enabled {
-            let unnamed_system_clipboard =
-                *app_editor_settings.vim_unnamed_system_clipboard.value();
-
-            let clipboard_switch = ui_builder
-                .switch(self.clipboard_switch_state.clone())
-                .check(unnamed_system_clipboard)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleVimUnnamedSystemClipboard);
-                })
-                .finish();
-            let clipboard_setting = view.render_setting_subgroup_item(
-                appearance,
-                LocalOnlyIconState::for_setting(
-                    VimUnnamedSystemClipboard::storage_key(),
-                    VimUnnamedSystemClipboard::sync_to_cloud(),
-                    &mut view
-                        .button_mouse_states
-                        .local_only_icon_tooltip_states
-                        .borrow_mut(),
-                    app,
-                ),
-                clipboard_switch,
-                "Set unnamed register as system clipboard".into(),
-            );
-
-            let vim_status_bar = *app_editor_settings.vim_status_bar.value();
-            let status_bar_switch = ui_builder
-                .switch(self.status_bar_switch_state.clone())
-                .check(vim_status_bar)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleVimStatusBar);
-                })
-                .finish();
-            let status_bar_setting = view.render_setting_subgroup_item(
-                appearance,
-                LocalOnlyIconState::for_setting(
-                    VimStatusBar::storage_key(),
-                    VimStatusBar::sync_to_cloud(),
-                    &mut view
-                        .button_mouse_states
-                        .local_only_icon_tooltip_states
-                        .borrow_mut(),
-                    app,
-                ),
-                status_bar_switch,
-                "Show Vim status bar".into(),
-            );
-
-            column.add_child(render_group(
-                [clipboard_setting, status_bar_setting],
-                appearance,
-            ));
-        }
-
-        column.finish()
-    }
-}
-
-#[derive(Default)]
-struct AtContextMenuInTerminalModeWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AtContextMenuInTerminalModeWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "@ at sign context menu terminal mode AI assistant"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Enable '@' context menu in terminal mode".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                AtContextMenuInTerminalMode::storage_key(),
-                AtContextMenuInTerminalMode::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(
-                    *InputSettings::as_ref(app)
-                        .at_context_menu_in_terminal_mode
-                        .value(),
-                )
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleAtContextMenuInTerminalMode,
-                    );
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct SlashCommandsInTerminalModeWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for SlashCommandsInTerminalModeWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "slash commands terminal mode input menu"
-    }
-
-    fn should_render(&self, app: &AppContext) -> bool {
-        AISettings::as_ref(app).is_any_ai_enabled(app)
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Enable slash commands in terminal mode".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                EnableSlashCommandsInTerminal::storage_key(),
-                EnableSlashCommandsInTerminal::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(
-                    *InputSettings::as_ref(app)
-                        .enable_slash_commands_in_terminal
-                        .value(),
-                )
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleSlashCommandsInTerminalMode,
-                    );
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct OutlineCodebaseSymbolsForAtContextMenuWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for OutlineCodebaseSymbolsForAtContextMenuWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "outline codebase symbols context menu code indexing"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Outline codebase symbols for '@' context menu".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                OutlineCodebaseSymbolsForAtContextMenu::storage_key(),
-                OutlineCodebaseSymbolsForAtContextMenu::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(
-                    *InputSettings::as_ref(app)
-                        .outline_codebase_symbols_for_at_context_menu
-                        .value(),
-                )
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleOutlineCodebaseSymbolsForAtContextMenu,
-                    );
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct ShowTerminalInputMessageLineWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ShowTerminalInputMessageLineWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "terminal input message line bar agent"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Show terminal input message line".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShowTerminalInputMessageBar::storage_key(),
-                ShowTerminalInputMessageBar::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(InputSettings::as_ref(app).is_terminal_input_message_bar_enabled())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleShowTerminalInputMessageLine,
-                    );
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct PreserveInputFocusOnBlockSelectionWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for PreserveInputFocusOnBlockSelectionWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "preserve input focus block selection navigate arrow keys"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Preserve input focus on block selection".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                PreserveInputFocusOnBlockSelection::storage_key(),
-                PreserveInputFocusOnBlockSelection::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*BlockListSettings::as_ref(app).preserve_input_focus_on_block_selection)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::TogglePreserveInputFocusOnBlockSelection,
-                    );
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct AutosuggestionKeybindingHintWidget {
-    enabled_switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AutosuggestionKeybindingHintWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "autosuggestion keybinding hint"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let mut column = Flex::column();
-
-        let app_editor_settings = AppEditorSettings::as_ref(app);
-        let autosuggestion_keybinding_hint =
-            *app_editor_settings.autosuggestion_keybinding_hint.value();
-        column.add_child(render_body_item::<FeaturesPageAction>(
-            "Show autosuggestion keybinding hint".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                AutosuggestionKeybindingHint::storage_key(),
-                AutosuggestionKeybindingHint::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.enabled_switch_state.clone())
-                .check(autosuggestion_keybinding_hint)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleAutosuggestionKeybindingHint,
-                    );
-                })
-                .finish(),
-            None,
-        ));
-
-        column.finish()
-    }
-}
-
-#[derive(Default)]
-struct AutosuggestionIgnoreButtonWidget {
-    enabled_switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AutosuggestionIgnoreButtonWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "autosuggestion ignore button hide"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let mut column = Flex::column();
-
-        let app_editor_settings = AppEditorSettings::as_ref(app);
-        let show_autosuggestion_ignore_button = *app_editor_settings
-            .show_autosuggestion_ignore_button
-            .value();
-        column.add_child(render_body_item::<FeaturesPageAction>(
-            "Show autosuggestion ignore button".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShowAutosuggestionIgnoreButton::storage_key(),
-                ShowAutosuggestionIgnoreButton::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.enabled_switch_state.clone())
-                .check(show_autosuggestion_ignore_button)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(
-                        FeaturesPageAction::ToggleShowAutosuggestionIgnoreButton,
-                    );
-                })
-                .finish(),
-            None,
-        ));
-
-        column.finish()
-    }
-}
-
-#[derive(Default)]
 struct TabKeyBehaviorWidget {}
-
-impl TabKeyBehaviorWidget {
-    fn render_tab_behavior_setting_secondary_row(
-        &self,
-        view: &FeaturesPageView,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        return Empty::new().finish();
-        let input_settings = InputSettings::as_ref(app);
-        let other_keybinding_info = match *view.tab_behavior {
-            TabBehavior::Completions if view.autosuggestions_keystroke.is_empty() => {
-                // If the "Accept autosuggestions" keybinding is unbound, the
-                // user can always still accept with right arrow.
-                Some("→ accepts autosuggestions.".into())
-            }
-            TabBehavior::Completions => Some(format!(
-                "{} accepts autosuggestions.",
-                *view.autosuggestions_keystroke
-            )),
-            TabBehavior::Autosuggestions
-                if *input_settings.completions_open_while_typing.value() =>
-            {
-                if view.completions_keystroke.is_empty() {
-                    Some("Completions open as you type.".into())
-                } else {
-                    Some(format!(
-                        "Completions open as you type (or {}).",
-                        *view.completions_keystroke
-                    ))
-                }
-            }
-            TabBehavior::Autosuggestions if view.completions_keystroke.is_empty() => {
-                Some("Opening the completion menu is unbound.".into())
-            }
-            TabBehavior::Autosuggestions => Some(format!(
-                "{} opens completion menu.",
-                *view.completions_keystroke
-            )),
-            TabBehavior::UserDefined => None,
-        };
-        let other_keybinding_name = match *view.tab_behavior {
-            TabBehavior::Completions => Some("Accept Autosuggestion"),
-            TabBehavior::Autosuggestions => Some("Open Completions Menu"),
-            TabBehavior::UserDefined => None,
-        };
-
-        if let (Some(other_keybinding_info), Some(other_keybinding_name)) =
-            (other_keybinding_info, other_keybinding_name)
-        {
-            Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_child(Shrinkable::new(1.0, Empty::new().finish()).finish())
-                .with_child(
-                    appearance
-                        .ui_builder()
-                        .span(other_keybinding_info)
-                        .with_style(UiComponentStyles {
-                            font_color: Some(appearance.theme().nonactive_ui_text_color().into()),
-                            ..Default::default()
-                        })
-                        .build()
-                        .finish(),
-                )
-                .with_child(
-                    Container::new(
-                        view.render_change_keybinding_button(other_keybinding_name, appearance),
-                    )
-                    .with_margin_left(4.)
-                    .finish(),
-                )
-                .finish()
-        } else {
-            Empty::new().finish()
-        }
-    }
-}
 
 impl SettingsWidget for TabKeyBehaviorWidget {
     type View = FeaturesPageView;
@@ -6605,9 +3448,9 @@ impl SettingsWidget for TabKeyBehaviorWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _: &AppContext,
     ) -> Box<dyn Element> {
-        let mut tab_key_span = Flex::row()
+        let tab_key_span = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Start)
             .with_child(
                 appearance
@@ -6620,15 +3463,6 @@ impl SettingsWidget for TabKeyBehaviorWidget {
                     .build()
                     .finish(),
             );
-        if !true && *CloudPreferencesSettings::as_ref(app).settings_sync_enabled {
-            tab_key_span.add_child(render_local_only_icon(
-                appearance,
-                view.button_mouse_states
-                    .tab_behavior_local_only_icon
-                    .clone(),
-                None,
-            ));
-        }
 
         let main_row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -6638,14 +3472,9 @@ impl SettingsWidget for TabKeyBehaviorWidget {
             .with_child(ChildView::new(&view.tab_behavior_dropdown).finish())
             .finish();
 
-        Container::new(
-            Flex::column()
-                .with_child(main_row)
-                .with_child(self.render_tab_behavior_setting_secondary_row(view, appearance, app))
-                .finish(),
-        )
-        .with_margin_bottom(10.)
-        .finish()
+        Container::new(Flex::column().with_child(main_row).finish())
+            .with_margin_bottom(10.)
+            .finish()
     }
 }
 
@@ -6675,182 +3504,12 @@ impl SettingsWidget for CtrlTabBehaviorWidget {
                     "Ctrl+Tab behavior:",
                     None,
                     None,
-                    LocalOnlyIconState::for_setting(
-                        CtrlTabBehaviorSetting::storage_key(),
-                        CtrlTabBehaviorSetting::sync_to_cloud(),
-                        &mut view
-                            .button_mouse_states
-                            .local_only_icon_tooltip_states
-                            .borrow_mut(),
-                        app,
-                    ),
                     None,
                     &view.ctrl_tab_behavior_dropdown,
                 )
             },
         );
         column.finish()
-    }
-}
-
-#[derive(Default)]
-struct MouseReportingWidget {
-    additional_info_link: MouseStateHandle,
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for MouseReportingWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "mouse reporting"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let reporting_settings = AltScreenReporting::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Enable Mouse Reporting".into(),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: Some(FeaturesPageAction::OpenUrl(
-                    "https://docs.warp.dev/terminal/more-features/full-screen-apps#mouse-and-scroll-reporting"
-                        .into(),
-                )),
-                secondary_text: None,
-                tooltip_override_text: None,
-            }),
-            LocalOnlyIconState::for_setting(
-                MouseReportingEnabled::storage_key(),
-                MouseReportingEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*reporting_settings.mouse_reporting_enabled.value())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleMouseReporting)
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct ScrollReportingWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ScrollReportingWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "scroll reporting"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let reporting_settings = AltScreenReporting::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Enable Scroll Reporting".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ScrollReportingEnabled::storage_key(),
-                ScrollReportingEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            if *reporting_settings.mouse_reporting_enabled.value() {
-                ToggleState::Enabled
-            } else {
-                ToggleState::Disabled
-            },
-            appearance,
-            {
-                let switch = ui_builder
-                    .switch(self.switch_state.clone())
-                    .check(*reporting_settings.scroll_reporting_enabled.value());
-                if *reporting_settings.mouse_reporting_enabled.value() {
-                    switch
-                        .build()
-                        .on_click(move |ctx, _, _| {
-                            ctx.dispatch_typed_action(FeaturesPageAction::ToggleScrollReporting)
-                        })
-                        .finish()
-                } else {
-                    switch.disable().build().finish()
-                }
-            },
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct FocusReportingWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for FocusReportingWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "focus reporting"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let reporting_settings = AltScreenReporting::as_ref(app);
-        let ui_builder = appearance.ui_builder();
-        render_body_item::<FeaturesPageAction>(
-            "Enable Focus Reporting".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                FocusReportingEnabled::storage_key(),
-                FocusReportingEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*reporting_settings.focus_reporting_enabled.value())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleFocusReporting)
-                })
-                .finish(),
-            None,
-        )
     }
 }
 
@@ -6868,7 +3527,7 @@ impl SettingsWidget for AudibleBellWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -6877,15 +3536,6 @@ impl SettingsWidget for AudibleBellWidget {
         render_body_item::<FeaturesPageAction>(
             "Use Audible Bell".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                UseAudibleBell::storage_key(),
-                UseAudibleBell::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -6991,15 +3641,6 @@ impl SettingsWidget for SmartSelectWidget {
                 secondary_text: None,
                 tooltip_override_text: None,
             }),
-            LocalOnlyIconState::for_setting(
-                SmartSelectEnabled::storage_key(),
-                SmartSelectEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -7033,57 +3674,6 @@ struct CopyOnSelectWidget {
     switch_state: SwitchStateHandle,
 }
 
-#[derive(Default)]
-struct ShowTerminalZeroStateBlockWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for ShowTerminalZeroStateBlockWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "zero state new conversation terminal block welcome output first"
-    }
-
-    fn should_render(&self, app: &AppContext) -> bool {
-        AISettings::as_ref(app).is_any_ai_enabled(app)
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-        let terminal_settings = TerminalSettings::as_ref(app);
-        render_body_item::<FeaturesPageAction>(
-            "Show help block in new sessions".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                ShowTerminalZeroStateBlock::storage_key(),
-                ShowTerminalZeroStateBlock::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            ui_builder
-                .switch(self.switch_state.clone())
-                .check(*terminal_settings.show_terminal_zero_state_block)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleShowTerminalZeroStateBlock)
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
 impl SettingsWidget for CopyOnSelectWidget {
     type View = FeaturesPageView;
 
@@ -7093,7 +3683,7 @@ impl SettingsWidget for CopyOnSelectWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -7102,15 +3692,6 @@ impl SettingsWidget for CopyOnSelectWidget {
         render_body_item::<FeaturesPageAction>(
             "Copy on select".into(),
             None,
-            LocalOnlyIconState::for_setting(
-                CopyOnSelect::storage_key(),
-                CopyOnSelect::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             ui_builder
@@ -7123,200 +3704,6 @@ impl SettingsWidget for CopyOnSelectWidget {
                 .finish(),
             None,
         )
-    }
-}
-
-#[derive(Default)]
-struct Osc52ClipboardAccessWidget {}
-
-impl SettingsWidget for Osc52ClipboardAccessWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "clipboard osc 52 osc52 paste copy access terminal program"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        render_dropdown_item(
-            appearance,
-            "Clipboard access (OSC 52)",
-            Some(
-                "Controls whether programs running in the terminal can read or write your system clipboard.",
-            ),
-            None,
-            LocalOnlyIconState::for_setting(
-                Osc52ClipboardAccessSetting::storage_key(),
-                Osc52ClipboardAccessSetting::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            None,
-            &view.osc52_clipboard_access_dropdown,
-        )
-    }
-}
-
-#[derive(Default)]
-struct NewTabPlacementWidget {}
-
-impl SettingsWidget for NewTabPlacementWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "new tab placement"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        render_dropdown_item(
-            appearance,
-            "New tab placement",
-            None,
-            None,
-            LocalOnlyIconState::for_setting(
-                NewTabPlacement::storage_key(),
-                NewTabPlacement::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            None,
-            &view.new_tab_placement_dropdown,
-        )
-    }
-}
-
-#[derive(Default)]
-struct LinuxSelectionClipboardWidget {
-    additional_info_link: MouseStateHandle,
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for LinuxSelectionClipboardWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "linux selection clipboard middle click"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        render_body_item::<FeaturesPageAction>(
-            "Honor linux selection clipboard".into(),
-            Some(AdditionalInfo {
-                mouse_state: self.additional_info_link.clone(),
-                on_click_action: None,
-                secondary_text: None,
-                tooltip_override_text: Some(
-                    "Whether the Linux primary clipboard should be supported.".into(),
-                ),
-            }),
-            LocalOnlyIconState::for_setting(
-                LinuxSelectionClipboard::storage_key(),
-                LinuxSelectionClipboard::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            appearance
-                .ui_builder()
-                .switch(self.switch_state.clone())
-                .check(SelectionSettings::as_ref(app).linux_selection_clipboard_enabled())
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::ToggleLinuxClipboardSelection);
-                })
-                .finish(),
-            None,
-        )
-    }
-}
-
-#[derive(Default)]
-struct GPUWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for GPUWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "render integrated discrete gpu graphics"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let gpu_settings = GPUSettings::as_ref(app);
-        let mut col = Flex::column().with_child(render_body_item::<FeaturesPageAction>(
-            "Prefer rendering new windows with integrated GPU (low power)".into(),
-            None,
-            LocalOnlyIconState::for_setting(
-                PreferLowPowerGPU::storage_key(),
-                PreferLowPowerGPU::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-            appearance
-                .ui_builder()
-                .switch(self.switch_state.clone())
-                .check(*gpu_settings.prefer_low_power_gpu)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(FeaturesPageAction::TogglePreferLowPowerGPU)
-                })
-                .finish(),
-            None,
-        ));
-        if view.gpu_power_preference_changed {
-            let theme = appearance.theme();
-            col.add_child(
-                Container::new(
-                    appearance
-                        .ui_builder()
-                        .wrappable_text("Changes will apply to new windows.", true)
-                        .with_style(UiComponentStyles {
-                            font_color: Some(theme.sub_text_color(theme.background()).into_solid()),
-                            ..Default::default()
-                        })
-                        .build()
-                        .finish(),
-                )
-                .with_margin_bottom(10.)
-                .finish(),
-            );
-        }
-        col.finish()
     }
 }
 
@@ -7351,15 +3738,6 @@ impl SettingsWidget for WindowSystemWidget {
                 secondary_text: None,
                 tooltip_override_text: Some("Enables the use of Wayland".to_string()),
             }),
-            LocalOnlyIconState::for_setting(
-                ForceX11::storage_key(),
-                ForceX11::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
             ToggleState::Enabled,
             appearance,
             appearance
@@ -7398,145 +3776,5 @@ impl SettingsWidget for WindowSystemWidget {
                 .finish(),
         );
         children.finish()
-    }
-}
-
-#[derive(Default)]
-struct GraphicsBackendWidget {}
-
-impl SettingsWidget for GraphicsBackendWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "gpu graphics backend vulkan dx12 directx12 opengl driver"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let theme = appearance.theme();
-        let dropdown = render_dropdown_item(
-            appearance,
-            "Preferred graphics backend",
-            None,
-            None,
-            LocalOnlyIconState::for_setting(
-                PreferredGraphicsBackend::storage_key(),
-                PreferredGraphicsBackend::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            None,
-            &view.graphics_backend_dropdown,
-        );
-        let mut col = Flex::column().with_child(dropdown);
-        if let Some(window) = app.windows().platform_window(view.window_id) {
-            let backend = window.graphics_backend();
-            col.add_child(
-                appearance
-                    .ui_builder()
-                    .wrappable_text(format!("Current backend: {}", backend.to_label()), true)
-                    .with_style(UiComponentStyles {
-                        font_color: Some(theme.sub_text_color(theme.background()).into_solid()),
-                        ..Default::default()
-                    })
-                    .build()
-                    .finish(),
-            );
-        }
-        if view.graphics_backend_preference_changed {
-            col.add_child(
-                Container::new(
-                    appearance
-                        .ui_builder()
-                        .wrappable_text("Changes will apply to new windows.", true)
-                        .with_style(UiComponentStyles {
-                            font_color: Some(theme.sub_text_color(theme.background()).into_solid()),
-                            ..Default::default()
-                        })
-                        .build()
-                        .finish(),
-                )
-                .with_margin_bottom(10.)
-                .finish(),
-            );
-        }
-        col.finish()
-    }
-}
-
-#[derive(Default)]
-struct AsyncFindWidget {
-    switch_state: SwitchStateHandle,
-}
-
-impl SettingsWidget for AsyncFindWidget {
-    type View = FeaturesPageView;
-
-    fn search_terms(&self) -> &str {
-        "async asynchronous fast find search"
-    }
-
-    fn should_render(&self, _app: &AppContext) -> bool {
-        // Here, the feature flag being enabled means the feature is force-enabled,
-        // so we don't need to render the toggle.
-        !FeatureFlag::AsyncFind.is_enabled()
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ui_builder = appearance.ui_builder();
-
-        let label = render_body_item_label::<FeaturesPageAction>(
-            "Asynchronous find".into(),
-            None,
-            None,
-            LocalOnlyIconState::for_setting(
-                AsyncFindEnabled::storage_key(),
-                AsyncFindEnabled::sync_to_cloud(),
-                &mut view
-                    .button_mouse_states
-                    .local_only_icon_tooltip_states
-                    .borrow_mut(),
-                app,
-            ),
-            ToggleState::Enabled,
-            appearance,
-        );
-
-        let label_with_chip = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(label)
-            .with_child(render_beta_chip(appearance))
-            .finish();
-
-        let switch = ui_builder
-            .switch(self.switch_state.clone())
-            .check(*TerminalSettings::as_ref(app).async_find_enabled)
-            .build()
-            .on_click(move |ctx, _, _| {
-                ctx.dispatch_typed_action(FeaturesPageAction::ToggleAsyncFind);
-            })
-            .finish();
-
-        build_toggle_element(
-            label_with_chip,
-            switch,
-            appearance,
-            Some(
-                "Use an improved implementation of find to keep the UI responsive while searching for matches on large outputs."
-                    .into(),
-            ),
-        )
     }
 }

@@ -1,31 +1,16 @@
 //! This module contains logic to render inline banners for various use cases in the Blocklist. An
 //! inline banner is distinct from a typical app banner in that inline banner are rendered within
 //! the Blocklist (between blocks) while app banners are pinned to the top of the window.
-mod agent_mode_setup;
 mod alias_expansion;
-mod anonymous_user_ai_sign_up;
-mod aws_bedrock_login;
-mod aws_cli_not_installed;
 mod notifications_discovery;
 mod notifications_error;
-mod open_in_warp;
-mod passive_code_diff;
-pub(crate) mod prompt_suggestions;
-mod session_state;
-mod shared_sessions;
 mod shell_process_terminated;
 mod vim_mode;
 
-pub use agent_mode_setup::*;
 pub use alias_expansion::*;
-pub use anonymous_user_ai_sign_up::*;
-pub use aws_bedrock_login::*;
-pub use aws_cli_not_installed::*;
 pub use notifications_discovery::*;
 pub use notifications_error::*;
-pub use open_in_warp::*;
 use pathfinder_color::ColorU;
-pub use shared_sessions::*;
 pub use shell_process_terminated::*;
 pub use vim_mode::*;
 use warpui::Element;
@@ -38,7 +23,6 @@ use warpui::fonts::{FamilyId, Properties, Weight};
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 
-pub use self::prompt_suggestions::*;
 use crate::appearance::Appearance;
 use crate::terminal::view::TerminalAction;
 use crate::themes::theme::Blend;
@@ -58,10 +42,6 @@ enum InlineBannerStyle {
     /// Styling for an inline banner that is requesting user action.
     /// Mock: https://www.figma.com/file/vgZqQ1YvHgFrAX83QO9DkB/SSH-wrapper?node-id=2%3A95
     CallToAction,
-    /// Styling for an inline banner that is recommending an action, but at lower priority than a
-    /// CTA.
-    /// Mock: https://www.figma.com/file/hCvzJWMtWq38rDMPNOLc2l/Notebooks-UX?node-id=1198:559&mode=dev
-    Recommendation,
     /// Styling for an inline banner that is giving the user low-priority
     /// information.
     /// Mock: https://www.figma.com/file/vgZqQ1YvHgFrAX83QO9DkB/SSH-wrapper?node-id=201%3A418
@@ -201,7 +181,6 @@ fn render_inline_block_list_banner(
 
     let text_opacity = match style {
         InlineBannerStyle::CallToAction => 100,
-        InlineBannerStyle::Recommendation => 100,
         InlineBannerStyle::LowPriority => 90,
         InlineBannerStyle::VeryLowPriority => 50,
     };
@@ -364,7 +343,6 @@ fn render_inline_block_list_banner(
 
     let background = match style {
         InlineBannerStyle::CallToAction => theme.accent().with_opacity(80),
-        InlineBannerStyle::Recommendation => theme.surface_2(),
         InlineBannerStyle::LowPriority => {
             theme
                 .accent()

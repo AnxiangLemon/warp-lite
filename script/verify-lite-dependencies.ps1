@@ -16,10 +16,21 @@ try {
             [pscustomobject]@{ Name = $Matches[1]; Version = $Matches[2] }
         }
     } | Sort-Object Name, Version -Unique)
-    $removedServices = '^(aws-(config|credential-types|runtime|sdk-.+|sigv4|smithy-.+|types)|tantivy(-.+)?|tink-.+|hpke|git2|libgit2-sys|aws-lc(-rs|-sys)?|rustls|tokio-rustls|hyper-rustls|candle-.+|ort(-sys)?|tokenizers|rquickjs(-.+)?|warp_js|opentelemetry-otlp|mermaid_to_svg|syntect|html5ever|markup5ever|ipynb)$'
+    $removedPackages = @(
+        'ai', 'app-installation-detection', 'cloud_object_client', 'cloud_object_models',
+        'cloud_object_persistence', 'cloud_objects', 'command-signatures-v2', 'computer_use',
+        'aha-reqwest-eventsource', 'eventsource-stream', 'field_mask', 'firebase', 'graphql-ws-client', 'http_client',
+        'http_server', 'input_classifier', 'natural_language_detection',
+        'lsp', 'managed_secrets_wasm', 'mcp', 'node_runtime', 'onboarding', 'remote_server', 'rmcp',
+        'session-sharing-protocol', 'warp_multi_agent_api',
+        'voice_input', 'warp_files', 'warp_graphql', 'warp_graphql_schema',
+        'warp_isolation_platform', 'warp_js', 'warp_managed_secrets', 'warp_multi_agent_client',
+        'warp_ripgrep', 'warp_server_auth', 'warp-workflows', 'warp-workflows-types', 'warp_server_client', 'websocket'
+    )
+    $removedServices = '^(aws-(config|credential-types|runtime|sdk-.+|sigv4|smithy-.+|types)|tantivy(-.+)?|tink-.+|hpke|git2|libgit2-sys|aws-lc(-rs|-sys)?|rustls|tokio-rustls|hyper-rustls|candle-.+|ort(-sys)?|tokenizers|rquickjs(-.+)?|opentelemetry-otlp|mermaid_to_svg|syntect|html5ever|markup5ever|ipynb)$'
     $parserSupport = @('arborium-highlight', 'arborium-theme', 'arborium-tree-sitter')
     $unexpected = @($packages | Where-Object {
-        $_.Name -match $removedServices -or (
+        $_.Name -in $removedPackages -or $_.Name -match $removedServices -or (
             $_.Name.StartsWith('arborium-') -and $_.Name -notin $parserSupport
         )
     })

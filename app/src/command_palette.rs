@@ -1,31 +1,15 @@
 use warpui::keymap::DescriptionContext;
 
-use crate::util::bindings::{BindingGroup, CommandBinding};
+use crate::util::bindings::CommandBinding;
 
 /// Ordered list of keybindings that by default are listed at the top of the command palette.
 pub const PRIORITIZED_KEYBINDINGS: &[&str] = &[
     "workspace:show_theme_chooser",
-    "input:toggle_natural_language_command_search",
-    "input:toggle_workflows",
     "input:search_command_history",
     "pane_group:add_right",
     "workspace:open_launch_config_save_modal",
 ];
 pub(crate) fn is_lite_binding(binding: &CommandBinding) -> bool {
-    if matches!(
-        binding.group,
-        Some(
-            BindingGroup::WarpAi
-                | BindingGroup::Workflow
-                | BindingGroup::Notebooks
-                | BindingGroup::Folders
-                | BindingGroup::EnvVarCollection
-                | BindingGroup::AutoUpdate
-        )
-    ) {
-        return false;
-    }
-
     if binding.name.starts_with("workspace:show_settings_") {
         return matches!(
             binding.name.as_str(),
@@ -36,7 +20,10 @@ pub(crate) fn is_lite_binding(binding: &CommandBinding) -> bool {
         );
     }
 
-    if binding.name == "input:toggle_input_type" {
+    if matches!(
+        binding.name.as_str(),
+        "input:toggle_input_type" | "workspace:open_repository"
+    ) {
         return false;
     }
 

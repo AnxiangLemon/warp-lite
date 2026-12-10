@@ -37,9 +37,11 @@ use crate::core::{ActionType, StoredView, Window};
 use crate::event::KeyState;
 use crate::fonts::{self, ExternalFontFamily, FallbackFontModel, RequestedFallbackFontSource};
 use crate::image_cache::ImageCache;
+#[cfg(debug_assertions)]
+use crate::keymap::IsBindingValid;
 use crate::keymap::{
     BindingLens, Context, CustomTag, DescriptionContext, EditableBinding, EditableBindingLens,
-    FixedBinding, IsBindingValid, Keystroke, MatchResult, Matcher, Trigger,
+    FixedBinding, Keystroke, MatchResult, Matcher, Trigger,
 };
 use crate::modals::{
     AlertDialog, AlertDialogWithCallbacks, AppModalCallback, ModalId, PlatformModalResponseData,
@@ -49,8 +51,8 @@ use crate::platform::app::TerminationResult;
 use crate::platform::file_picker::{FilePickerConfiguration, FilePickerError};
 use crate::platform::keyboard::KeyCode;
 use crate::platform::{
-    self, Cursor, FullscreenState, MicrophoneAccessState, SaveFilePickerConfiguration, SystemTheme,
-    TerminationMode, WindowBounds, WindowContext, WindowOptions, WindowStyle,
+    self, Cursor, FullscreenState, SaveFilePickerConfiguration, SystemTheme, TerminationMode,
+    WindowBounds, WindowContext, WindowOptions, WindowStyle,
 };
 use crate::presenter::{CursorUpdate, DispatchedActionKind};
 use crate::util::post_inc;
@@ -1743,13 +1745,6 @@ impl AppContext {
             .register_binding_validator(context, binding_validator)
     }
 
-    #[cfg(not(debug_assertions))]
-    pub fn register_binding_validator<T: View>(
-        &mut self,
-        binding_validator: impl Fn(BindingLens) -> IsBindingValid + 'static,
-    ) {
-    }
-
     /// Sets a default binding validator that runs on _every_ binding that is registered by the
     /// application.
     /// Noops if `debug_assertions` are disabled.
@@ -1762,27 +1757,12 @@ impl AppContext {
             .set_default_binding_validator(binding_validator)
     }
 
-    /// Sets a default binding validator that runs on _every_ binding that is registered by the
-    /// application.
-    /// Noops if `debug_assertions` are disabled.
-    #[cfg(not(debug_assertions))]
-    pub fn set_default_binding_validator(
-        &mut self,
-        binding_validator: impl Fn(BindingLens) -> IsBindingValid + 'static,
-    ) {
-    }
-
     /// Runs through each registered binding validator, asserting that each matching binding is
     /// valid. Noop if debug assertions are not enabled.
     #[cfg(debug_assertions)]
     pub(crate) fn validate_bindings(&mut self) {
         self.keystroke_matcher.validate_bindings();
     }
-
-    /// Runs through each registered binding validator, asserting that each matching binding is
-    /// valid. Noop if debug assertions are not enabled.
-    #[cfg(not(debug_assertions))]
-    pub(crate) fn validate_bindings(&mut self) {}
 
     /// Add new fixed (immutable) key bindings to the app
     pub fn register_fixed_bindings<T: IntoIterator<Item = FixedBinding>>(&mut self, bindings: T) {
@@ -4740,10 +4720,6 @@ impl AppContext {
 
     pub fn is_headless(&self) -> bool {
         self.platform_delegate.is_headless()
-    }
-
-    pub fn microphone_access_state(&self) -> MicrophoneAccessState {
-        self.platform_delegate.microphone_access_state()
     }
 
     pub fn windows(&self) -> &WindowManager {

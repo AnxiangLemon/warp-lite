@@ -2,7 +2,6 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use ::ai::pty::PtyWriteMode as AIAgentPtyWriteMode;
 use async_channel::{Receiver, Sender};
 use parking_lot::FairMutex;
 use thiserror::Error;
@@ -13,7 +12,6 @@ use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::Message;
 use crate::SessionSettings;
-use crate::terminal::input::CommandExecutionSource;
 use crate::terminal::line_editor_status::{LineEditorStatus, LineEditorStatusEvent};
 use crate::terminal::model::ansi::Handler;
 use crate::terminal::model::completions::ShellCompletion;
@@ -50,12 +48,6 @@ enum PtyWrite {
     Bytes {
         /// The bytes to be written.
         bytes: Cow<'static, [u8]>,
-    },
-    AgentInput {
-        /// The bytes to be written.
-        bytes: Cow<'static, [u8]>,
-        /// The `mode` for the agent's write.
-        mode: AIAgentPtyWriteMode,
     },
     RunNativeShellCompletions(NativeShellCompletionsState),
 }
@@ -504,29 +496,13 @@ impl<T: EventLoopSender> PtyController<T> {
         &mut self,
         command: &str,
         shell_type: ShellType,
-        source: CommandExecutionSource,
         ctx: &mut ModelContext<Self>,
     ) -> StartCommandOutcome {
         {
             let mut model = self.terminal_model.lock();
 
             // Explicitly start the block now that the command is executed.
-            let outcome = match source {
-                CommandExecutionSource::AI { metadata } => {
-                    model.start_command_execution_with_ai_metadata(metadata)
-                }
-                CommandExecutionSource::SharedSession {
-                    participant_id,
-                    ai_metadata,
-                    ..
-                } => model.start_command_execution_for_shared_session(participant_id, ai_metadata),
-                CommandExecutionSource::User | CommandExecutionSource::QueuedCommand => {
-                    model.start_command_execution()
-                }
-                CommandExecutionSource::EnvVarCollection { metadata } => {
-                    model.start_command_execution_from_env_var_collection(metadata)
-                }
-            };
+            let outcome = model.start_command_execution();
             if !outcome.is_accepted() {
                 return outcome;
             }
@@ -569,39 +545,16 @@ impl<T: EventLoopSender> PtyController<T> {
         self.terminal_model.lock().start_command_execution();
     }
 
-    /// Interrupts the foreground PTY process.
-    pub fn write_interrupt(&mut self, ctx: &mut ModelContext<Self>) {
-        self.write_bytes(&[escape_sequences::C0::ETX][..], ctx);
-    }
-
     /// Resizes the PTY's size (i.e. its notion of the number of columns and rows in the screen) via
     /// ioctl system call and updates the terminal model as appropriate.
     pub fn resize_pty(&self, size_update: SizeUpdate, ctx: &mut ModelContext<Self>) {
         // Send a message to the PTY event loop to resize the PTY.
-        // We also need to resize when rows/cols changed without a pane size change
-        // (e.g. ViewerSizeReported on the sharer side).
         if size_update.pane_size_changed()
             || size_update.is_refresh()
             || size_update.rows_or_columns_changed()
         {
             self.send_message_to_event_loop(Message::Resize(size_update.new_size), ctx);
         }
-    }
-
-    /// Writes agent input to the PTY.
-    pub fn write_agent_bytes<B: Into<Cow<'static, [u8]>>>(
-        &mut self,
-        bytes: B,
-        mode: &AIAgentPtyWriteMode,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.send_write_to_event_loop(
-            PtyWrite::AgentInput {
-                bytes: bytes.into(),
-                mode: *mode,
-            },
-            ctx,
-        );
     }
 
     /// Writes user input to the PTY.
@@ -646,11 +599,6 @@ impl<T: EventLoopSender> PtyController<T> {
                 true,
                 on_write_fn,
             ),
-            PtyWrite::AgentInput { bytes, mode } => {
-                let decorated_bytes =
-                    mode.decorate_bytes(bytes.into_owned(), self.is_bracketed_paste_enabled);
-                (decorated_bytes.into(), false, None)
-            }
             PtyWrite::Bytes { bytes } => (bytes, false, None),
             PtyWrite::RunNativeShellCompletions(state) => {
                 self.in_flight_native_completions_state = Some(state);

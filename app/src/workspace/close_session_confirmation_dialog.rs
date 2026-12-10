@@ -9,16 +9,13 @@ use warpui::fonts::Weight;
 use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
-use warpui::ui_components::text::Span;
 use warpui::{
     AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View, ViewContext,
 };
 
 use crate::appearance::Appearance;
-use crate::lite_i18n::choose;
 use crate::pane_group::PaneId;
 use crate::ui_components::dialog::{Dialog, dialog_styles};
-use crate::workspace::TabMovement;
 
 pub(super) fn init(app: &mut AppContext) {
     use warpui::keymap::FixedBinding;
@@ -32,15 +29,12 @@ pub(super) fn init(app: &mut AppContext) {
         ),
         FixedBinding::new(
             "enter",
-            CloseSessionConfirmationAction::CloseSession {
-                dont_show_again: false,
-            },
+            CloseSessionConfirmationAction::CloseSession,
             id!("CloseSessionConfirmation"),
         ),
     ]);
 }
 
-#[allow(clippy::enum_variant_names)]
 #[derive(Copy, Clone)]
 /// Describes the action which opened the close session confirmation dialog
 pub enum OpenDialogSource {
@@ -49,22 +43,11 @@ pub enum OpenDialogSource {
         pane_group_id: EntityId,
         pane_id: PaneId,
     },
-    /// Close a specific tab
-    CloseTab { tab_index: usize },
-    /// Close all tabs other than the tab_index
-    CloseOtherTabs { tab_index: usize },
-    /// Close all tabs to the right/left of tab_index
-    CloseTabsDirection {
-        tab_index: usize,
-        direction: TabMovement,
-    },
 }
 
 pub struct CloseSessionConfirmationDialog {
     cancel_mouse_state: MouseStateHandle,
     confirm_mouse_state: MouseStateHandle,
-    dont_show_again_mouse_state: MouseStateHandle,
-    dont_show_again: bool,
     // Source will be None if dialog was never opened, since there is no reasonable default
     open_confirmation_source: Option<OpenDialogSource>,
 }
@@ -75,9 +58,7 @@ impl CloseSessionConfirmationDialog {
         Self {
             cancel_mouse_state: Default::default(),
             confirm_mouse_state: Default::default(),
-            dont_show_again_mouse_state: Default::default(),
             open_confirmation_source: None,
-            dont_show_again: false,
         }
     }
     pub fn set_open_confirmation_source(&mut self, source: OpenDialogSource) {
@@ -108,40 +89,22 @@ impl View for CloseSessionConfirmationDialog {
             ..Default::default()
         };
 
-        let dont_show_again_checkbox = appearance
-            .ui_builder()
-            .checkbox(self.dont_show_again_mouse_state.clone(), Some(14.))
-            .with_label(Span::new(
-                choose("Don't show again.", "不再提示。"),
-                Default::default(),
-            ))
-            .check(self.dont_show_again)
-            .build()
-            .with_cursor(Cursor::PointingHand)
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(CloseSessionConfirmationAction::ToggleDontShowAgain)
-            })
-            .finish();
-
-        let dont_show_again_value = !true && self.dont_show_again;
         let close_session_button = appearance
             .ui_builder()
             .button(ButtonVariant::Accent, self.confirm_mouse_state.clone())
-            .with_centered_text_label(choose("Close session", "确认关闭").into())
+            .with_centered_text_label("确认关闭".into())
             .with_style(button_style)
             .build()
             .with_cursor(Cursor::PointingHand)
             .on_click(move |ctx, _, _| {
-                ctx.dispatch_typed_action(CloseSessionConfirmationAction::CloseSession {
-                    dont_show_again: dont_show_again_value,
-                })
+                ctx.dispatch_typed_action(CloseSessionConfirmationAction::CloseSession)
             })
             .finish();
 
         let cancel_button = appearance
             .ui_builder()
             .button(ButtonVariant::Basic, self.cancel_mouse_state.clone())
-            .with_centered_text_label(choose("Cancel", "取消").into())
+            .with_centered_text_label("取消".into())
             .with_style(button_style)
             .build()
             .with_cursor(Cursor::PointingHand)
@@ -158,17 +121,14 @@ impl View for CloseSessionConfirmationDialog {
         let cancel_button =
             warpui::elements::SavePosition::new(cancel_button, "close-session-cancel").finish();
         let dialog = Dialog::new(
-                choose("Close session?", "关闭分屏？").into(),
-                Some(choose(
-                    "You are about to close a session that is currently being shared. Closing it will end sharing for everyone.",
-                    "关闭后会结束此分屏中的终端会话。",
-                ).into()),
-                UiComponentStyles {
-                    width: Some(460.),
-                    padding: Some(Coords::uniform(24.)),
-                    ..dialog_styles(appearance)
-                },
-            );
+            "关闭分屏？".into(),
+            Some("关闭后会结束此分屏中的终端会话。".into()),
+            UiComponentStyles {
+                width: Some(460.),
+                padding: Some(Coords::uniform(24.)),
+                ..dialog_styles(appearance)
+            },
+        );
         let dialog = Container::new(
             dialog
                 .with_bottom_row_child(cancel_button)
@@ -204,7 +164,6 @@ impl View for CloseSessionConfirmationDialog {
 
 pub enum CloseSessionConfirmationEvent {
     CloseSession {
-        dont_show_again: bool,
         open_confirmation_source: OpenDialogSource,
     },
     Cancel,
@@ -212,9 +171,8 @@ pub enum CloseSessionConfirmationEvent {
 
 #[derive(Debug)]
 pub enum CloseSessionConfirmationAction {
-    CloseSession { dont_show_again: bool },
+    CloseSession,
     Cancel,
-    ToggleDontShowAgain,
 }
 
 impl TypedActionView for CloseSessionConfirmationDialog {
@@ -226,7 +184,7 @@ impl TypedActionView for CloseSessionConfirmationDialog {
         ctx: &mut ViewContext<Self>,
     ) {
         match action {
-            CloseSessionConfirmationAction::CloseSession { dont_show_again } => {
+            CloseSessionConfirmationAction::CloseSession => {
                 let Some(open_confirmation_source) = self.open_confirmation_source.take() else {
                     // Should not be possible.
                     report_error!(
@@ -235,16 +193,13 @@ impl TypedActionView for CloseSessionConfirmationDialog {
                     return;
                 };
                 ctx.emit(CloseSessionConfirmationEvent::CloseSession {
-                    dont_show_again: !true && *dont_show_again,
                     open_confirmation_source,
                 });
             }
             CloseSessionConfirmationAction::Cancel => {
                 self.open_confirmation_source = None;
                 ctx.emit(CloseSessionConfirmationEvent::Cancel);
-                self.dont_show_again = false;
             }
-            CloseSessionConfirmationAction::ToggleDontShowAgain => {}
         }
     }
 }

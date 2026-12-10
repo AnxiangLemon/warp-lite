@@ -22,8 +22,6 @@ use crate::editor::{
     EditOrigin, EditorView, Event as EditorEvent, PropagateAndNoOpNavigationKeys,
     SingleLineEditorOptions, TextOptions, ValidInputType,
 };
-use crate::send_telemetry_from_ctx;
-use crate::server::telemetry::TelemetryEvent;
 use crate::terminal::model::terminal_model::BlockIndex;
 use crate::themes::theme::Fill;
 use crate::ui_components::blended_colors;
@@ -67,9 +65,6 @@ pub struct BlockFilterEditor {
     invert_filter_enabled: bool,
     context_line_editor: ViewHandle<EditorView>,
     mouse_state_handles: MouseStateHandles,
-    /// This keeps track of whether the previous editor event was select_all
-    /// before any user edits were made.
-    previous_editor_event_was_select_all: bool,
     /// The number of logical lines that match the current filter. Is None if no
     /// filter is currently active.
     num_matched_lines: Option<usize>,
@@ -97,11 +92,6 @@ pub struct BlockFilterQuery {
     /// Only active queries will be applied to a block. Inactive queries will not
     /// be applied, but are used to store the previous filter state on a block.
     pub is_active: bool,
-}
-
-pub enum OpenedFromClick {
-    Yes,
-    No,
 }
 
 impl BlockFilterQuery {
@@ -223,7 +213,6 @@ impl BlockFilterEditor {
             case_sensitivity_enabled: false,
             invert_filter_enabled: false,
             mouse_state_handles: Default::default(),
-            previous_editor_event_was_select_all: false,
             num_matched_lines: None,
             context_line_editor,
             prev_num_context_lines: DEFAULT_CONTEXT_LINES_VALUE,
@@ -293,34 +282,16 @@ impl BlockFilterEditor {
     fn toggle_regex(&mut self, ctx: &mut ViewContext<Self>) {
         self.regex_enabled = !self.regex_enabled;
         self.update_query(ctx);
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleBlockFilterRegex {
-                enabled: self.regex_enabled
-            },
-            ctx
-        );
     }
 
     fn toggle_case_sensitivity(&mut self, ctx: &mut ViewContext<Self>) {
         self.case_sensitivity_enabled = !self.case_sensitivity_enabled;
         self.update_query(ctx);
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleBlockFilterCaseSensitivity {
-                enabled: self.case_sensitivity_enabled
-            },
-            ctx
-        );
     }
 
     fn toggle_invert_filter(&mut self, ctx: &mut ViewContext<Self>) {
         self.invert_filter_enabled = !self.invert_filter_enabled;
         self.update_query(ctx);
-        send_telemetry_from_ctx!(
-            TelemetryEvent::ToggleBlockFilterInvert {
-                enabled: self.invert_filter_enabled
-            },
-            ctx
-        );
     }
 
     /// Sends a block filter query update.
@@ -342,10 +313,6 @@ impl BlockFilterEditor {
         }));
 
         if num_context_lines != self.prev_num_context_lines {
-            send_telemetry_from_ctx!(
-                TelemetryEvent::UpdateBlockFilterQueryContextLines { num_context_lines },
-                ctx
-            );
             self.prev_num_context_lines = num_context_lines;
         }
     }
@@ -366,26 +333,8 @@ impl BlockFilterEditor {
                 }
 
                 self.update_query(ctx);
-
-                // If the previous editor event was selecting all text and
-                // the user now types in a non-empty query, then we should count this as an `UpdateBlockFilterQuery` event.
-                if self.previous_editor_event_was_select_all
-                    && !self.query_editor_text(ctx).is_empty()
-                {
-                    send_telemetry_from_ctx!(TelemetryEvent::UpdateBlockFilterQuery, ctx);
-                }
-                self.previous_editor_event_was_select_all = false;
             }
             EditorEvent::Escape => self.close(ctx),
-            EditorEvent::SelectionChanged => {
-                self.query_editor.read(ctx, |editor, ctx| {
-                    let buffer_text = editor.buffer_text(ctx);
-                    let selected_text = editor.selected_text(ctx);
-                    if !buffer_text.is_empty() && buffer_text == selected_text {
-                        self.previous_editor_event_was_select_all = true;
-                    }
-                });
-            }
             EditorEvent::Navigate(NavigationKey::Tab) => self.focus_other_editor(ctx),
             _ => (),
         }

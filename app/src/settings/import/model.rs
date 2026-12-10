@@ -11,8 +11,6 @@ use super::config::HotkeyError;
 use super::config::{SettingType, ThemeType};
 use crate::interval_timer::IntervalTimer;
 use crate::settings::import::config::{Config, ConfigError};
-#[cfg(target_os = "macos")]
-use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 #[derive(Clone, Copy, Debug, EnumDiscriminants, Eq, Hash, PartialEq)]
 #[strum_discriminants(derive(EnumIter, Hash, Serialize))]
@@ -49,7 +47,7 @@ impl ImportedConfigModel {
 
         let loaded_system_fonts = warpui::fonts::Cache::handle(ctx)
             .update(ctx, |font_cache, ctx| {
-                font_cache.all_system_fonts(!true, ctx)
+                font_cache.all_system_fonts(false, ctx)
             });
         ctx.spawn(loaded_system_fonts, |_, fonts, ctx| {
             let fonts = fonts
@@ -76,34 +74,12 @@ impl ImportedConfigModel {
         });
     }
 
-    #[cfg(target_os = "macos")]
-    fn maybe_send_multiple_hotkeys_telemetry_event(
-        &self,
-        terminal_type: &TerminalType,
-        configs: &Result<Vec<Config>, ConfigError>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let TerminalType::ITerm = terminal_type
-            && let Ok(configs) = configs
-            && configs.iter().any(|config| {
-                matches!(
-                    config.hotkey_mode.setting,
-                    Err(HotkeyError::MultipleHotkeys)
-                )
-            })
-        {
-            send_telemetry_from_ctx!(TelemetryEvent::ITermMultipleHotkeys, ctx);
-        }
-    }
-
     pub fn write_parse_results(
         &mut self,
         terminal_type: TerminalType,
         (configs, _timer): (Result<Vec<Config>, ConfigError>, IntervalTimer),
         ctx: &mut ModelContext<Self>,
     ) {
-        #[cfg(target_os = "macos")]
-        self.maybe_send_multiple_hotkeys_telemetry_event(&terminal_type, &configs, ctx);
         self.parsed_terminals.insert(terminal_type, configs);
         ctx.emit(CompletedParseEvent {
             terminal: terminal_type,

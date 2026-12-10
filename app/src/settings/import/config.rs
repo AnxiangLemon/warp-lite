@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -21,8 +22,13 @@ use crate::root_view::QuakeModePinPosition;
 use crate::settings::ExtraMetaKeys;
 use crate::terminal::session_settings::{StartupShell, WorkingDirectoryConfig};
 use crate::themes::theme_creator::pick_accent_color_from_options;
-use crate::themes::theme_creator_body::ThemeCreatorBody;
 use crate::user_config;
+
+fn write_theme(theme: &WarpTheme, path: &Path) -> Option<()> {
+    let theme_yaml = serde_yaml::to_string(theme).ok()?;
+    let mut file = crate::util::file::create_file(path).ok()?;
+    write!(file, "{theme_yaml}").ok()
+}
 
 #[derive(Debug)]
 pub enum ThemeType {
@@ -174,52 +180,29 @@ impl Config {
     }
 
     pub(super) fn write_theme(&self) -> Option<ThemeType> {
-        {
-            if !self.theme.should_import {
-                return None;
-            }
-
-            let Ok(theme) = self.theme.value() else {
-                return None;
-            };
-
-            let dir = user_config::themes_dir();
-
-            match theme {
-                ThemeType::LightAndDark { light, dark } => {
-                    let light_theme_yaml_file_name =
-                        format!("{}_light_theme.yaml", self.terminal_name);
-                    let light_written = ThemeCreatorBody::write_theme(
-                        light,
-                        dir.clone(),
-                        light_theme_yaml_file_name,
-                        None,
-                        |_| light.clone(),
-                    );
-
-                    let dark_theme_yaml_file_name =
-                        format!("{}_dark_theme.yaml", self.terminal_name);
-                    let dark_written = ThemeCreatorBody::write_theme(
-                        dark,
-                        dir,
-                        dark_theme_yaml_file_name,
-                        None,
-                        |_| dark.clone(),
-                    );
-
-                    match (light_written, dark_written) {
-                        (Some(light), Some(dark)) => Some(ThemeType::LightAndDark { light, dark }),
-                        _ => None,
-                    }
-                }
-                ThemeType::Single(normal) => {
-                    let theme_yaml_file_name = format!("{}_theme.yaml", self.terminal_name);
-                    ThemeCreatorBody::write_theme(normal, dir, theme_yaml_file_name, None, |_| {
-                        ThemeType::Single(normal.clone())
-                    })
-                }
-            }
+        if !self.theme.should_import {
+            return None;
         }
+        let theme = self.theme.value().as_ref().ok()?;
+        let dir = user_config::themes_dir();
+        Some(match theme {
+            ThemeType::LightAndDark { light, dark } => {
+                let light_path = dir.join(format!("{}_light_theme.yaml", self.terminal_name));
+                let dark_path = dir.join(format!("{}_dark_theme.yaml", self.terminal_name));
+                let light_written = write_theme(light, &light_path);
+                let dark_written = write_theme(dark, &dark_path);
+                light_written.and(dark_written)?;
+                ThemeType::LightAndDark {
+                    light: light.clone(),
+                    dark: dark.clone(),
+                }
+            }
+            ThemeType::Single(normal) => {
+                let path = dir.join(format!("{}_theme.yaml", self.terminal_name));
+                write_theme(normal, &path)?;
+                ThemeType::Single(normal.clone())
+            }
+        })
     }
 
     /// Generates a Config from the given TerminalType.

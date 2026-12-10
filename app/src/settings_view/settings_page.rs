@@ -1,11 +1,9 @@
 use core::fmt::{self, Display};
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 use itertools::Itertools as _;
 use pathfinder_geometry::vector::vec2f;
 use settings::Setting;
-use warp_core::settings::SyncToCloud;
 use warp_core::ui::theme::color::internal_colors;
 use warpui::elements::new_scrollable::{
     ClippedAxisConfiguration, DualAxisConfig, SingleAxisConfig,
@@ -30,7 +28,6 @@ use super::appearance_page::AppearanceSettingsPageView;
 use super::features_page::FeaturesPageView;
 use super::keybindings::KeybindingsView;
 use crate::appearance::Appearance;
-use crate::settings::CloudPreferencesSettings;
 use crate::themes::theme::Fill;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
@@ -145,25 +142,14 @@ impl SettingsPage {
 #[derive(PartialEq, Eq)]
 pub enum SettingsPageEvent {
     FocusModal,
-    Pane(PaneEventWrapper),
-    EnvironmentSetupModeSelectorToggled { is_open: bool },
-    AgentAssistedEnvironmentModalToggled { is_open: bool },
-}
-
-/// Wrapper for pane events to avoid circular dependency with pane module.
-/// The actual handling converts this to the real PaneEvent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PaneEventWrapper {
-    Close,
 }
 
 /// Adds padding to the sub header
 pub fn render_sub_header(
     appearance: &Appearance,
     text_name: impl Into<Cow<'static, str>>,
-    local_only_icon_state: Option<LocalOnlyIconState>,
 ) -> Box<dyn Element> {
-    let mut sub_header = Flex::row()
+    let sub_header = Flex::row()
         .with_cross_axis_alignment(CrossAxisAlignment::Start)
         .with_child(
             Shrinkable::new(
@@ -174,21 +160,6 @@ pub fn render_sub_header(
             )
             .finish(),
         );
-    if let Some(LocalOnlyIconState::Visible {
-        mouse_state,
-        custom_tooltip,
-    }) = local_only_icon_state
-    {
-        sub_header.add_child(
-            Container::new(render_local_only_icon(
-                appearance,
-                mouse_state,
-                custom_tooltip,
-            ))
-            .with_padding_top(3.)
-            .finish(),
-        );
-    }
     sub_header.finish()
 }
 
@@ -242,11 +213,10 @@ pub fn render_sub_header_with_description(
 pub fn render_sub_sub_header(
     appearance: &Appearance,
     text_name: impl Into<Cow<'static, str>>,
-    local_only_icon_state: Option<LocalOnlyIconState>,
 ) -> Box<dyn Element> {
     let text_name = text_name.into();
     let text_name = super::lite_i18n::text(&text_name).to_owned();
-    let mut sub_sub_header = Flex::row().with_child(
+    let sub_sub_header = Flex::row().with_child(
         Container::new(
             Align::new(
                 Text::new_inline(text_name, appearance.ui_font_family(), CONTENT_FONT_SIZE)
@@ -260,17 +230,6 @@ pub fn render_sub_sub_header(
         .with_padding_bottom(4.)
         .finish(),
     );
-    if let Some(LocalOnlyIconState::Visible {
-        mouse_state,
-        custom_tooltip,
-    }) = local_only_icon_state
-    {
-        sub_sub_header.add_child(render_local_only_icon(
-            appearance,
-            mouse_state.clone(),
-            custom_tooltip,
-        ));
-    }
     sub_sub_header.finish()
 }
 
@@ -299,62 +258,6 @@ pub enum ToggleState {
 impl From<bool> for ToggleState {
     fn from(value: bool) -> Self {
         if value { Self::Enabled } else { Self::Disabled }
-    }
-}
-
-/// Whether to show an icon indicating a setting is not cloud-synced
-#[derive(Default, Clone)]
-pub enum LocalOnlyIconState {
-    #[default]
-    Hidden,
-    Visible {
-        mouse_state: MouseStateHandle,
-        custom_tooltip: Option<String>,
-    },
-}
-
-impl LocalOnlyIconState {
-    /// Creates a `LocalOnlyIconState` for a given setting.
-    ///
-    /// This function determines whether to show an icon indicating that a setting
-    /// is not cloud-synced based on the `SyncToCloud` value of the setting.
-    ///
-    /// # Arguments
-    ///
-    /// * `storage_key` - A string slice that holds the storage key for the setting.
-    /// * `sync_to_cloud` - The `SyncToCloud` value for the setting.
-    /// * `mouse_states` - A mutable reference to a `HashMap` storing `MouseStateHandle`s.
-    ///
-    /// # Returns
-    ///
-    /// Returns a `LocalOnlyIconState` enum variant:
-    /// - `LocalOnlyIconState::Visible` with a `MouseStateHandle` if the setting is never synced to cloud.
-    /// - `LocalOnlyIconState::Hidden` if the setting is synced to cloud.
-    pub fn for_setting(
-        storage_key: &str,
-        sync_to_cloud: SyncToCloud,
-        mouse_states: &mut HashMap<String, MouseStateHandle>,
-        app: &AppContext,
-    ) -> Self {
-        return Self::Hidden;
-        if !*CloudPreferencesSettings::as_ref(app).settings_sync_enabled {
-            // Only show the local-only icon if settings sync is enabled.
-            return Self::Hidden;
-        }
-
-        match sync_to_cloud {
-            SyncToCloud::Never => {
-                let mouse_state = mouse_states
-                    .entry(storage_key.to_string())
-                    .or_default()
-                    .clone();
-                Self::Visible {
-                    mouse_state,
-                    custom_tooltip: None,
-                }
-            }
-            _ => Self::Hidden,
-        }
     }
 }
 
@@ -414,28 +317,10 @@ pub fn render_info_icon<T: Clone + Action>(
         .finish()
 }
 
-pub fn render_local_only_icon(
-    appearance: &Appearance,
-    mouse_state: MouseStateHandle,
-    custom_tooltip: Option<String>,
-) -> Box<dyn Element> {
-    let info_button = appearance
-        .ui_builder()
-        .local_only_icon_with_tooltip(
-            13.,
-            custom_tooltip.unwrap_or("This setting is not synced to your other devices".to_owned()),
-            mouse_state.clone(),
-        )
-        .finish();
-
-    Container::new(info_button).with_margin_left(4.).finish()
-}
-
 pub fn render_body_item_label<T: Clone + Action>(
     label_text: String,
     label_color_override: Option<Fill>,
     additional_info: Option<AdditionalInfo<T>>,
-    local_only_icon_state: LocalOnlyIconState,
     toggle_state: ToggleState,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -444,7 +329,6 @@ pub fn render_body_item_label<T: Clone + Action>(
         None,
         label_color_override,
         additional_info,
-        local_only_icon_state,
         toggle_state,
         appearance,
     )
@@ -455,7 +339,6 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
     label_icon: Option<Icon>,
     label_color_override: Option<Fill>,
     additional_info: Option<AdditionalInfo<T>>,
-    local_only_icon_state: LocalOnlyIconState,
     toggle_state: ToggleState,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -518,35 +401,10 @@ pub fn render_body_item_label_internal<T: Clone + Action>(
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(label)
             .with_child(render_info_icon(appearance, additional_info));
-        if let LocalOnlyIconState::Visible {
-            mouse_state,
-            custom_tooltip,
-        } = local_only_icon_state
-        {
-            row.add_child(render_local_only_icon(
-                appearance,
-                mouse_state,
-                custom_tooltip,
-            ));
-        }
         if let Some(child) = secondary_text_child {
             row.add_child(child);
         }
         row.finish()
-    } else if let LocalOnlyIconState::Visible {
-        mouse_state,
-        custom_tooltip,
-    } = local_only_icon_state
-    {
-        Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(label)
-            .with_child(render_local_only_icon(
-                appearance,
-                mouse_state,
-                custom_tooltip,
-            ))
-            .finish()
     } else {
         label
     }
@@ -576,21 +434,13 @@ pub fn render_page_title(text: &str, size: f32, appearance: &Appearance) -> Box<
 pub fn render_body_item<T: Clone + Action>(
     label_text: String,
     additional_info: Option<AdditionalInfo<T>>,
-    local_only_icon_state: LocalOnlyIconState,
     toggle_state: ToggleState,
     appearance: &Appearance,
     child_element: Box<dyn Element>,
     description_text: Option<String>,
 ) -> Box<dyn Element> {
     build_toggle_element(
-        render_body_item_label(
-            label_text,
-            None,
-            additional_info,
-            local_only_icon_state,
-            toggle_state,
-            appearance,
-        ),
+        render_body_item_label(label_text, None, additional_info, toggle_state, appearance),
         child_element,
         appearance,
         description_text,
@@ -659,7 +509,6 @@ pub fn build_toggle_element(
 pub fn render_dropdown_item_label(
     label_text: String,
     secondary_text: Option<String>,
-    local_only_icon_state: LocalOnlyIconState,
     color_override: Option<Fill>,
     appearance: &Appearance,
 ) -> Box<dyn Element> {
@@ -671,7 +520,7 @@ pub fn render_dropdown_item_label(
                 .into(),
         )
         .finish();
-    let label = if let Some(secondary_text) = secondary_text {
+    if let Some(secondary_text) = secondary_text {
         let warp_theme = appearance.theme();
         let secondary_text_child = appearance
             .ui_builder()
@@ -698,24 +547,6 @@ pub fn render_dropdown_item_label(
             .finish()
     } else {
         label
-    };
-
-    if let LocalOnlyIconState::Visible {
-        mouse_state,
-        custom_tooltip,
-    } = local_only_icon_state
-    {
-        Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Start)
-            .with_child(Shrinkable::new(1.0, label).finish())
-            .with_child(render_local_only_icon(
-                appearance,
-                mouse_state,
-                custom_tooltip,
-            ))
-            .finish()
-    } else {
-        label
     }
 }
 
@@ -724,7 +555,6 @@ pub(crate) fn render_dropdown_item<T: DropdownItemAction>(
     label: &str,
     secondary_text: Option<&str>,
     dropdown_subtext: Option<Box<dyn Element>>,
-    local_only_icon_state: LocalOnlyIconState,
     color_override: Option<Fill>,
     handle: &ViewHandle<Dropdown<T>>,
 ) -> Box<dyn Element> {
@@ -733,7 +563,6 @@ pub(crate) fn render_dropdown_item<T: DropdownItemAction>(
     let dropdown_item_label = Align::new(render_dropdown_item_label(
         label.to_string(),
         secondary_text.map(|secondary_text| secondary_text.to_string()),
-        local_only_icon_state,
         color_override,
         appearance,
     ))
@@ -958,16 +787,6 @@ pub(super) enum PageType<V: warpui::View> {
         horizontal_scroll_state: Option<ClippedScrollStateHandle>,
         min_page_width: f32,
     },
-    /// A page which is a series of [`SettingsWidget`]s that don't fall under sub-categories.
-    Uncategorized {
-        widgets: Vec<Box<dyn SettingsWidget<View = V>>>,
-        title: Option<&'static str>,
-        filter: Vec<usize>,
-        vertical_scroll_state: ClippedScrollStateHandle,
-        horizontal_scroll_state: ClippedScrollStateHandle,
-        highlighted_widget_id: Option<&'static str>,
-        min_page_width: f32,
-    },
     /// A page which is a series of [`SettingsWidget`]s that fall under sub-categories.
     Categorized {
         categories: Vec<Category<V>>,
@@ -1100,24 +919,6 @@ impl<V: warpui::View> PageType<V> {
                     widget.should_render(app) && search_terms_match(widget.search_terms(), query);
                 (*filter).into()
             }
-            Self::Uncategorized {
-                widgets, filter, ..
-            } => {
-                *filter = widgets
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, widget)| {
-                        (widget.should_render(app)
-                            && search_terms_match(widget.search_terms(), query))
-                        .then_some(i)
-                    })
-                    .collect();
-                if query.is_empty() {
-                    MatchData::Uncounted(true)
-                } else {
-                    filter.len().into()
-                }
-            }
             Self::Categorized {
                 categories, filter, ..
             } => {
@@ -1152,12 +953,7 @@ impl<V: warpui::View> PageType<V> {
     pub fn scroll_to_widget(&mut self, widget_id: &'static str) {
         match self {
             Self::Monolith { .. } => {}
-            Self::Uncategorized {
-                vertical_scroll_state: scrollable_state,
-                highlighted_widget_id,
-                ..
-            }
-            | Self::Categorized {
+            Self::Categorized {
                 vertical_scroll_state: scrollable_state,
                 highlighted_widget_id,
                 ..
@@ -1174,11 +970,7 @@ impl<V: warpui::View> PageType<V> {
     pub fn clear_highlighted_widget(&mut self) {
         match self {
             Self::Monolith { .. } => {}
-            Self::Uncategorized {
-                highlighted_widget_id,
-                ..
-            }
-            | Self::Categorized {
+            Self::Categorized {
                 highlighted_widget_id,
                 ..
             } => {
@@ -1203,21 +995,6 @@ impl<V: warpui::View> PageType<V> {
                 title: *title,
                 vertical_scroll_state: vertical_scroll_state.clone(),
                 horizontal_scroll_state: horizontal_scroll_state.clone(),
-            },
-            Self::Uncategorized {
-                widgets,
-                filter,
-                title,
-                vertical_scroll_state,
-                horizontal_scroll_state,
-                highlighted_widget_id,
-                ..
-            } => FilteredPageType::Uncategorized {
-                widgets: filter.iter().map(|i| widgets[*i].as_ref()).collect(),
-                title: *title,
-                vertical_scroll_state: vertical_scroll_state.clone(),
-                horizontal_scroll_state: horizontal_scroll_state.clone(),
-                highlighted_widget_id: *highlighted_widget_id,
             },
             Self::Categorized {
                 categories,
@@ -1264,11 +1041,6 @@ impl<V: warpui::View> PageType<V> {
                 horizontal_scroll_state,
                 ..
             } => (vertical_scroll_state, horizontal_scroll_state),
-            FilteredPageType::Uncategorized {
-                vertical_scroll_state,
-                horizontal_scroll_state,
-                ..
-            } => (Some(vertical_scroll_state), Some(horizontal_scroll_state)),
             FilteredPageType::Categorized {
                 vertical_scroll_state,
                 horizontal_scroll_state,
@@ -1282,10 +1054,6 @@ impl<V: warpui::View> PageType<V> {
         match self {
             PageType::Monolith {
                 vertical_scroll_state: Some(scrollable_state),
-                ..
-            }
-            | PageType::Uncategorized {
-                vertical_scroll_state: scrollable_state,
                 ..
             }
             | PageType::Categorized {
@@ -1315,25 +1083,6 @@ impl<V: warpui::View> PageType<V> {
                 }
                 page
             }
-            FilteredPageType::Uncategorized {
-                widgets,
-                title,
-                highlighted_widget_id,
-                ..
-            } => {
-                let mut page = Flex::column();
-                if let Some(title) = title {
-                    page.add_child(render_page_title(title, HEADER_FONT_SIZE, appearance));
-                }
-                for widget in widgets {
-                    let highlighted =
-                        highlighted_widget_id.is_some_and(|id| id == widget.widget_id());
-                    if widget.should_render(app) {
-                        page.add_child(widget.render_widget(view, highlighted, appearance, app));
-                    }
-                }
-                page.finish()
-            }
             FilteredPageType::Categorized {
                 categories,
                 title,
@@ -1354,7 +1103,7 @@ impl<V: warpui::View> PageType<V> {
                                 subtitle,
                             ));
                         } else {
-                            page.add_child(render_sub_header(appearance, category.title, None));
+                            page.add_child(render_sub_header(appearance, category.title));
                         }
                     }
                     for widget in &category.widgets {
@@ -1402,9 +1151,9 @@ impl<V: warpui::View> PageType<V> {
 
         // Get the minimum page width from the PageType configuration
         let min_width = match self {
-            Self::Monolith { min_page_width, .. }
-            | Self::Uncategorized { min_page_width, .. }
-            | Self::Categorized { min_page_width, .. } => *min_page_width,
+            Self::Monolith { min_page_width, .. } | Self::Categorized { min_page_width, .. } => {
+                *min_page_width
+            }
         };
 
         // Use SizeConstraintSwitch to add horizontal scrolling only when width < min_width
@@ -1474,13 +1223,6 @@ pub(super) enum FilteredPageType<'a, V: warpui::View> {
         title: Option<&'static str>,
         vertical_scroll_state: Option<ClippedScrollStateHandle>,
         horizontal_scroll_state: Option<ClippedScrollStateHandle>,
-    },
-    Uncategorized {
-        widgets: Vec<&'a dyn SettingsWidget<View = V>>,
-        title: Option<&'static str>,
-        vertical_scroll_state: ClippedScrollStateHandle,
-        horizontal_scroll_state: ClippedScrollStateHandle,
-        highlighted_widget_id: Option<&'static str>,
     },
     Categorized {
         categories: Vec<FilteredCategory<'a, V>>,

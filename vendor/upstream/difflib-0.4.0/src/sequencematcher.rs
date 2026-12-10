@@ -125,7 +125,7 @@ impl<'a, T: Sequence> SequenceMatcher<'a, T> {
         let second_sequence = self.second_sequence;
         let mut second_sequence_elements = HashMap::new();
         for (i, item) in second_sequence.iter().enumerate() {
-            let mut counter = second_sequence_elements
+            let counter = second_sequence_elements
                 .entry(item)
                 .or_insert_with(Vec::new);
             counter.push(i);

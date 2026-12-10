@@ -40,6 +40,7 @@ where
         Ok(Family { fonts })
     }
 
+    /// Loads the fonts in the given family handle.
     #[inline]
     pub fn from_handle(family_handle: &FamilyHandle) -> Result<Family<F>, FontLoadingError> {
         Family::from_font_handles(family_handle.fonts.iter())

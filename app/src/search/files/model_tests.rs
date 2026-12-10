@@ -192,39 +192,3 @@ mod file_search_model_tests {
         assert!(match_result.score >= 5000);
     }
 }
-
-#[cfg(test)]
-mod file_search_item_tests {}
-
-#[cfg(test)]
-mod strip_absolute_path_prefix_tests {
-    use std::path::PathBuf;
-
-    /// Builds an absolute path from the given components, using the platform's
-    /// root (`/` on Unix, `C:\` on Windows).  This ensures the constructed
-    /// path is treated as absolute by `Path::is_absolute` on both platforms.
-    fn abs_path(components: &[&str]) -> String {
-        let mut path = PathBuf::new();
-        #[cfg(windows)]
-        path.push(r"C:\");
-        #[cfg(unix)]
-        path.push("/");
-        for component in components {
-            path.push(component);
-        }
-        path.to_string_lossy().into_owned()
-    }
-
-    /// Builds a relative path using the platform's native separator, so tests
-    /// can compare against `strip_prefix` output without hardcoding `/` or `\`.
-    fn rel_path(components: &[&str]) -> String {
-        components
-            .iter()
-            .collect::<PathBuf>()
-            .to_string_lossy()
-            .into_owned()
-    }
-}
-
-#[cfg(test)]
-mod integration_tests {}

@@ -1,5 +1,5 @@
+use settings::SupportedPlatforms;
 use settings::macros::define_settings_group;
-use settings::{SupportedPlatforms, SyncToCloud};
 use warpui::platform::GraphicsBackend;
 use warpui::rendering::{FrameRateLimit, RenderingDevice};
 
@@ -10,7 +10,6 @@ define_settings_group!(GPUSettings, settings: [
         // more unstable.
        default: cfg!(any(target_os = "linux", target_os = "freebsd", windows)),
        supported_platforms: SupportedPlatforms::ALL,
-       sync_to_cloud: SyncToCloud::Never,
        surface: settings::SettingSurfaces::GUI,
        private: false,
        toml_path: "system.prefer_low_power_gpu",
@@ -20,7 +19,6 @@ define_settings_group!(GPUSettings, settings: [
        type: Option<GraphicsBackend>,
        default: None,
        supported_platforms: SupportedPlatforms::WINDOWS,
-       sync_to_cloud: SyncToCloud::Never,
        surface: settings::SettingSurfaces::GUI,
        private: false,
        toml_path: "system.preferred_graphics_backend",
@@ -30,7 +28,6 @@ define_settings_group!(GPUSettings, settings: [
        type: RenderingDevice,
        default: RenderingDevice::Automatic,
        supported_platforms: SupportedPlatforms::WINDOWS,
-       sync_to_cloud: SyncToCloud::Never,
        surface: settings::SettingSurfaces::GUI,
        private: false,
        toml_path: "system.rendering_device",
@@ -40,7 +37,6 @@ define_settings_group!(GPUSettings, settings: [
        type: FrameRateLimit,
        default: FrameRateLimit::Automatic,
        supported_platforms: SupportedPlatforms::WINDOWS,
-       sync_to_cloud: SyncToCloud::Never,
        surface: settings::SettingSurfaces::GUI,
        private: false,
        toml_path: "system.frame_rate_limit",

@@ -37,7 +37,8 @@ impl DataSourceStore {
 
         let launch_config_data_source = ctx.add_model(launch_config::DataSource::new);
 
-        let new_session_data_source = (FeatureFlag::ShellSelector.is_enabled() && true)
+        let new_session_data_source = FeatureFlag::ShellSelector
+            .is_enabled()
             .then(|| ctx.add_model(|ctx| NewSessionDataSource::new(binding_source, ctx)));
 
         Self {
@@ -132,28 +133,8 @@ impl DataSourceStore {
         summary: &ItemSummary,
         app: &AppContext,
     ) -> Option<QueryResult<CommandPaletteItemAction>> {
-        if true
-            && matches!(
-                summary,
-                ItemSummary::Workflow { .. }
-                    | ItemSummary::EnvVarCollection { .. }
-                    | ItemSummary::Notebook { .. }
-                    | ItemSummary::CloudObject
-                    | ItemSummary::Project { .. }
-                    | ItemSummary::Conversation { .. }
-                    | ItemSummary::NewConversation
-                    | ItemSummary::ForkConversation
-            )
-        {
-            return None;
-        }
         match summary {
-            ItemSummary::Workflow { .. }
-            | ItemSummary::EnvVarCollection { .. }
-            | ItemSummary::Notebook { .. }
-            | ItemSummary::File { .. }
-            | ItemSummary::Directory { .. }
-            | ItemSummary::Conversation { .. } => None,
+            ItemSummary::File { .. } | ItemSummary::Directory { .. } => None,
             ItemSummary::Action { binding_id } => self
                 .actions_data_source
                 .as_ref(app)
@@ -167,35 +148,10 @@ impl DataSourceStore {
                 // zero state yet.
                 None
             }
-            ItemSummary::CloudObject => {
-                // We don't yet support all cloud objects in the command palette but
-                // we have a `ViewInWarpDrive` action that supports all of them, so
-                // this is necessary to make the compiler happy.
-                None
-            }
             ItemSummary::NewSession { id } => self
                 .new_session_data_source
                 .as_ref()
                 .and_then(|source| source.as_ref(app).query_result(id)),
-            ItemSummary::Project { path: _ } => {
-                // For project summaries, we would need a project data source to reconstruct the item,
-                // but this is typically handled by the welcome palette, not the command palette.
-                // For now, return None as projects aren't expected in the regular command palette.
-                None
-            }
-
-            ItemSummary::NewConversation => {
-                // The new conversation item should not show up in the recent command list,
-                // as its use is specific to the conversation filter.
-                None
-            }
-
-            ItemSummary::ForkConversation => {
-                // The forked conversation item should not show up in the recent command list,
-                // as its use is specific to the conversation filter.
-                None
-            }
-
             ItemSummary::NoOp => {
                 // No-op action (used for non-interactable separator items that don't do anything on click).
                 None

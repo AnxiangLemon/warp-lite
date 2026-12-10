@@ -1,18 +1,15 @@
+use settings::Setting as _;
 use warpui::{App, SingletonEntity};
 
 use super::Prompt;
-use crate::auth::AuthStateProvider;
 use crate::context_chips::ContextChipKind;
 use crate::context_chips::prompt::{PromptConfiguration, PromptSelection};
 use crate::settings::WarpPromptSeparator;
 use crate::terminal::session_settings::SessionSettings;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 fn initialize_app(app: &mut App) {
     initialize_settings_for_tests(app);
-    app.add_singleton_model(UserWorkspaces::default_mock);
-    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
 }
 
 #[test]
@@ -34,10 +31,13 @@ fn test_prompt_settings() {
 
         // Now, set a new prompt.
         let new_chips = [ContextChipKind::Ssh, ContextChipKind::WorkingDirectory];
-        prompt.update(&mut app, |prompt, ctx| {
-            prompt
-                .update(new_chips.clone(), false, WarpPromptSeparator::None, ctx)
-                .expect("Saving prompt failed")
+        let selection =
+            PromptConfiguration::from_chips(new_chips.clone(), false, WarpPromptSeparator::None);
+        session_settings.update(&mut app, |settings, ctx| {
+            settings
+                .saved_prompt
+                .set_value(selection.into(), ctx)
+                .expect("Saving prompt failed");
         });
 
         // The configuration should be updated both in-memory and in settings.
@@ -54,8 +54,11 @@ fn test_prompt_settings() {
         });
 
         // If we reset the prompt, settings are cleared.
-        prompt.update(&mut app, |prompt, ctx| {
-            prompt.reset(ctx).expect("Saving prompt failed");
+        session_settings.update(&mut app, |settings, ctx| {
+            settings
+                .saved_prompt
+                .set_value(PromptSelection::Default, ctx)
+                .expect("Saving prompt failed");
         });
         let reset_prompt_chips = prompt.read(&app, |prompt, _| prompt.chip_kinds());
         assert_eq!(reset_prompt_chips, default_prompt.chip_kinds());
@@ -66,37 +69,21 @@ fn test_prompt_settings() {
 }
 
 #[test]
-fn lite_prompt_omits_git_even_from_saved_custom_configuration() {
-    let config = PromptConfiguration::from_chips(
-        [
-            ContextChipKind::WorkingDirectory,
-            ContextChipKind::ShellGitBranch,
-            ContextChipKind::GitBranchStatus,
-            ContextChipKind::GitDiffStats,
-            ContextChipKind::GithubPullRequest,
+fn prompt_load_drops_removed_chip_kinds() {
+    let saved: PromptConfiguration = serde_json::from_value(serde_json::json!({
+        "chips": [
+            {"chip": "WorkingDirectory", "config": {}},
+            {"chip": "ShellGitBranch", "config": {}},
+            {"chip": "GitDiffStats", "config": {}},
+            {"chip": "GithubPullRequest", "config": {}}
         ],
-        true,
-        WarpPromptSeparator::DollarSign,
-    );
-    let mut serialized = serde_json::to_value(config).expect("serialize prompt");
-    serialized["chips"] = serde_json::to_value([
-        super::PromptChip::new(ContextChipKind::WorkingDirectory, Default::default()),
-        super::PromptChip::new(ContextChipKind::ShellGitBranch, Default::default()),
-        super::PromptChip::new(ContextChipKind::GitDiffStats, Default::default()),
-        super::PromptChip::new(ContextChipKind::GithubPullRequest, Default::default()),
-    ])
-    .expect("serialize legacy chips");
-    serialized["did_separate_git_diff_stats"] = serde_json::Value::Bool(false);
-    let saved: PromptConfiguration =
-        serde_json::from_value(serialized).expect("read legacy prompt");
-    let normalized = saved.normalize_custom_prompt_config();
-    assert_eq!(
-        normalized.chip_kinds(),
-        vec![ContextChipKind::WorkingDirectory]
-    );
-    assert!(normalized.same_line_prompt_enabled());
-    assert_eq!(normalized.separator(), WarpPromptSeparator::DollarSign);
-    assert_eq!(normalized.chips.len(), 1);
+        "same_line_prompt_enabled": true,
+        "separator": "DollarSign"
+    }))
+    .expect("read legacy prompt");
+    assert_eq!(saved.chip_kinds(), vec![ContextChipKind::WorkingDirectory]);
+    assert!(saved.same_line_prompt_enabled());
+    assert_eq!(saved.separator(), WarpPromptSeparator::DollarSign);
 }
 
 #[test]
@@ -104,14 +91,4 @@ fn lite_default_prompt_keeps_local_terminal_context() {
     let chips = PromptConfiguration::default_prompt().chip_kinds();
     assert!(chips.contains(&ContextChipKind::WorkingDirectory));
     assert!(chips.contains(&ContextChipKind::VirtualEnvironment));
-    for git in [
-        ContextChipKind::ShellGitBranch,
-        ContextChipKind::GitBranchStatus,
-        ContextChipKind::GitDiffStats,
-        ContextChipKind::GithubPullRequest,
-    ] {
-        assert!(!chips.contains(&git));
-        assert!(!crate::context_chips::available_chips().contains(&git));
-        assert!(git.to_chip().is_none());
-    }
 }
